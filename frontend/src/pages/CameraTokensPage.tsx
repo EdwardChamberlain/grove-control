@@ -22,6 +22,7 @@ import { api, type LongLivedCameraToken } from '../api/client';
 import { useToast } from '../contexts/ToastContext';
 import { useAuth } from '../contexts/AuthContext';
 import { parseUTCDate } from '../utils/date';
+import { Spinner } from '../components/Spinner';
 
 const DEFAULT_LIFETIME_DAYS = 90;
 const MAX_LIFETIME_DAYS = 365;
@@ -441,7 +442,10 @@ export function CameraTokensSection() {
           {t('cameraTokens.list.myTitle', 'My tokens')}
         </h3>
         {loading ? (
-          <p className="text-sm text-bambu-gray">{t('cameraTokens.loading', 'Loading…')}</p>
+          <div className="flex items-center gap-2 text-sm text-bambu-gray">
+            <Spinner className="w-4 h-4 text-bambu-green" />
+            <p>{t('cameraTokens.loading', 'Loading…')}</p>
+          </div>
         ) : (
           <TokenTable
             tokens={myTokens}

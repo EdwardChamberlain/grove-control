@@ -5,9 +5,9 @@
 - Loading icon: the three layers now draw one after another in the built app.
   They were showing fully drawn from the start with only the nozzle moving
   (#404). The Queue page and its Timeline tab, the Printers, Archives and Stats
-  pages, the sign-in and setup loading screens, the stream overlay, the System
-  Info health panel and the AMS and heater history charts now show the icon
-  while loading instead of plain "Loading..." text.
+  pages, the Camera Tokens page, the sign-in and setup loading screens, the
+  stream overlay, the System Info health panel and the AMS and heater history
+  charts now show the icon while loading instead of plain "Loading..." text.
 - Multi-select: every bulk-selection surface now works the same way as the
   Printers page. No selection checkboxes show on items by default; a
   multi-select icon in the page's header controls (beside its filters) turns on
