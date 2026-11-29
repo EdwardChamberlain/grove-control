@@ -33,6 +33,7 @@ import { ToastProvider } from './contexts/ToastContext';
 import { SliceJobTrackerProvider } from './contexts/SliceJobTrackerContext';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { ColorCatalogProvider } from './contexts/ColorCatalogContext';
+import { useTranslation } from 'react-i18next';
 import { Spinner } from './components/Spinner';
 class ErrorBoundary extends Component<{ children: ReactNode }, { error: Error | null; errorInfo: ErrorInfo | null }> {
   state = { error: null as Error | null, errorInfo: null as ErrorInfo | null };
@@ -88,10 +89,11 @@ function WebSocketProvider({ children }: { children: React.ReactNode }) {
 }
 
 function LoadingScreen() {
+  const { t } = useTranslation();
   return (
     <div className="min-h-screen flex flex-col items-center justify-center gap-3">
       <Spinner className="w-8 h-8 text-bambu-green" />
-      <p className="text-sm text-bambu-gray">Loading...</p>
+      <p className="text-sm text-bambu-gray">{t('common.loading')}</p>
     </div>
   );
 }
@@ -121,7 +123,7 @@ function PermissionRoute({ permission, children }: { permission: string; childre
   const location = useLocation();
 
   if (loading) {
-    return <LoadingScreen />;
+    return <div className="min-h-screen flex items-center justify-center">Loading...</div>;
   }
 
   // Auth disabled → open access (backward compatibility)
