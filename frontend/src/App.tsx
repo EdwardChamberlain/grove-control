@@ -87,17 +87,21 @@ function WebSocketProvider({ children }: { children: React.ReactNode }) {
   return <>{children}</>;
 }
 
+function LoadingScreen() {
+  return (
+    <div className="min-h-screen flex flex-col items-center justify-center gap-3">
+      <Spinner className="w-8 h-8 text-bambu-green" />
+      <p className="text-sm text-bambu-gray">Loading...</p>
+    </div>
+  );
+}
+
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const { authEnabled, loading, user } = useAuth();
   const location = useLocation();
 
   if (loading) {
-    return (
-      <div className="min-h-screen flex flex-col items-center justify-center gap-3">
-        <Spinner className="w-8 h-8 text-bambu-green" />
-        <p className="text-sm text-bambu-gray">Loading...</p>
-      </div>
-    );
+    return <LoadingScreen />;
   }
 
   if (authEnabled && !user) {
@@ -117,12 +121,7 @@ function PermissionRoute({ permission, children }: { permission: string; childre
   const location = useLocation();
 
   if (loading) {
-    return (
-      <div className="min-h-screen flex flex-col items-center justify-center gap-3">
-        <Spinner className="w-8 h-8 text-bambu-green" />
-        <p className="text-sm text-bambu-gray">Loading...</p>
-      </div>
-    );
+    return <LoadingScreen />;
   }
 
   // Auth disabled → open access (backward compatibility)
@@ -145,12 +144,7 @@ function SetupRoute({ children }: { children: React.ReactNode }) {
   const { authEnabled, loading } = useAuth();
 
   if (loading) {
-    return (
-      <div className="min-h-screen flex flex-col items-center justify-center gap-3">
-        <Spinner className="w-8 h-8 text-bambu-green" />
-        <p className="text-sm text-bambu-gray">Loading...</p>
-      </div>
-    );
+    return <LoadingScreen />;
   }
 
   // If auth is already enabled, redirect to login
