@@ -4,6 +4,7 @@ import { formatDuration, parseUTCDate } from '../utils/date';
 import type { PrintQueueItem, Printer } from '../api/client';
 import { api } from '../api/client';
 import { Button } from './Button';
+import { Spinner } from './Spinner';
 import { QUEUE_TONES, resolveQueueTone } from './queue/queueTones';
 
 /** Gantt-style rolling timeline (6h, 12h, 24h or 48h window). One horizontal
@@ -525,8 +526,9 @@ export function QueueTimelineView({
     return (
       <div
         role={printersError ? 'alert' : 'status'}
-        className="flex items-center justify-center py-16 text-sm text-bambu-gray"
+        className="flex flex-col items-center justify-center gap-3 py-16 text-sm text-bambu-gray"
       >
+        {!printersError && <Spinner className="w-8 h-8 text-bambu-green" />}
         {printersError ? t('common.errorLoading') : t('common.loading')}
       </div>
     );
