@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { Layers, Clock, Timer, Printer } from 'lucide-react';
 import { api, ApiError, withStreamToken } from '../api/client';
 import type { PrinterStatus } from '../api/client';
+import { Spinner } from '../components/Spinner';
 import { formatDuration, formatETA, type TimeFormat } from '../utils/date';
 
 type TFunction = (key: string, options?: Record<string, unknown>) => string;
@@ -222,7 +223,8 @@ export function StreamOverlayPage() {
 
   if (!status) {
     return (
-      <div className="min-h-screen bg-black flex items-center justify-center">
+      <div className="min-h-screen bg-black flex flex-col items-center justify-center gap-3">
+        <Spinner className="w-8 h-8 text-bambu-green" />
         <p className="text-gray-400">{t('common.loading')}</p>
       </div>
     );

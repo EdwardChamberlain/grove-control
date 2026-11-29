@@ -7492,7 +7492,12 @@ export function PrintersPage() {
       </div>
 
       {isLoading ? (
-        <div className="text-center py-12 text-bambu-gray">{t('common.loading')}</div>
+        <div className="flex items-center justify-center py-20">
+          <div className="flex flex-col items-center gap-3">
+            <Spinner className="w-8 h-8 text-bambu-green" />
+            <p className="text-sm text-bambu-gray">{t('common.loading')}</p>
+          </div>
+        </div>
       ) : printers?.length === 0 ? (
         <Card>
           <CardContent className="text-center py-12">
