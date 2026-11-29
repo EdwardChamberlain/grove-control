@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Loading icon: the three layers now draw one after another in the built app. They
+  were showing fully drawn from the start with only the nozzle moving (#404).
 - Multi-select: every bulk-selection surface now works the same way as the
   Printers page. No selection checkboxes show on items by default; a
   multi-select icon in the page's header controls (beside its filters) turns on
