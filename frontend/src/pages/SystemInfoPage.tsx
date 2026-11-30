@@ -446,7 +446,10 @@ export function SystemInfoPage() {
         {systemHealth ? (
           <SystemHealthPanel result={systemHealth} />
         ) : (
-          <p className="text-sm text-bambu-gray">{t('common.loading')}</p>
+          <div className="flex items-center gap-2 text-sm text-bambu-gray">
+            <Spinner className="w-4 h-4 text-bambu-green" />
+            <p>{t('common.loading')}</p>
+          </div>
         )}
       </Section>
 

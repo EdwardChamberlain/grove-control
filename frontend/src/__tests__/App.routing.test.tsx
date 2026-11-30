@@ -1,7 +1,7 @@
 import { describe, expect, it, beforeEach } from 'vitest';
 import { screen, waitFor } from '@testing-library/react';
 import { render } from '@testing-library/react';
-import { http, HttpResponse } from 'msw';
+import { delay, http, HttpResponse } from 'msw';
 import App from '../App';
 import { server } from './mocks/server';
 
@@ -73,6 +73,21 @@ describe('App route smoke coverage', () => {
     await waitFor(() => {
       expect(screen.getByRole('heading', { name: /Printers/i })).toBeInTheDocument();
     });
+  });
+
+  it('shows the loading animation on a permission-gated route while auth resolves', async () => {
+    server.use(
+      http.get('/api/v1/auth/status', async () => {
+        await delay(150);
+        return HttpResponse.json({ auth_enabled: false, requires_setup: false });
+      })
+    );
+
+    const { container } = renderAt('/settings');
+
+    expect(screen.getByText('Loading...')).toBeInTheDocument();
+    expect(container.querySelector('svg.spinner')).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Settings' })).toBeInTheDocument();
   });
 
   it('renders inventory, queue, and settings routes through the layout', async () => {

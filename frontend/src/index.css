@@ -738,11 +738,12 @@ body {
 .spinner-l2,
 .spinner-l3 {
   transform-box: fill-box;
-  animation: 2.4s linear infinite;
 }
-.spinner-l1 { transform-origin: left center; animation-name: spinner-l1; }
-.spinner-l2 { transform-origin: right center; animation-name: spinner-l2; }
-.spinner-l3 { transform-origin: left center; animation-name: spinner-l3; }
+/* Each layer needs a complete `animation` shorthand: a name-less shared one gets
+   minified to `animation: none`, leaving a 0s duration that skips to the end. */
+.spinner-l1 { transform-origin: left center; animation: spinner-l1 2.4s linear infinite; }
+.spinner-l2 { transform-origin: right center; animation: spinner-l2 2.4s linear infinite; }
+.spinner-l3 { transform-origin: left center; animation: spinner-l3 2.4s linear infinite; }
 .spinner-nozzle { animation: spinner-nozzle 2.4s linear infinite; }
 
 @keyframes spinner-l1 {

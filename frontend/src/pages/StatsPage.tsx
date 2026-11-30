@@ -1128,7 +1128,12 @@ export function StatsPage() {
   if (isLoading) {
     return (
       <div className="p-4 md:p-8">
-        <div className="text-center py-12 text-bambu-gray">{t('stats.loadingStats')}</div>
+        <div className="flex items-center justify-center py-20">
+          <div className="flex flex-col items-center gap-3">
+            <Spinner className="w-8 h-8 text-bambu-green" />
+            <p className="text-sm text-bambu-gray">{t('stats.loadingStats')}</p>
+          </div>
+        </div>
       </div>
     );
   }

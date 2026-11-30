@@ -14,6 +14,7 @@ import {
 } from 'recharts';
 import { api, type AMSHistoryResponse } from '../api/client';
 import { parseUTCDate, applyTimeFormat, type TimeFormat } from '../utils/date';
+import { Spinner } from './Spinner';
 import { useTranslation } from 'react-i18next';
 
 interface AMSHistoryModalProps {
@@ -304,7 +305,8 @@ export function AMSHistoryModal({
           {/* Chart */}
           <div className="rounded-lg p-4" style={{ backgroundColor: cardBg }}>
             {isLoading ? (
-              <div className="h-[300px] flex items-center justify-center" style={{ color: textSecondary }}>
+              <div className="h-[300px] flex flex-col items-center justify-center gap-3" style={{ color: textSecondary }}>
+                <Spinner className="w-8 h-8 text-bambu-green" />
                 {t('common.loading', 'Loading...')}
               </div>
             ) : error ? (

@@ -50,6 +50,7 @@ import type { Printer as PrinterRecord, PrinterStatus, PrintQueueItem, PrintQueu
 import { Card } from '../components/Card';
 import { SelectModeToggle, SelectionBar, SelectionBarDivider, SelectionCheckbox, useSelection } from '../components/selection';
 import { Button } from '../components/Button';
+import { Spinner } from '../components/Spinner';
 import { ConfirmModal } from '../components/ConfirmModal';
 import { PrintModal } from '../components/PrintModal';
 import { DirectPrintUploadModal } from '../components/DirectPrintUploadModal';
@@ -1839,7 +1840,12 @@ export function QueuePage() {
       </div>
 
       {isLoading ? (
-        <div className="text-center py-12 text-bambu-gray">{t('common.loading')}</div>
+        <div className="flex items-center justify-center py-20">
+          <div className="flex flex-col items-center gap-3">
+            <Spinner className="w-8 h-8 text-bambu-green" />
+            <p className="text-sm text-bambu-gray">{t('common.loading')}</p>
+          </div>
+        </div>
       ) : queue?.length === 0 && !(activeTab === 'queue' && plateClearRows.length > 0) ? (
         <div className="py-16 text-center">
           <Calendar className="w-14 h-14 text-bambu-gray mx-auto mb-4 opacity-40" />
