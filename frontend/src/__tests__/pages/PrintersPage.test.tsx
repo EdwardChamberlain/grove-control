@@ -539,6 +539,36 @@ describe('PrintersPage', () => {
       expect(screen.getAllByRole('button', { name: 'Mark plate as cleared' }).length).toBeGreaterThan(0);
     });
 
+    it('summarises a FINISH printer as finished only while its plate is waiting to be cleared (#406)', async () => {
+      server.use(
+        http.get('/api/v1/printers/', () => HttpResponse.json([mockPrinters[0]])),
+        http.get('/api/v1/printers/:id/status', () =>
+          HttpResponse.json({ ...mockPrinterStatus, state: 'FINISH', awaiting_plate_clear: true })),
+      );
+
+      render(<PrintersPage />);
+
+      await waitFor(() => {
+        expect(screen.getByText('finished')).toBeInTheDocument();
+      });
+      expect(screen.queryByText('available')).not.toBeInTheDocument();
+    });
+
+    it('returns a FINISH printer to idle in the summary once its plate is cleared (#406)', async () => {
+      server.use(
+        http.get('/api/v1/printers/', () => HttpResponse.json([mockPrinters[0]])),
+        http.get('/api/v1/printers/:id/status', () =>
+          HttpResponse.json({ ...mockPrinterStatus, state: 'FINISH', awaiting_plate_clear: false })),
+      );
+
+      render(<PrintersPage />);
+
+      await waitFor(() => {
+        expect(screen.getByText('available')).toBeInTheDocument();
+      });
+      expect(screen.queryByText('finished')).not.toBeInTheDocument();
+    });
+
     it('updates the plate clear status after using the printer card action', async () => {
       let awaitingPlateClear = true;
 

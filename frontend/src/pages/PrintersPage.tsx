@@ -88,6 +88,7 @@ import { CameraWall } from '../components/CameraWall';
 import { CameraPlaceholder } from '../components/CameraPlaceholder';
 import { MQTTDebugModal } from '../components/MQTTDebugModal';
 import { HMSErrorModal, filterKnownHMSErrors } from '../components/HMSErrorModal';
+import { effectiveState } from '../utils/printerStatus';
 import { AiDetectionModal } from '../components/AiDetectionModal';
 import { aiDetectionClass, type AiDetection } from '../utils/aiDetection';
 import { PrinterQueueWidget } from '../components/PrinterQueueWidget';
@@ -406,7 +407,7 @@ function getPrinterHealthMeta({
 }
 
 // Status summary bar component - uses queryClient to read cached statuses
-function StatusSummaryBar({ printers }: { printers: Printer[] | undefined }) {
+function StatusSummaryBar({ printers, requirePlateClear }: { printers: Printer[] | undefined; requirePlateClear: boolean }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
 
@@ -440,7 +441,7 @@ function StatusSummaryBar({ printers }: { printers: Printer[] | undefined }) {
     let nextProgress: number = 0;
 
     printers?.forEach((printer) => {
-      const status = queryClient.getQueryData<{ connected: boolean; state: string | null; remaining_time: number | null; progress: number | null; hms_errors?: HMSError[] }>(['printerStatus', printer.id]);
+      const status = queryClient.getQueryData<{ connected: boolean; state: string | null; remaining_time: number | null; progress: number | null; awaiting_plate_clear?: boolean; hms_errors?: HMSError[] }>(['printerStatus', printer.id]);
       if (status === undefined) {
         // Status not yet loaded - don't count as offline yet
         loading++;
@@ -453,7 +454,7 @@ function StatusSummaryBar({ printers }: { printers: Printer[] | undefined }) {
         if (knownHmsCount > 0) {
           error++;
         }
-        switch (status.state) {
+        switch (effectiveState(status, requirePlateClear, knownHmsCount > 0)) {
           case 'RUNNING':
             printing++;
             if (status.remaining_time != null && status.remaining_time > 0) {
@@ -494,7 +495,7 @@ function StatusSummaryBar({ printers }: { printers: Printer[] | undefined }) {
       nextFinish: nextPrinterName && nextRemainingMin ? { name: nextPrinterName, remainingMin: nextRemainingMin, progress: nextProgress } : null,
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [printers, queryClient, cacheTick]);
+  }, [printers, queryClient, cacheTick, requirePlateClear]);
 
   if (!printers?.length) return null;
 
@@ -674,12 +675,13 @@ const STATUS_GROUP_META: Record<string, { labelKey: string; dot: string }> = {
 
 /** Classify a printer into one of the UI status buckets. */
 function classifyPrinterStatus(
-  status: { connected: boolean; state: string | null; hms_errors?: HMSError[] } | undefined,
+  status: { connected: boolean; state: string | null; awaiting_plate_clear?: boolean; hms_errors?: HMSError[] } | undefined,
+  requirePlateClear: boolean,
 ): PrinterState {
   if (!status?.connected) return 'offline';
   const hmsErrors = status.hms_errors ? filterKnownHMSErrors(status.hms_errors) : [];
   if (hmsErrors.length > 0) return 'error';
-  switch (status.state) {
+  switch (effectiveState(status, requirePlateClear, false)) {
     case 'RUNNING': return 'printing';
     case 'PAUSE':   return 'paused';
     case 'FINISH':  return 'finished';
@@ -880,7 +882,7 @@ function PrinterListRow({
     ? t('printers.maintenance.modeLabel', 'Maintenance Mode')
     : !status.connected
     ? t('printers.connection.offline')
-    : status.preheating ? t('heatSoak.status') : getStatusDisplay(status.state, status.stg_cur_name);
+    : status.preheating ? t('heatSoak.status') : getStatusDisplay(effectiveState(status, requirePlateClear, knownHmsErrors.length > 0), status.stg_cur_name);
   const activePrintName = status?.current_print && isPrintingOrPaused
     ? formatPrintName(status.subtask_name || status.current_print || null, status.gcode_file, t)
     : null;
@@ -4484,7 +4486,7 @@ function PrinterCard({
                         <div className="flex h-24 max-[520px]:h-20 min-w-0 flex-1 flex-col justify-between pt-1">
                           <div className="flex min-h-[18px] items-center gap-2 pr-8">
                             {status.state === 'PAUSE' && <PausedIcon />}
-                            <p className={`min-w-0 truncate text-sm ${status.state === 'PAUSE' ? 'font-medium text-orange-400' : 'text-bambu-gray'}`}>{status.preheating ? t('heatSoak.status') : getStatusDisplay(status.state, status.stg_cur_name)}</p>
+                            <p className={`min-w-0 truncate text-sm ${status.state === 'PAUSE' ? 'font-medium text-orange-400' : 'text-bambu-gray'}`}>{status.preheating ? t('heatSoak.status') : getStatusDisplay(effectiveState(status, requirePlateClear, knownHmsErrors.length > 0), status.stg_cur_name)}</p>
                           </div>
                           <p className={`min-h-[18px] truncate pr-8 text-sm ${printName ? 'text-white' : 'text-bambu-gray/70'}`}>
                             {printName || t('printers.noActiveJob', 'No active job')}
@@ -6670,6 +6672,9 @@ export function PrintersPage() {
     queryKey: ['ui-preferences'],
     queryFn: api.getUiPreferences,
   });
+  // When plate-clear isn't tracked, nothing ever clears the flag, so a finished
+  // printer is simply idle rather than "finished".
+  const requirePlateClear = settings?.require_plate_clear === true;
   const { data: appSettings } = useQuery({
     queryKey: ['settings'],
     queryFn: api.getSettings,
@@ -7011,15 +7016,16 @@ export function PrintersPage() {
     // Status filter
     if (statusFilter !== 'all') {
       result = result.filter(p => {
-        const status = queryClient.getQueryData<{ connected: boolean; state: string | null; hms_errors?: HMSError[] }>(['printerStatus', p.id]);
+        const status = queryClient.getQueryData<{ connected: boolean; state: string | null; awaiting_plate_clear?: boolean; hms_errors?: HMSError[] }>(['printerStatus', p.id]);
         if (!status?.connected) return statusFilter === 'offline';
         const hmsErrors = status.hms_errors ? filterKnownHMSErrors(status.hms_errors) : [];
+        const state = effectiveState(status, requirePlateClear, hmsErrors.length > 0);
         switch (statusFilter) {
-          case 'printing': return status.state === 'RUNNING';
-          case 'paused':   return status.state === 'PAUSE';
-          case 'finished': return status.state === 'FINISH';
-          case 'error':    return status.state === 'FAILED' || hmsErrors.length > 0;
-          case 'idle':     return status.state !== 'RUNNING' && status.state !== 'PAUSE' && status.state !== 'FINISH' && status.state !== 'FAILED' && hmsErrors.length === 0;
+          case 'printing': return state === 'RUNNING';
+          case 'paused':   return state === 'PAUSE';
+          case 'finished': return state === 'FINISH' || (state === 'FAILED' && hmsErrors.length === 0);
+          case 'error':    return hmsErrors.length > 0;
+          case 'idle':     return state !== 'RUNNING' && state !== 'PAUSE' && state !== 'FINISH' && state !== 'FAILED' && hmsErrors.length === 0;
           case 'offline':  return false; // Connected printers are never offline
           default:         return true;
         }
@@ -7028,7 +7034,7 @@ export function PrintersPage() {
 
     return result;
   // eslint-disable-next-line react-hooks/exhaustive-deps -- statusCacheVersion is intentional: it forces recompute when WebSocket updates printer status cache
-  }, [printers, search, statusFilter, locationFilter, queryClient, statusCacheVersion]);
+  }, [printers, search, statusFilter, locationFilter, queryClient, statusCacheVersion, requirePlateClear]);
 
   // Derive unique locations for the location filter dropdown
   const availableLocations = useMemo(() => {
@@ -7124,10 +7130,10 @@ export function PrintersPage() {
 
   const selectByState = useCallback((state: PrinterState) => {
     selection.add(sortedPrinters.filter(p => {
-      const status = queryClient.getQueryData<{ connected: boolean; state: string | null; hms_errors?: HMSError[] }>(['printerStatus', p.id]);
-      return classifyPrinterStatus(status) === state;
+      const status = queryClient.getQueryData<{ connected: boolean; state: string | null; awaiting_plate_clear?: boolean; hms_errors?: HMSError[] }>(['printerStatus', p.id]);
+      return classifyPrinterStatus(status, requirePlateClear) === state;
     }).map(p => p.id));
-  }, [sortedPrinters, queryClient, selection]);
+  }, [sortedPrinters, queryClient, selection, requirePlateClear]);
 
   const selectByLocation = useCallback((location: string) => {
     selection.add(sortedPrinters.filter(p => (p.location || '') === location).map(p => p.id));
@@ -7165,8 +7171,8 @@ export function PrintersPage() {
       });
     } else if (sortBy === 'status') {
       sortedPrinters.forEach(printer => {
-        const status = queryClient.getQueryData<{ connected: boolean; state: string | null; hms_errors?: HMSError[] }>(['printerStatus', printer.id]);
-        const group = classifyPrinterStatus(status);
+        const status = queryClient.getQueryData<{ connected: boolean; state: string | null; awaiting_plate_clear?: boolean; hms_errors?: HMSError[] }>(['printerStatus', printer.id]);
+        const group = classifyPrinterStatus(status, requirePlateClear);
         if (!groups[group]) groups[group] = [];
         groups[group].push(printer);
       });
@@ -7174,7 +7180,7 @@ export function PrintersPage() {
 
     return groups;
     // eslint-disable-next-line react-hooks/exhaustive-deps -- classifyPrinterStatus & filterKnownHMSErrors are stable module-level functions, not reactive deps; statusCacheVersion forces recompute on WebSocket status updates
-  }, [sortBy, sortedPrinters, queryClient, statusCacheVersion]);
+  }, [sortBy, sortedPrinters, queryClient, statusCacheVersion, requirePlateClear]);
 
   const toolbarRef = useRef<HTMLDivElement>(null);
   const expandedToolbarControlsRef = useRef<HTMLDivElement>(null);
@@ -7430,7 +7436,7 @@ export function PrintersPage() {
             <PrinterIcon className="w-7 h-7 text-bambu-green" />
             {t('printers.title')}
           </h1>
-          <StatusSummaryBar printers={printers} />
+          <StatusSummaryBar printers={printers} requirePlateClear={requirePlateClear} />
         </div>
         <div ref={toolbarRef} className="relative flex items-center gap-2">
           {/* Only show search bar when printers exist */}
@@ -7521,7 +7527,7 @@ export function PrintersPage() {
       ) : printerPageViewMode === 'camwall' ? (
         <CameraWall
           printers={sortedPrinters}
-          requirePlateClear={settings?.require_plate_clear === true}
+          requirePlateClear={requirePlateClear}
           maxLive={camWallMaxLive}
           snapshotIntervalSec={camWallSnapshotSec}
           timeFormat={settings?.time_format || 'system'}
@@ -7575,7 +7581,7 @@ export function PrintersPage() {
                   isSelected={printer.id === selectedSinglePrinter.id}
                   maintenanceInfo={maintenanceByPrinter[printer.id]}
                   smartPlugPoweredOff={isSmartPlugPoweredOff(printer.id)}
-                  requirePlateClear={settings?.require_plate_clear === true}
+                  requirePlateClear={requirePlateClear}
                   checkPrinterFirmware={settings?.check_printer_firmware !== false}
                   onSelect={(nextId) => {
                     setSelectedSinglePrinterId(nextId);
@@ -7592,7 +7598,7 @@ export function PrintersPage() {
               printer={selectedSinglePrinter}
               maintenanceInfo={maintenanceByPrinter[selectedSinglePrinter.id]}
               smartPlugPoweredOff={isSmartPlugPoweredOff(selectedSinglePrinter.id)}
-              requirePlateClear={settings?.require_plate_clear === true}
+              requirePlateClear={requirePlateClear}
               checkPrinterFirmware={settings?.check_printer_firmware !== false}
               currencySymbol={getCurrencySymbol(appSettings?.currency || 'USD')}
               nozzleTempPresets={effectiveNozzleTempPresets}
@@ -7637,7 +7643,7 @@ export function PrintersPage() {
                 hideIfDisconnected={hideDisconnected}
                 maintenanceInfo={maintenanceByPrinter[printer.id]}
                 smartPlugPoweredOff={isSmartPlugPoweredOff(printer.id)}
-                requirePlateClear={settings?.require_plate_clear === true}
+                requirePlateClear={requirePlateClear}
                 selectionMode={selectionMode}
                 isSelected={selectedPrinterIds.has(printer.id)}
                 onToggleSelect={toggleSelect}
@@ -7733,7 +7739,7 @@ export function PrintersPage() {
                       bedTempPresets={effectiveBedTempPresets}
                       chamberTempPresets={effectiveChamberTempPresets}
                       fanSpeedPresets={effectiveFanSpeedPresets}
-                      requirePlateClear={settings?.require_plate_clear === true}
+                      requirePlateClear={requirePlateClear}
                       selectionMode={selectionMode}
                       isSelected={selectedPrinterIds.has(printer.id)}
                       onToggleSelect={toggleSelect}
@@ -7785,7 +7791,7 @@ export function PrintersPage() {
               bedTempPresets={effectiveBedTempPresets}
               chamberTempPresets={effectiveChamberTempPresets}
               fanSpeedPresets={effectiveFanSpeedPresets}
-              requirePlateClear={settings?.require_plate_clear === true}
+              requirePlateClear={requirePlateClear}
               selectionMode={selectionMode}
               isSelected={selectedPrinterIds.has(printer.id)}
               onToggleSelect={toggleSelect}
@@ -7827,6 +7833,7 @@ export function PrintersPage() {
           onSelectAll={selectAll}
           onSelectByLocation={selectByLocation}
           onSelectByState={selectByState}
+          requirePlateClear={requirePlateClear}
           onAction={handleBulkAction}
           actionPending={bulkActionPending}
         />
