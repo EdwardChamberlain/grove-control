@@ -1,3 +1,4 @@
+import { effectiveState, isPlateClearTracked } from '../utils/printerStatus';
 import { useEffect, useMemo, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -58,10 +59,11 @@ function parseConfig(params: URLSearchParams): OverlayConfig {
   };
 }
 
-function getStatusText(status: PrinterStatus, t: TFunction): string {
+function getStatusText(status: PrinterStatus, t: TFunction, requirePlateClear: boolean): string {
   if (status.stg_cur_name) return status.stg_cur_name;
 
-  switch (status.state) {
+  // A finished job only reads "finished" while its plate is waiting to be cleared.
+  switch (effectiveState(status, requirePlateClear)) {
     case 'RUNNING': return t('streamOverlay.status.printing');
     case 'PAUSE': return t('streamOverlay.status.paused');
     case 'FINISH': return t('streamOverlay.status.finished');
@@ -283,7 +285,7 @@ export function StreamOverlayPage() {
           {/* Status text */}
           {config.showStatus && (
             <div className={`${sizes.text} text-white/70 mb-2`}>
-              {getStatusText(status, t)}
+              {getStatusText(status, t, isPlateClearTracked(settings?.require_plate_clear))}
             </div>
           )}
 

@@ -14,6 +14,7 @@ import { Button } from './Button';
 import { SelectionBar, SelectionBarDivider } from './selection';
 import { filterKnownHMSErrors } from './HMSErrorModal';
 import type { Printer, HMSError } from '../api/client';
+import { effectiveState } from '../utils/printerStatus';
 
 export type BulkAction = 'stop' | 'pause' | 'resume' | 'clearPlate' | 'clearHMS';
 export type PrinterState = 'printing' | 'paused' | 'finished' | 'idle' | 'error' | 'offline';
@@ -32,6 +33,8 @@ interface BulkPrinterToolbarProps {
   onSelectAll: () => void;
   onSelectByLocation: (location: string) => void;
   onSelectByState: (state: PrinterState) => void;
+  /** Whether plate-clear is tracked; decides if a finished printer waits or is idle. */
+  requirePlateClear: boolean;
   onAction: (action: BulkAction) => void;
   actionPending: boolean;
 }
@@ -52,6 +55,7 @@ export function BulkPrinterToolbar({
   onSelectAll,
   onSelectByLocation,
   onSelectByState,
+  requirePlateClear,
   onAction,
   actionPending,
 }: BulkPrinterToolbarProps) {
@@ -96,7 +100,7 @@ export function BulkPrinterToolbar({
     if (!status || !status.connected) { stateCounts.offline++; return; }
     const hasKnownHms = status.hms_errors ? filterKnownHMSErrors(status.hms_errors).length > 0 : false;
     if (hasKnownHms) stateCounts.error++;
-    switch (status.state) {
+    switch (effectiveState(status, requirePlateClear, hasKnownHms)) {
       case 'RUNNING': stateCounts.printing++; break;
       case 'PAUSE': stateCounts.paused++; break;
       case 'FINISH': stateCounts.finished++; break;

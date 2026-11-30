@@ -177,6 +177,49 @@ describe('StreamOverlayPage', () => {
     });
   });
 
+  describe('finished state (#406)', () => {
+    const finished = { ...mockStatusIdle, state: 'FINISH', progress: 100 };
+
+    it('shows finished while the plate is waiting to be cleared', async () => {
+      server.use(
+        http.get('/api/v1/printers/:id/status', () =>
+          HttpResponse.json({ ...finished, awaiting_plate_clear: true })),
+      );
+      renderOverlayPage(1);
+
+      await waitFor(() => {
+        expect(screen.getByText('Finished')).toBeInTheDocument();
+      });
+    });
+
+    it('shows idle once the plate is cleared', async () => {
+      server.use(
+        http.get('/api/v1/printers/:id/status', () =>
+          HttpResponse.json({ ...finished, awaiting_plate_clear: false })),
+      );
+      renderOverlayPage(1);
+
+      await waitFor(() => {
+        expect(screen.getByText('Idle')).toBeInTheDocument();
+      });
+      expect(screen.queryByText('Finished')).not.toBeInTheDocument();
+    });
+
+    it('shows idle when plate clearing is not tracked', async () => {
+      server.use(
+        http.get('/api/v1/settings/', () => HttpResponse.json({ require_plate_clear: false })),
+        http.get('/api/v1/printers/:id/status', () =>
+          HttpResponse.json({ ...finished, awaiting_plate_clear: true })),
+      );
+      renderOverlayPage(1);
+
+      await waitFor(() => {
+        expect(screen.getByText('Idle')).toBeInTheDocument();
+      });
+      expect(screen.queryByText('Finished')).not.toBeInTheDocument();
+    });
+  });
+
   describe('invalid printer', () => {
     it('shows invalid printer message for ID 0', async () => {
       renderOverlayPage(0);

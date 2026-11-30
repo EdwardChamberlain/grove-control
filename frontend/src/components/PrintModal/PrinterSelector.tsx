@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useQueryClient, useQueries } from '@tanstack/react-query';
+import { useQueryClient, useQueries, useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import {
   Printer as PrinterIcon,
@@ -11,6 +11,7 @@ import {
   Users,
 } from 'lucide-react';
 import { Spinner } from '../Spinner';
+import { effectiveState, isPlateClearTracked } from '../../utils/printerStatus';
 import { api, type PrinterStatus } from '../../api/client';
 import { getColorName } from '../../utils/colors';
 import { isGcodeCompatible } from '../../utils/printer';
@@ -209,6 +210,11 @@ export function PrinterSelector({
   slicedForModel,
 }: PrinterSelectorWithMappingProps) {
   const { t } = useTranslation();
+  const { data: uiPreferences } = useQuery({
+    queryKey: ['ui-preferences'],
+    queryFn: api.getUiPreferences,
+  });
+  const requirePlateClear = isPlateClearTracked(uiPreferences?.require_plate_clear);
   // State for showing all printers vs only matching model
   const [showAllPrinters, setShowAllPrinters] = useState(false);
 
@@ -250,7 +256,9 @@ export function PrinterSelector({
     const status = printerStatusMap.get(printerId);
     if (!status) return null;
     if (!status.connected) return t('printModal.printerSelector.stateOffline');
-    const state = status.state;
+    // Same rule as the Printers page: a finished job only reads "Finished" while
+    // its plate is waiting to be cleared.
+    const state = effectiveState(status, requirePlateClear);
     if (!state) return null;
     if (state === 'RUNNING') return status.stg_cur_name || t('printModal.printerSelector.statePrinting');
     if (state === 'PREPARE') return t('printModal.printerSelector.statePreparing');
