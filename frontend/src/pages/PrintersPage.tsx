@@ -88,7 +88,7 @@ import { CameraWall } from '../components/CameraWall';
 import { CameraPlaceholder } from '../components/CameraPlaceholder';
 import { MQTTDebugModal } from '../components/MQTTDebugModal';
 import { HMSErrorModal, filterKnownHMSErrors } from '../components/HMSErrorModal';
-import { effectiveState } from '../utils/printerStatus';
+import { effectiveState, isPlateClearTracked } from '../utils/printerStatus';
 import { AiDetectionModal } from '../components/AiDetectionModal';
 import { aiDetectionClass, type AiDetection } from '../utils/aiDetection';
 import { PrinterQueueWidget } from '../components/PrinterQueueWidget';
@@ -6673,8 +6673,8 @@ export function PrintersPage() {
     queryFn: api.getUiPreferences,
   });
   // When plate-clear isn't tracked, nothing ever clears the flag, so a finished
-  // printer is simply idle rather than "finished".
-  const requirePlateClear = settings?.require_plate_clear === true;
+  // printer is simply idle rather than "finished". Unloaded counts as tracked.
+  const requirePlateClear = isPlateClearTracked(settings?.require_plate_clear);
   const { data: appSettings } = useQuery({
     queryKey: ['settings'],
     queryFn: api.getSettings,

@@ -5,7 +5,7 @@
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { screen, waitFor } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { render } from '../utils';
@@ -223,39 +223,71 @@ describe('Printer page status filter and card status with plate clearing (#406)'
     await waitFor(async () => expect(await visibleOrder()).toEqual(['Ghost']));
   });
 
-  it('treats every ended job as idle when plate clearing is not tracked', async () => {
+  it('lists every ended job under Idle when plate clearing is not tracked', async () => {
+    setupStates(false);
+    render(<PrintersPage />);
+    await filterBy('Idle');
+    await waitFor(async () => expect(await visibleOrder()).toEqual(['Alpha', 'Zeta']));
+  });
+
+  it('lists nothing under Finished when plate clearing is not tracked', async () => {
     setupStates(false);
     render(<PrintersPage />);
     await filterBy('Finished');
-    await waitFor(() => expect(screen.getByText('Printers')).toBeInTheDocument());
-    await waitFor(() => expect(screen.queryByText('Zeta')).not.toBeInTheDocument());
-    expect(screen.queryByText('Alpha')).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.getByText(/no printers match/i)).toBeInTheDocument());
   });
 
-  it('shows Idle on the card of a printer whose plate was cleared, and Finished while it waits', async () => {
-    localStorage.setItem = vi.fn();
+  it('treats plate clearing as tracked until the setting has loaded', async () => {
+    setupStates(true);
+    server.use(
+      http.get('/api/v1/settings/ui-preferences', async () => {
+        await new Promise((resolve) => setTimeout(resolve, 300));
+        return HttpResponse.json({ require_plate_clear: true });
+      }),
+    );
+    render(<PrintersPage />);
+    await filterBy('Idle');
+    // Zeta is still waiting for its plate, so it must never be listed as idle,
+    // not even while the setting is loading.
+    await waitFor(async () => expect(await visibleOrder()).toEqual(['Alpha']));
+    expect(screen.queryByText('Zeta')).not.toBeInTheDocument();
+  });
+
+  /** The status words shown in the smallest block around a printer's name. */
+  function statusWordsFor(name: string): string[] {
+    let el: HTMLElement | null = screen.getAllByText(name)[0];
+    while (el) {
+      const found = within(el).queryAllByText(/^(Finished|Idle|Paused|Failed)$/);
+      if (found.length > 0) return found.map((node) => node.textContent ?? '');
+      el = el.parentElement;
+    }
+    return [];
+  }
+
+  /** Zeta waits for its plate (Finished); Alpha was cleared (Idle). */
+  async function expectFinishedAndIdle() {
+    await screen.findAllByText('Zeta');
+    await waitFor(() => expect(statusWordsFor('Zeta')).toEqual(['Finished']));
+    expect(statusWordsFor('Alpha')).toEqual(['Idle']);
+  }
+
+  it('shows Finished on the card of the printer waiting for its plate and Idle on the cleared one', async () => {
     setupStates(true);
     render(<PrintersPage />);
-    await screen.findAllByText('Zeta');
-    await waitFor(() => expect(screen.getAllByText('Finished').length).toBeGreaterThan(0));
-    expect(screen.getAllByText('Idle').length).toBeGreaterThan(0);
+    await expectFinishedAndIdle();
   });
 
   it('shows the same card status in the list view', async () => {
     vi.mocked(localStorage.getItem).mockImplementation((key: string) => (key === 'printerViewMode' ? 'list' : null));
     setupStates(true);
     render(<PrintersPage />);
-    await screen.findAllByText('Zeta');
-    await waitFor(() => expect(screen.getAllByText('Finished').length).toBeGreaterThan(0));
-    expect(screen.getAllByText('Idle').length).toBeGreaterThan(0);
+    await expectFinishedAndIdle();
   });
 
   it('shows the same card status in the detail view', async () => {
     vi.mocked(localStorage.getItem).mockImplementation((key: string) => (key === 'printerViewMode' ? 'detail' : null));
     setupStates(true);
     render(<PrintersPage />);
-    await screen.findAllByText('Zeta');
-    await waitFor(() => expect(screen.getAllByText('Finished').length).toBeGreaterThan(0));
-    expect(screen.getAllByText('Idle').length).toBeGreaterThan(0);
+    await expectFinishedAndIdle();
   });
 });

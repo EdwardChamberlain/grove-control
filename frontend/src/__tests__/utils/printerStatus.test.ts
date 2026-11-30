@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { effectiveState, isPlateClearPending } from '../../utils/printerStatus';
+import { effectiveState, isPlateClearPending, isPlateClearTracked } from '../../utils/printerStatus';
 
 describe('isPlateClearPending', () => {
   it('is pending only when tracking is on and the flag is raised', () => {
@@ -35,5 +35,14 @@ describe('effectiveState', () => {
     expect(effectiveState({ state: 'IDLE', awaiting_plate_clear: true }, true)).toBe('IDLE');
     expect(effectiveState({ state: null }, true)).toBeNull();
     expect(effectiveState(undefined, true)).toBeNull();
+  });
+});
+
+describe('isPlateClearTracked', () => {
+  it('counts an unloaded setting as on, matching the backend default', () => {
+    expect(isPlateClearTracked(undefined)).toBe(true);
+    expect(isPlateClearTracked(null)).toBe(true);
+    expect(isPlateClearTracked(true)).toBe(true);
+    expect(isPlateClearTracked(false)).toBe(false);
   });
 });

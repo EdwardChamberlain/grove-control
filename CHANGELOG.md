@@ -7,9 +7,10 @@
   Printers used to read "Finished" for as long as the printer itself reported
   its finished state, which can be hours after the bed was emptied. The status
   on each card, the summary at the top of the page, the status filter, grouping
-  and the select-by-state menu all follow the same rule, and a cancelled or
-  failed print still waits for its plate. With plate-clear tracking turned off,
-  a printer goes straight to "Idle" when a job ends.
+  and the select-by-state menu, the print dialog's printer list and the stream
+  overlay all follow the same rule, and a cancelled or failed print still waits
+  for its plate. With plate-clear tracking turned off, a printer goes straight
+  to "Idle" when a job ends.
 - Loading icon: the three layers now draw one after another in the built app.
   They were showing fully drawn from the start with only the nozzle moving
   (#404). The Queue page and its Timeline tab, the Printers, Archives and Stats

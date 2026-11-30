@@ -1906,9 +1906,9 @@ describe('PrintModal', () => {
               ams: [], vt_tray: [], nozzles: [],
             });
           }
-          // printer 3
+          // printer 3: job ended, plate still waiting to be cleared
           return HttpResponse.json({
-            connected: true, state: 'FINISH', stg_cur_name: null,
+            connected: true, state: 'FINISH', awaiting_plate_clear: true, stg_cur_name: null,
             ams: [], vt_tray: [], nozzles: [],
           });
         })
@@ -1932,6 +1932,31 @@ describe('PrintModal', () => {
         expect(screen.getByText('Idle')).toBeInTheDocument();
         expect(screen.getByText('Finished')).toBeInTheDocument();
       }, { timeout: 5000 });
+    });
+
+    it('shows a finished printer as Idle once its plate is cleared (#406)', async () => {
+      server.use(
+        http.get('/api/v1/printers/:id/status', () =>
+          HttpResponse.json({
+            connected: true, state: 'FINISH', awaiting_plate_clear: false, stg_cur_name: null,
+            ams: [], vt_tray: [], nozzles: [],
+          })),
+      );
+      const user = userEvent.setup();
+      render(
+        <PrintModal
+          mode="create"
+          archiveId={1}
+          archiveName="Benchy"
+          onClose={mockOnClose}
+        />
+      );
+
+      await user.click(await screen.findByRole('button', { name: 'Specific Printer' }));
+      await waitFor(() => {
+        expect(screen.getAllByText('Idle').length).toBeGreaterThan(0);
+      }, { timeout: 5000 });
+      expect(screen.queryByText('Finished')).not.toBeInTheDocument();
     });
 
     it('allows selecting a busy printer in create mode', async () => {

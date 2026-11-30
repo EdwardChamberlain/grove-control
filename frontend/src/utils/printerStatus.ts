@@ -5,6 +5,16 @@ export interface StatusLike {
 }
 
 /**
+ * Whether plate-clear tracking is on, given the `require_plate_clear` setting.
+ * The backend default is on, so a setting that hasn't loaded yet (or failed to)
+ * counts as on: otherwise every finished printer would flash "Idle" until it
+ * arrives.
+ */
+export function isPlateClearTracked(setting: boolean | undefined | null): boolean {
+  return setting !== false;
+}
+
+/**
  * Whether a printer is holding for its plate to be cleared. Only meaningful
  * when plate-clear tracking is enabled; with it off nothing ever clears the
  * flag, so a finished printer must not wait on it.
