@@ -4,7 +4,7 @@
  * hiding offline printers.
  */
 
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
@@ -162,5 +162,100 @@ describe('Printer page filtering', () => {
     await waitFor(() => expect(screen.queryByText('Ghost')).not.toBeInTheDocument());
     expect(screen.getByText('Zeta')).toBeInTheDocument();
     expect(localStorage.setItem).toHaveBeenCalledWith('hideDisconnectedPrinters', 'true');
+  });
+});
+
+describe('Printer page status filter and card status with plate clearing (#406)', () => {
+  const HMS_PRINTER_ERROR = [{ code: '0x4000', attr: 0x0300_0000, severity: 1 }];
+
+  function setupStates(requirePlateClear: boolean) {
+    // Zeta ended with its plate waiting, Alpha ended and was cleared, Mid is paused,
+    // Ghost failed with an active HMS error.
+    statusById[1] = { connected: true, state: 'FINISH', awaiting_plate_clear: true };
+    statusById[2] = { connected: true, state: 'FINISH', awaiting_plate_clear: false };
+    statusById[3] = { connected: true, state: 'PAUSE' };
+    statusById[4] = { connected: true, state: 'FAILED', awaiting_plate_clear: false, hms_errors: HMS_PRINTER_ERROR };
+    setup();
+    server.use(
+      http.get('/api/v1/settings/ui-preferences', () => HttpResponse.json({ require_plate_clear: requirePlateClear })),
+    );
+  }
+
+  async function filterBy(label: string) {
+    const user = userEvent.setup();
+    await screen.findAllByText('Zeta');
+    await user.click(screen.getByRole('button', { name: 'All statuses' }));
+    await user.click(await screen.findByRole('button', { name: label }));
+  }
+
+  afterEach(() => {
+    statusById[1] = { connected: true, state: 'RUNNING', progress: 30 };
+    statusById[2] = { connected: true, state: 'IDLE' };
+    statusById[3] = { connected: true, state: 'IDLE' };
+    statusById[4] = { connected: false, state: null };
+  });
+
+  it('lists only the printer still waiting for its plate under Finished', async () => {
+    setupStates(true);
+    render(<PrintersPage />);
+    await filterBy('Finished');
+    await waitFor(async () => expect(await visibleOrder()).toEqual(['Zeta']));
+  });
+
+  it('lists a printer whose plate was cleared under Idle, not Finished', async () => {
+    setupStates(true);
+    render(<PrintersPage />);
+    await filterBy('Idle');
+    await waitFor(async () => expect(await visibleOrder()).toEqual(['Alpha']));
+  });
+
+  it('lists a paused printer under Paused', async () => {
+    setupStates(true);
+    render(<PrintersPage />);
+    await filterBy('Paused');
+    await waitFor(async () => expect(await visibleOrder()).toEqual(['Mid']));
+  });
+
+  it('lists a failed print with an active HMS error under Error, not Finished', async () => {
+    setupStates(true);
+    render(<PrintersPage />);
+    await filterBy('Error');
+    await waitFor(async () => expect(await visibleOrder()).toEqual(['Ghost']));
+  });
+
+  it('treats every ended job as idle when plate clearing is not tracked', async () => {
+    setupStates(false);
+    render(<PrintersPage />);
+    await filterBy('Finished');
+    await waitFor(() => expect(screen.getByText('Printers')).toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByText('Zeta')).not.toBeInTheDocument());
+    expect(screen.queryByText('Alpha')).not.toBeInTheDocument();
+  });
+
+  it('shows Idle on the card of a printer whose plate was cleared, and Finished while it waits', async () => {
+    localStorage.setItem = vi.fn();
+    setupStates(true);
+    render(<PrintersPage />);
+    await screen.findAllByText('Zeta');
+    await waitFor(() => expect(screen.getAllByText('Finished').length).toBeGreaterThan(0));
+    expect(screen.getAllByText('Idle').length).toBeGreaterThan(0);
+  });
+
+  it('shows the same card status in the list view', async () => {
+    vi.mocked(localStorage.getItem).mockImplementation((key: string) => (key === 'printerViewMode' ? 'list' : null));
+    setupStates(true);
+    render(<PrintersPage />);
+    await screen.findAllByText('Zeta');
+    await waitFor(() => expect(screen.getAllByText('Finished').length).toBeGreaterThan(0));
+    expect(screen.getAllByText('Idle').length).toBeGreaterThan(0);
+  });
+
+  it('shows the same card status in the detail view', async () => {
+    vi.mocked(localStorage.getItem).mockImplementation((key: string) => (key === 'printerViewMode' ? 'detail' : null));
+    setupStates(true);
+    render(<PrintersPage />);
+    await screen.findAllByText('Zeta');
+    await waitFor(() => expect(screen.getAllByText('Finished').length).toBeGreaterThan(0));
+    expect(screen.getAllByText('Idle').length).toBeGreaterThan(0);
   });
 });
