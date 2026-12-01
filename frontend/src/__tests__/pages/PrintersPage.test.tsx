@@ -551,7 +551,7 @@ describe('PrintersPage', () => {
       await waitFor(() => {
         expect(screen.getByText('finished')).toBeInTheDocument();
       });
-      expect(screen.queryByText('available')).not.toBeInTheDocument();
+      expect(screen.queryByText('idle')).not.toBeInTheDocument();
     });
 
     it('returns a FINISH printer to idle in the summary once its plate is cleared (#406)', async () => {
@@ -564,7 +564,7 @@ describe('PrintersPage', () => {
       render(<PrintersPage />);
 
       await waitFor(() => {
-        expect(screen.getByText('available')).toBeInTheDocument();
+        expect(screen.getByText('idle')).toBeInTheDocument();
       });
       expect(screen.queryByText('finished')).not.toBeInTheDocument();
     });

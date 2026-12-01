@@ -503,7 +503,7 @@ function StatusSummaryBar({ printers, requirePlateClear }: { printers: Printer[]
     { count: counts.printing, dot: 'bg-bambu-green animate-pulse', label: t('printers.status.printing').toLowerCase() },
     { count: counts.paused, dot: 'bg-orange-500', label: t('printers.status.paused', 'paused').toLowerCase() },
     { count: counts.finished, dot: 'bg-blue-400', label: t('printers.status.finished', 'finished').toLowerCase() },
-    { count: counts.idle, dot: counts.idle > 0 ? 'bg-bambu-green' : 'bg-gray-500', label: t('printers.status.available').toLowerCase() },
+    { count: counts.idle, dot: counts.idle > 0 ? 'bg-bambu-green' : 'bg-gray-500', label: t('printers.status.idle').toLowerCase() },
     { count: counts.error, dot: 'bg-status-error', label: t('printers.status.problem').toLowerCase() },
     { count: counts.offline, dot: 'bg-gray-400', label: t('printers.status.offline').toLowerCase() },
   ];
