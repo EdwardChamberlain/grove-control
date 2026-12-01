@@ -3,8 +3,9 @@
 ## Unreleased
 
 - Printers: the summary at the top of the page now says "idle" instead of
-  "available" for idle printers, matching the status filter, group headings,
-  printer cards and the kiosk (#408).
+  "available" for idle printers, and idle gets a grey dot instead of green so
+  it stands apart from printing. This matches the status filter, group
+  headings, printer cards and the kiosk (#408).
 - Printers: "Finished" now means a job has ended and its plate is waiting to be
   cleared, and the printer returns to "Idle" once the plate is cleared (#406).
   Printers used to read "Finished" for as long as the printer itself reported

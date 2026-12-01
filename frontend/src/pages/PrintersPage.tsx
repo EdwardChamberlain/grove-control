@@ -503,7 +503,7 @@ function StatusSummaryBar({ printers, requirePlateClear }: { printers: Printer[]
     { count: counts.printing, dot: 'bg-bambu-green animate-pulse', label: t('printers.status.printing').toLowerCase() },
     { count: counts.paused, dot: 'bg-orange-500', label: t('printers.status.paused', 'paused').toLowerCase() },
     { count: counts.finished, dot: 'bg-blue-400', label: t('printers.status.finished', 'finished').toLowerCase() },
-    { count: counts.idle, dot: counts.idle > 0 ? 'bg-bambu-green' : 'bg-gray-500', label: t('printers.status.idle').toLowerCase() },
+    { count: counts.idle, dot: 'bg-bambu-gray', label: t('printers.status.idle').toLowerCase() },
     { count: counts.error, dot: 'bg-status-error', label: t('printers.status.problem').toLowerCase() },
     { count: counts.offline, dot: 'bg-gray-400', label: t('printers.status.offline').toLowerCase() },
   ];
@@ -669,7 +669,7 @@ const STATUS_GROUP_META: Record<string, { labelKey: string; dot: string }> = {
   printing: { labelKey: 'printers.status.printing',  dot: 'bg-bambu-green animate-pulse' },
   paused:   { labelKey: 'printers.status.paused',    dot: 'bg-orange-500' },
   finished: { labelKey: 'printers.status.finished',  dot: 'bg-blue-400' },
-  idle:     { labelKey: 'printers.status.idle',       dot: 'bg-bambu-green' },
+  idle:     { labelKey: 'printers.status.idle',       dot: 'bg-bambu-gray' },
   offline:  { labelKey: 'printers.status.offline',   dot: 'bg-gray-400' },
 };
 

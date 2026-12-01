@@ -567,6 +567,10 @@ describe('PrintersPage', () => {
         expect(screen.getByText('idle')).toBeInTheDocument();
       });
       expect(screen.queryByText('finished')).not.toBeInTheDocument();
+      // Idle is grey so it stands apart from printing, matching the kiosk (#408).
+      const dot = screen.getByText('idle').previousElementSibling;
+      expect(dot).toHaveClass('bg-bambu-gray');
+      expect(dot).not.toHaveClass('bg-bambu-green');
     });
 
     it('updates the plate clear status after using the printer card action', async () => {
