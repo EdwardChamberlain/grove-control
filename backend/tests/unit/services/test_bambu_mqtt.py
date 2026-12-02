@@ -576,6 +576,97 @@ class TestPrePrintFailureCompletion:
         errs = complete_data.get("hms_errors") or []
         assert any(e.get("code") == "0x4038" for e in errs)
 
+    def _client_with_callback(self, mqtt_client):
+        complete_data = {}
+        calls = []
+        mqtt_client.on_print_start = lambda data: None
+
+        def _complete(data):
+            calls.append(data)
+            complete_data.update(data)
+
+        mqtt_client.on_print_complete = _complete
+        return complete_data, calls
+
+    def test_prepare_to_idle_with_hms_is_failure(self, mqtt_client):
+        """PREPARE -> IDLE with an active HMS (file-parse rejection 0500_4003, #415)
+        must fail the queue item instead of leaving it at 'printing'."""
+        complete_data, _ = self._client_with_callback(mqtt_client)
+        mqtt_client._previous_gcode_state = "PREPARE"
+        mqtt_client._was_running = False
+        mqtt_client._completion_triggered = False
+
+        mqtt_client._process_message(
+            {
+                "print": {
+                    "gcode_state": "IDLE",
+                    "gcode_file": "/data/Metadata/plate_1.gcode",
+                    "hms": [{"attr": 0x05000000, "code": 0x4003}],
+                }
+            }
+        )
+
+        assert complete_data.get("status") == "failed"
+        assert any(e.get("code") == "0x4003" for e in complete_data.get("hms_errors") or [])
+
+    def test_prepare_to_idle_without_hms_is_aborted(self, mqtt_client):
+        """PREPARE -> IDLE with no fault is a cancel, not a guessed failure."""
+        complete_data, _ = self._client_with_callback(mqtt_client)
+        mqtt_client._previous_gcode_state = "PREPARE"
+        mqtt_client._was_running = False
+        mqtt_client._completion_triggered = False
+
+        mqtt_client._process_message({"print": {"gcode_state": "IDLE", "gcode_file": "/data/Metadata/plate_1.gcode"}})
+
+        assert complete_data.get("status") == "aborted"
+
+    def test_idle_after_running_unchanged(self, mqtt_client):
+        """The RUNNING -> IDLE abort path still reports aborted (regression guard)."""
+        complete_data, _ = self._client_with_callback(mqtt_client)
+        mqtt_client._previous_gcode_state = "RUNNING"
+        mqtt_client._was_running = True
+        mqtt_client._completion_triggered = False
+
+        mqtt_client._process_message({"print": {"gcode_state": "IDLE"}})
+
+        assert complete_data.get("status") == "aborted"
+
+    def test_first_push_idle_does_not_trigger(self, mqtt_client):
+        """A first push of IDLE after Grove Control starts must not fire completion."""
+        _, calls = self._client_with_callback(mqtt_client)
+
+        mqtt_client._process_message({"print": {"gcode_state": "IDLE"}})
+
+        assert calls == []
+
+    @pytest.mark.parametrize("final_state", ["IDLE", "FAILED"])
+    def test_pre_print_failure_fires_after_an_earlier_completed_print(self, mqtt_client, final_state):
+        """A job rejected before RUNNING must still be reported when an earlier print
+        already completed in this session (#415): the completion flag from that
+        earlier print must not suppress the new job's failure."""
+        complete_data, calls = self._client_with_callback(mqtt_client)
+        hms = [{"attr": 0x05000000, "code": 0x4003}]
+
+        # An earlier print finishes: leaves _completion_triggered=True.
+        mqtt_client._process_message({"print": {"gcode_state": "RUNNING", "gcode_file": "/data/a.gcode"}})
+        mqtt_client._previous_gcode_state = "RUNNING"
+        mqtt_client._process_message({"print": {"gcode_state": "FINISH", "gcode_file": "/data/a.gcode"}})
+        assert len(calls) == 1
+        assert mqtt_client._completion_triggered is True
+        mqtt_client._process_message({"print": {"gcode_state": "IDLE"}})
+        assert len(calls) == 1
+
+        # New job is accepted, then rejected before it ever runs.
+        mqtt_client._process_message(
+            {"print": {"gcode_state": "PREPARE", "gcode_file": "/data/Metadata/plate_1.gcode"}}
+        )
+        mqtt_client._process_message(
+            {"print": {"gcode_state": final_state, "gcode_file": "/data/Metadata/plate_1.gcode", "hms": hms}}
+        )
+
+        assert len(calls) == 2
+        assert complete_data.get("status") == "failed"
+
 
 class TestAMSDataMerging:
     """Tests for AMS data merging, particularly handling empty slots."""

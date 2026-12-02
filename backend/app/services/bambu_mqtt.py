@@ -3733,6 +3733,20 @@ class BambuMQTTClient:
                 }
             )
 
+        # Re-arm completion detection when a new job enters PREPARE/SLICING (#415).
+        # `_completion_triggered` is otherwise only cleared on RUNNING, so after
+        # any earlier print finished it stays True and the pre-print failure
+        # branches below could never fire for the next job: a job rejected
+        # before RUNNING (file-parse HMS 0500_4003, nozzle mismatch, ...) left
+        # its queue item stuck at "printing".
+        if self.state.state in ("PREPARE", "SLICING") and self._previous_gcode_state in (
+            "IDLE",
+            "FINISH",
+            "FAILED",
+        ):
+            self._completion_triggered = False
+            self._was_running = False
+
         # Detect print completion (FINISH = success, FAILED = error, IDLE = aborted)
         # Use _was_running flag in addition to _previous_gcode_state for more robust detection
         # This handles cases where server restarts during a print
@@ -3761,6 +3775,25 @@ class BambuMQTTClient:
         ):
             should_trigger_completion = True
 
+        # Pre-print rejection that returns to IDLE instead of FAILED (#415).
+        # The printer accepted `project_file` and reported PREPARE/SLICING (so the
+        # queue promoted the item to "printing"), then dropped straight back to
+        # IDLE without ever RUNNING. A file-parse rejection (HMS 0500_4003) does
+        # this, and without this branch the queue item stays at "printing 0%"
+        # forever. With an active HMS/print_error it is a failure; with none it
+        # is a cancel from the printer screen, so it is reported as aborted
+        # rather than guessed to be a fault.
+        pre_print_idle_failure = False
+        if (
+            self.state.state == "IDLE"
+            and self._previous_gcode_state in ("PREPARE", "SLICING")
+            and not self._was_running
+            and not self._completion_triggered
+            and self.on_print_complete
+        ):
+            should_trigger_completion = True
+            pre_print_idle_failure = bool(self.state.hms_errors)
+
         # Log when we FIRST see a terminal state but DON'T trigger completion (diagnostics)
         # Only log on the transition (prev != current) to avoid flooding logs every MQTT update
         if (
@@ -3779,7 +3812,7 @@ class BambuMQTTClient:
         if should_trigger_completion:
             if self.state.state == "FINISH":
                 status = "completed"
-            elif self.state.state == "FAILED":
+            elif self.state.state == "FAILED" or pre_print_idle_failure:
                 status = "failed"
             else:
                 status = "aborted"
