@@ -88,7 +88,9 @@ import { CameraWall } from '../components/CameraWall';
 import { CameraPlaceholder } from '../components/CameraPlaceholder';
 import { MQTTDebugModal } from '../components/MQTTDebugModal';
 import { HMSErrorModal, filterKnownHMSErrors } from '../components/HMSErrorModal';
-import { effectiveState, isPlateClearTracked } from '../utils/printerStatus';
+import { effectiveState, isPlateClearTracked, printerBucket } from '../utils/printerStatus';
+import { needsPlateClear as printerNeedsPlateClear } from '../utils/plateClear';
+import { IDLE_DOT, OFFLINE_DOT } from '../utils/printerStatusDots';
 import { AiDetectionModal } from '../components/AiDetectionModal';
 import { aiDetectionClass, type AiDetection } from '../utils/aiDetection';
 import { PrinterQueueWidget } from '../components/PrinterQueueWidget';
@@ -441,23 +443,26 @@ function StatusSummaryBar({ printers, requirePlateClear }: { printers: Printer[]
     let nextProgress: number = 0;
 
     printers?.forEach((printer) => {
-      const status = queryClient.getQueryData<{ connected: boolean; state: string | null; remaining_time: number | null; progress: number | null; awaiting_plate_clear?: boolean; hms_errors?: HMSError[] }>(['printerStatus', printer.id]);
+      const status = queryClient.getQueryData<{ connected: boolean; state: string | null; remaining_time: number | null; progress: number | null; awaiting_plate_clear?: boolean; preheating?: boolean; hms_errors?: HMSError[] }>(['printerStatus', printer.id]);
       if (status === undefined) {
         // Status not yet loaded - don't count as offline yet
         loading++;
-      } else if (!status.connected) {
-        offline++;
       } else {
-        // Count printers with active HMS errors as problems
+        const bucket = printerBucket(printer, status, requirePlateClear);
+        // Count printers with active HMS errors as problems. An offline or
+        // out-of-service printer is only counted as offline.
         const knownHmsCount =
-          status.hms_errors ? filterKnownHMSErrors(status.hms_errors).length : 0;
+          bucket !== 'offline' && status.hms_errors ? filterKnownHMSErrors(status.hms_errors).length : 0;
         if (knownHmsCount > 0) {
           error++;
         }
-        switch (effectiveState(status, requirePlateClear, knownHmsCount > 0)) {
-          case 'RUNNING':
+        switch (bucket) {
+          case 'offline':
+            offline++;
+            break;
+          case 'printing':
             printing++;
-            if (status.remaining_time != null && status.remaining_time > 0) {
+            if (status.state === 'RUNNING' && status.remaining_time != null && status.remaining_time > 0) {
               if (nextRemainingMin === null || status.remaining_time < nextRemainingMin) {
                 nextRemainingMin = status.remaining_time;
                 nextPrinterName = printer.name;
@@ -465,23 +470,13 @@ function StatusSummaryBar({ printers, requirePlateClear }: { printers: Printer[]
               }
             }
             break;
-          case 'PAUSE':
+          case 'paused':
             paused++;
             break;
-          case 'FINISH':
+          case 'finished':
+            // Waiting for its plate to be cleared. A cancelled or failed print
+            // waits too, since material may still be on the bed.
             finished++;
-            break;
-          case 'FAILED':
-            // FAILED is the printer's terminal gcode_state after a print stops —
-            // including user cancellations, where there's no actual fault. Only
-            // count it as a "problem" when an HMS error is also active; otherwise
-            // it's just a print that ended unsuccessfully and the plate needs
-            // clearing (same as FINISH from the operator's perspective).
-            if (knownHmsCount > 0) {
-              // Already counted above
-            } else {
-              finished++;
-            }
             break;
           default:
             idle++;
@@ -503,9 +498,9 @@ function StatusSummaryBar({ printers, requirePlateClear }: { printers: Printer[]
     { count: counts.printing, dot: 'bg-bambu-green animate-pulse', label: t('printers.status.printing').toLowerCase() },
     { count: counts.paused, dot: 'bg-orange-500', label: t('printers.status.paused', 'paused').toLowerCase() },
     { count: counts.finished, dot: 'bg-blue-400', label: t('printers.status.finished', 'finished').toLowerCase() },
-    { count: counts.idle, dot: counts.idle > 0 ? 'bg-bambu-green' : 'bg-gray-500', label: t('printers.status.available').toLowerCase() },
+    { count: counts.idle, dot: IDLE_DOT, label: t('printers.status.idle').toLowerCase() },
     { count: counts.error, dot: 'bg-status-error', label: t('printers.status.problem').toLowerCase() },
-    { count: counts.offline, dot: 'bg-gray-400', label: t('printers.status.offline').toLowerCase() },
+    { count: counts.offline, dot: OFFLINE_DOT, label: t('printers.status.offline').toLowerCase() },
   ];
 
   return (
@@ -669,29 +664,23 @@ const STATUS_GROUP_META: Record<string, { labelKey: string; dot: string }> = {
   printing: { labelKey: 'printers.status.printing',  dot: 'bg-bambu-green animate-pulse' },
   paused:   { labelKey: 'printers.status.paused',    dot: 'bg-orange-500' },
   finished: { labelKey: 'printers.status.finished',  dot: 'bg-blue-400' },
-  idle:     { labelKey: 'printers.status.idle',       dot: 'bg-bambu-green' },
-  offline:  { labelKey: 'printers.status.offline',   dot: 'bg-gray-400' },
+  idle:     { labelKey: 'printers.status.idle',       dot: IDLE_DOT },
+  offline:  { labelKey: 'printers.status.offline',   dot: OFFLINE_DOT },
 };
 
 /** Classify a printer into one of the UI status buckets. */
 function classifyPrinterStatus(
-  status: { connected: boolean; state: string | null; awaiting_plate_clear?: boolean; hms_errors?: HMSError[] } | undefined,
+  printer: { is_active?: boolean },
+  status: { connected: boolean; state: string | null; awaiting_plate_clear?: boolean; preheating?: boolean; hms_errors?: HMSError[] } | undefined,
   requirePlateClear: boolean,
 ): PrinterState {
-  if (!status?.connected) return 'offline';
-  const hmsErrors = status.hms_errors ? filterKnownHMSErrors(status.hms_errors) : [];
+  const bucket = printerBucket(printer, status, requirePlateClear);
+  if (bucket === 'offline') return 'offline';
+  const hmsErrors = status?.hms_errors ? filterKnownHMSErrors(status.hms_errors) : [];
+  // A FAILED print only counts as a problem when an HMS error is attached;
+  // otherwise it is just a print that ended unsuccessfully (see printerBucket).
   if (hmsErrors.length > 0) return 'error';
-  switch (effectiveState(status, requirePlateClear, false)) {
-    case 'RUNNING': return 'printing';
-    case 'PAUSE':   return 'paused';
-    case 'FINISH':  return 'finished';
-    // FAILED without an active HMS error is the printer's terminal state after
-    // any unsuccessful end — including user-cancellations. Treat the same as
-    // FINISH for grouping/badging purposes; only escalate to "error" when an
-    // HMS code is actually attached (handled by the early-return above).
-    case 'FAILED':  return 'finished';
-    default:        return 'idle';
-  }
+  return bucket;
 }
 
 /** Small orange pause glyph that marks a paused printer next to its name. */
@@ -6898,13 +6887,17 @@ export function PrintersPage() {
 
     // Filter to only applicable printers based on cached state
     const applicableIds = ids.filter(id => {
-      const status = queryClient.getQueryData<{ connected: boolean; state: string | null; hms_errors?: HMSError[] }>(['printerStatus', id]);
+      const status = queryClient.getQueryData<{ connected: boolean; state: string | null; awaiting_plate_clear?: boolean; preheating?: boolean; hms_errors?: HMSError[] }>(['printerStatus', id]);
       if (!status?.connected) return false;
       switch (action) {
         case 'stop': return status.state === 'RUNNING' || status.state === 'PAUSE';
         case 'pause': return status.state === 'RUNNING';
         case 'resume': return status.state === 'PAUSE';
-        case 'clearPlate': return !!(status as { awaiting_plate_clear?: boolean }).awaiting_plate_clear;
+        case 'clearPlate': {
+          // Same rule as the Clear Bed button: only printers the page shows as waiting.
+          const printer = printers?.find(candidate => candidate.id === id);
+          return !!printer && printerNeedsPlateClear(printer, status, requirePlateClear);
+        }
         case 'clearHMS': return status.hms_errors && filterKnownHMSErrors(status.hms_errors).length > 0;
         default: return false;
       }
@@ -6945,7 +6938,7 @@ export function PrintersPage() {
 
     setBulkActionPending(false);
     setBulkConfirmAction(null);
-  }, [selectedPrinterIds, queryClient, showToast, t]);
+  }, [selectedPrinterIds, queryClient, showToast, t, printers, requirePlateClear]);
 
   const handleBulkAction = useCallback((action: 'stop' | 'pause' | 'resume' | 'clearPlate' | 'clearHMS') => {
     // Actions that need confirmation
@@ -7016,19 +7009,13 @@ export function PrintersPage() {
     // Status filter
     if (statusFilter !== 'all') {
       result = result.filter(p => {
-        const status = queryClient.getQueryData<{ connected: boolean; state: string | null; awaiting_plate_clear?: boolean; hms_errors?: HMSError[] }>(['printerStatus', p.id]);
-        if (!status?.connected) return statusFilter === 'offline';
-        const hmsErrors = status.hms_errors ? filterKnownHMSErrors(status.hms_errors) : [];
-        const state = effectiveState(status, requirePlateClear, hmsErrors.length > 0);
-        switch (statusFilter) {
-          case 'printing': return state === 'RUNNING';
-          case 'paused':   return state === 'PAUSE';
-          case 'finished': return state === 'FINISH' || (state === 'FAILED' && hmsErrors.length === 0);
-          case 'error':    return hmsErrors.length > 0;
-          case 'idle':     return state !== 'RUNNING' && state !== 'PAUSE' && state !== 'FINISH' && state !== 'FAILED' && hmsErrors.length === 0;
-          case 'offline':  return false; // Connected printers are never offline
-          default:         return true;
+        const status = queryClient.getQueryData<{ connected: boolean; state: string | null; awaiting_plate_clear?: boolean; preheating?: boolean; hms_errors?: HMSError[] }>(['printerStatus', p.id]);
+        if (statusFilter === 'error') {
+          return printerBucket(p, status, requirePlateClear) !== 'offline'
+            && !!status?.hms_errors && filterKnownHMSErrors(status.hms_errors).length > 0;
         }
+        // Same rule as the summary, grouping and kiosk.
+        return printerBucket(p, status, requirePlateClear) === statusFilter;
       });
     }
 
@@ -7130,8 +7117,8 @@ export function PrintersPage() {
 
   const selectByState = useCallback((state: PrinterState) => {
     selection.add(sortedPrinters.filter(p => {
-      const status = queryClient.getQueryData<{ connected: boolean; state: string | null; awaiting_plate_clear?: boolean; hms_errors?: HMSError[] }>(['printerStatus', p.id]);
-      return classifyPrinterStatus(status, requirePlateClear) === state;
+      const status = queryClient.getQueryData<{ connected: boolean; state: string | null; awaiting_plate_clear?: boolean; preheating?: boolean; hms_errors?: HMSError[] }>(['printerStatus', p.id]);
+      return classifyPrinterStatus(p, status, requirePlateClear) === state;
     }).map(p => p.id));
   }, [sortedPrinters, queryClient, selection, requirePlateClear]);
 
@@ -7171,8 +7158,8 @@ export function PrintersPage() {
       });
     } else if (sortBy === 'status') {
       sortedPrinters.forEach(printer => {
-        const status = queryClient.getQueryData<{ connected: boolean; state: string | null; awaiting_plate_clear?: boolean; hms_errors?: HMSError[] }>(['printerStatus', printer.id]);
-        const group = classifyPrinterStatus(status, requirePlateClear);
+        const status = queryClient.getQueryData<{ connected: boolean; state: string | null; awaiting_plate_clear?: boolean; preheating?: boolean; hms_errors?: HMSError[] }>(['printerStatus', printer.id]);
+        const group = classifyPrinterStatus(printer, status, requirePlateClear);
         if (!groups[group]) groups[group] = [];
         groups[group].push(printer);
       });

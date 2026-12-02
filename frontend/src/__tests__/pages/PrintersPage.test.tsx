@@ -551,7 +551,7 @@ describe('PrintersPage', () => {
       await waitFor(() => {
         expect(screen.getByText('finished')).toBeInTheDocument();
       });
-      expect(screen.queryByText('available')).not.toBeInTheDocument();
+      expect(screen.queryByText('idle')).not.toBeInTheDocument();
     });
 
     it('returns a FINISH printer to idle in the summary once its plate is cleared (#406)', async () => {
@@ -564,9 +564,35 @@ describe('PrintersPage', () => {
       render(<PrintersPage />);
 
       await waitFor(() => {
-        expect(screen.getByText('available')).toBeInTheDocument();
+        expect(screen.getByText('idle')).toBeInTheDocument();
       });
       expect(screen.queryByText('finished')).not.toBeInTheDocument();
+      // Idle uses the kiosk's idle tone so it stands apart from printing (#408).
+      const dot = screen.getByText('idle').previousElementSibling;
+      expect(dot).toHaveClass('bg-bambu-gray-dark');
+      expect(dot).not.toHaveClass('bg-bambu-green');
+    });
+
+    it('draws offline as a hollow ring in the same grey as the solid idle dot (#408)', async () => {
+      server.use(
+        http.get('/api/v1/printers/', () => HttpResponse.json(mockPrinters.slice(0, 2))),
+        http.get('/api/v1/printers/:id/status', ({ params }) =>
+          HttpResponse.json(params.id === '1'
+            ? { ...mockPrinterStatus, state: 'IDLE', awaiting_plate_clear: false }
+            : { ...mockPrinterStatus, connected: false, state: null })),
+      );
+
+      render(<PrintersPage />);
+
+      await waitFor(() => {
+        expect(screen.getByText('offline')).toBeInTheDocument();
+      });
+      const idleDot = screen.getByText('idle').previousElementSibling;
+      const offlineDot = screen.getByText('offline').previousElementSibling;
+      expect(idleDot).toHaveClass('bg-bambu-gray-dark');
+      expect(offlineDot).toHaveClass('border-2', 'border-bambu-gray-dark');
+      expect(offlineDot).not.toHaveClass('bg-gray-400');
+      expect(offlineDot).not.toHaveClass('bg-bambu-gray-dark');
     });
 
     it('updates the plate clear status after using the printer card action', async () => {

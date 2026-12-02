@@ -22,19 +22,20 @@ const printers = [
 const states: Record<number, string> = { 1: 'RUNNING', 2: 'IDLE', 3: 'PAUSE' };
 
 interface Calls {
+  clearPlate: number[];
   stop: number[];
   pause: number[];
   resume: number[];
 }
 
-function setup({ failing = [] as number[], stateOverrides = {} as Record<number, string> } = {}) {
-  const calls: Calls = { stop: [], pause: [], resume: [] };
+function setup({ failing = [] as number[], stateOverrides = {} as Record<number, string>, offline = [] as number[], awaiting = [] as number[], requirePlateClear = true } = {}) {
+  const calls: Calls = { clearPlate: [], stop: [], pause: [], resume: [] };
   const current = { ...states, ...stateOverrides };
   const statusFor = (id: number) => ({
-    connected: true,
+    connected: !offline.includes(id),
     state: current[id] ?? 'IDLE',
     has_queued_work: false,
-    awaiting_plate_clear: false,
+    awaiting_plate_clear: awaiting.includes(id),
     progress: 0,
     layer_num: 0,
     total_layers: 0,
@@ -55,9 +56,11 @@ function setup({ failing = [] as number[], stateOverrides = {} as Record<number,
     http.get('/api/v1/printers/', () => HttpResponse.json(printers)),
     http.get('/api/v1/printers/:id/status', ({ params }) => HttpResponse.json(statusFor(Number(params.id)))),
     http.get('/api/v1/queue/', () => HttpResponse.json([])),
+    http.get('/api/v1/settings/ui-preferences', () => HttpResponse.json({ require_plate_clear: requirePlateClear })),
     http.post('/api/v1/printers/:id/print/stop', command('stop')),
     http.post('/api/v1/printers/:id/print/pause', command('pause')),
     http.post('/api/v1/printers/:id/print/resume', command('resume')),
+    http.post('/api/v1/printers/:id/clear-plate', command('clearPlate')),
   );
   return calls;
 }
@@ -159,6 +162,45 @@ async function openEmptySelection(user: ReturnType<typeof userEvent.setup>) {
   return toolbar;
 }
 
+describe('Bulk clear bed (#408)', () => {
+  it('enables Clear Bed for a printer waiting for its plate', async () => {
+    setup({ awaiting: [2] });
+    const user = userEvent.setup();
+    const toolbar = await selectAllPrinters(user);
+
+    await waitFor(() => expect(within(toolbar).getByRole('button', { name: 'Clear Bed' })).toBeEnabled());
+  });
+
+  it('clears only the printers the page shows as waiting, not a busy one with a stale flag', async () => {
+    // Printer 2 is idle and waiting; printer 3 is paused with a stale flag; printer 1 is printing.
+    const calls = setup({ awaiting: [2, 3] });
+    const user = userEvent.setup();
+    const toolbar = await selectAllPrinters(user);
+
+    await waitFor(() => expect(within(toolbar).getByRole('button', { name: 'Clear Bed' })).toBeEnabled());
+    await user.click(within(toolbar).getByRole('button', { name: 'Clear Bed' }));
+    await user.click(await screen.findByRole('button', { name: 'Clear All' }));
+
+    await waitFor(() => expect(calls.clearPlate).toEqual([2]));
+  });
+
+  it('disables Clear Bed when no selected printer is waiting', async () => {
+    setup();
+    const user = userEvent.setup();
+    const toolbar = await selectAllPrinters(user);
+
+    expect(within(toolbar).getByRole('button', { name: 'Clear Bed' })).toBeDisabled();
+  });
+
+  it('disables Clear Bed for a stale flag when plate clearing is not tracked', async () => {
+    setup({ awaiting: [2], requirePlateClear: false });
+    const user = userEvent.setup();
+    const toolbar = await selectAllPrinters(user);
+
+    await waitFor(() => expect(within(toolbar).getByRole('button', { name: 'Clear Bed' })).toBeDisabled());
+  });
+});
+
 describe('Bulk selection shortcuts', () => {
   it('selects the printers in a given state', async () => {
     setup();
@@ -169,6 +211,20 @@ describe('Bulk selection shortcuts', () => {
     await user.click(await screen.findByRole('button', { name: /^Printing\s*1$/ }));
 
     expect(within(toolbar).getByText('1 selected')).toBeInTheDocument();
+  });
+
+  it('draws idle as a solid dot and offline as a hollow ring in the state menu (#408)', async () => {
+    setup({ offline: [3] });
+    const user = userEvent.setup();
+    const toolbar = await openEmptySelection(user);
+
+    await user.click(within(toolbar).getByRole('button', { name: 'Select by State' }));
+    const idleDot = (await screen.findByRole('button', { name: /^Idle\s*1$/ })).firstElementChild;
+    const offlineDot = screen.getByRole('button', { name: /^Offline\s*1$/ }).firstElementChild;
+
+    expect(idleDot).toHaveClass('bg-bambu-gray-dark');
+    expect(offlineDot).toHaveClass('border-2', 'border-bambu-gray-dark');
+    expect(offlineDot).not.toHaveClass('bg-bambu-gray-dark');
   });
 
   it('selects the printers in a given location', async () => {

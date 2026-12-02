@@ -206,7 +206,8 @@ describe('Printer page status filter and card status with plate clearing (#406)'
     setupStates(true);
     render(<PrintersPage />);
     await filterBy('Idle');
-    await waitFor(async () => expect(await visibleOrder()).toEqual(['Alpha']));
+    // Ghost has an active HMS error but is still idle, as in the summary and on the kiosk.
+    await waitFor(async () => expect(await visibleOrder()).toEqual(['Alpha', 'Ghost']));
   });
 
   it('lists a paused printer under Paused', async () => {
@@ -227,7 +228,7 @@ describe('Printer page status filter and card status with plate clearing (#406)'
     setupStates(false);
     render(<PrintersPage />);
     await filterBy('Idle');
-    await waitFor(async () => expect(await visibleOrder()).toEqual(['Alpha', 'Zeta']));
+    await waitFor(async () => expect(await visibleOrder()).toEqual(['Alpha', 'Ghost', 'Zeta']));
   });
 
   it('lists nothing under Finished when plate clearing is not tracked', async () => {
@@ -249,7 +250,7 @@ describe('Printer page status filter and card status with plate clearing (#406)'
     await filterBy('Idle');
     // Zeta is still waiting for its plate, so it must never be listed as idle,
     // not even while the setting is loading.
-    await waitFor(async () => expect(await visibleOrder()).toEqual(['Alpha']));
+    await waitFor(async () => expect(await visibleOrder()).toEqual(['Alpha', 'Ghost']));
     expect(screen.queryByText('Zeta')).not.toBeInTheDocument();
   });
 
@@ -289,5 +290,69 @@ describe('Printer page status filter and card status with plate clearing (#406)'
     setupStates(true);
     render(<PrintersPage />);
     await expectFinishedAndIdle();
+  });
+
+  it('lists a printer that power cycled into IDLE with its plate pending under Finished', async () => {
+    setupStates(true);
+    statusById[3] = { connected: true, state: 'IDLE', awaiting_plate_clear: true };
+    render(<PrintersPage />);
+    await filterBy('Finished');
+    await waitFor(async () => expect(await visibleOrder()).toEqual(['Mid', 'Zeta']));
+  });
+
+  it('lists a heat soaking printer under Printing, not Idle', async () => {
+    setupStates(true);
+    statusById[2] = { connected: true, state: 'IDLE', preheating: true };
+    render(<PrintersPage />);
+    await filterBy('Printing');
+    await waitFor(async () => expect(await visibleOrder()).toEqual(['Alpha']));
+  });
+
+  it('does not list a printer in maintenance mode as idle', async () => {
+    setupStates(true);
+    server.use(
+      http.get('/api/v1/printers/', () => HttpResponse.json(
+        printers.map((printer) => (printer.id === 2 ? { ...printer, is_active: false } : printer)),
+      )),
+    );
+    render(<PrintersPage />);
+    await filterBy('Idle');
+    await waitFor(async () => expect(await visibleOrder()).toEqual(['Ghost']));
+  });
+
+  it('lists a printer preparing a print under Printing, not Finished, even with a stale plate flag', async () => {
+    setupStates(true);
+    statusById[3] = { connected: true, state: 'PREPARE', awaiting_plate_clear: true };
+    render(<PrintersPage />);
+    await filterBy('Finished');
+    await waitFor(async () => expect(await visibleOrder()).toEqual(['Zeta']));
+  });
+
+  it('counts a printer in maintenance mode with an HMS error as offline only, not as a problem', async () => {
+    setupStates(true);
+    server.use(
+      http.get('/api/v1/printers/', () => HttpResponse.json(
+        printers.map((printer) => (printer.id === 4 ? { ...printer, is_active: false } : printer)),
+      )),
+    );
+    render(<PrintersPage />);
+    await screen.findAllByText('Zeta');
+    await waitFor(() => expect(screen.getByText('offline')).toBeInTheDocument());
+    expect(screen.queryByText('problem')).not.toBeInTheDocument();
+    await filterBy('Error');
+    await waitFor(() => expect(screen.getByText(/no printers match/i)).toBeInTheDocument());
+  });
+
+  it('draws the idle group heading as a solid dot and the offline one as a hollow ring', async () => {
+    vi.mocked(localStorage.getItem).mockImplementation((key: string) => (key === 'printerSortBy' ? 'status' : null));
+    setupStates(true);
+    statusById[4] = { connected: false, state: null };
+    render(<PrintersPage />);
+
+    const idleHeading = await screen.findByRole('heading', { name: /^Idle/ });
+    const offlineHeading = await screen.findByRole('heading', { name: /^Offline/ });
+    expect(idleHeading.firstElementChild).toHaveClass('bg-bambu-gray-dark');
+    expect(offlineHeading.firstElementChild).toHaveClass('border-2', 'border-bambu-gray-dark');
+    expect(offlineHeading.firstElementChild).not.toHaveClass('bg-bambu-gray-dark');
   });
 });

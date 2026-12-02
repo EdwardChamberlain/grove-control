@@ -16,6 +16,7 @@ import { useTheme } from '../contexts/ThemeContext';
 import { type TimeFormat } from '../utils/date';
 import { formatPrintName } from '../utils/printName';
 import { needsPlateClear } from '../utils/plateClear';
+import { isBusy, isPlateClearTracked, printerBucket } from '../utils/printerStatus';
 import { queueItemDisplayName } from '../utils/queueItemName';
 
 type Translate = TFunction;
@@ -24,12 +25,12 @@ type Translate = TFunction;
 const MAX_FOOTER_PRINTERS = 6;
 
 function isActivePrint(status: PrinterStatus | undefined): boolean {
-  return status?.preheating === true || status?.state === 'RUNNING' || status?.state === 'PAUSE';
+  return isBusy(status);
 }
 
-/** Connected, in service and with nothing to do. */
-function isIdle(printer: PrinterRecord, status: PrinterStatus | undefined): boolean {
-  return printer.is_active !== false && status?.connected === true && !isActivePrint(status) && !status.awaiting_plate_clear;
+/** Connected, in service and with nothing to do: the same "idle" group the Printers page uses. */
+function isIdle(printer: PrinterRecord, status: PrinterStatus | undefined, requirePlateClear: boolean): boolean {
+  return printerBucket(printer, status, requirePlateClear) === 'idle';
 }
 
 function getActiveJobName(status: PrinterStatus | undefined, t: Translate): string {
@@ -137,6 +138,8 @@ export function KioskPage() {
   const { data: queue = [] } = useQuery({ queryKey: ['queue', 'kiosk'], queryFn: () => api.getQueue(), refetchInterval: 5_000 });
   const { data: settings } = useQuery({ queryKey: ['settings'], queryFn: api.getSettings, staleTime: 5 * 60 * 1000 });
   const timeFormat: TimeFormat = settings?.time_format || 'system';
+  // Unloaded counts as tracked (the backend default), as on the Printers page.
+  const requirePlateClear = isPlateClearTracked(settings?.require_plate_clear);
 
   const printerStatusQueries = useQueries({
     queries: printers.map((printer) => ({
@@ -184,7 +187,7 @@ export function KioskPage() {
     const plusMore = (count: number) => t('common.plusNMore', { count });
 
     const plate: KioskRow[] = [...printers]
-      .filter((printer) => needsPlateClear(printer, statuses.get(printer.id)))
+      .filter((printer) => needsPlateClear(printer, statuses.get(printer.id), requirePlateClear))
       .sort((a, b) => a.name.localeCompare(b.name))
       .map((printer) => {
         const status = statuses.get(printer.id);
@@ -256,7 +259,7 @@ export function KioskPage() {
       printingRows: printing.filter((row) => row.printerState !== 'PAUSE'),
       queueRows: queued,
     };
-  }, [owners, pendingItems, printers, printingItems, printingItemsByPrinter, statuses, t]);
+  }, [owners, pendingItems, printers, printingItems, printingItemsByPrinter, requirePlateClear, statuses, t]);
 
   // Plate clear, paused and printing jobs form the "Printing" group; the rest are "Up next".
   const printingGroupCount = plateRows.length + pausedRows.length + printingRows.length;
@@ -266,8 +269,8 @@ export function KioskPage() {
     [plateRows, pausedRows, printingRows, queueRows],
   );
   const idlePrinters = useMemo(
-    () => printers.filter((printer) => isIdle(printer, statuses.get(printer.id))).sort((a, b) => a.name.localeCompare(b.name)),
-    [printers, statuses],
+    () => printers.filter((printer) => isIdle(printer, statuses.get(printer.id), requirePlateClear)).sort((a, b) => a.name.localeCompare(b.name)),
+    [printers, statuses, requirePlateClear],
   );
   const footerPrinters = idlePrinters.length > MAX_FOOTER_PRINTERS ? idlePrinters.slice(0, MAX_FOOTER_PRINTERS - 1) : idlePrinters;
   const footerOverflow = idlePrinters.length - footerPrinters.length;

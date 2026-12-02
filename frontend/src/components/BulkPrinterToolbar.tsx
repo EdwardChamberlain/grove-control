@@ -14,7 +14,9 @@ import { Button } from './Button';
 import { SelectionBar, SelectionBarDivider } from './selection';
 import { filterKnownHMSErrors } from './HMSErrorModal';
 import type { Printer, HMSError } from '../api/client';
-import { effectiveState } from '../utils/printerStatus';
+import { printerBucket } from '../utils/printerStatus';
+import { needsPlateClear } from '../utils/plateClear';
+import { IDLE_DOT, OFFLINE_DOT } from '../utils/printerStatusDots';
 
 export type BulkAction = 'stop' | 'pause' | 'resume' | 'clearPlate' | 'clearHMS';
 export type PrinterState = 'printing' | 'paused' | 'finished' | 'idle' | 'error' | 'offline';
@@ -43,9 +45,9 @@ const STATE_OPTIONS: { key: PrinterState; dot: string }[] = [
   { key: 'printing', dot: 'bg-bambu-green' },
   { key: 'paused', dot: 'bg-orange-500' },
   { key: 'finished', dot: 'bg-blue-400' },
-  { key: 'idle', dot: 'bg-bambu-green' },
+  { key: 'idle', dot: IDLE_DOT },
   { key: 'error', dot: 'bg-status-error' },
-  { key: 'offline', dot: 'bg-gray-400' },
+  { key: 'offline', dot: OFFLINE_DOT },
 ];
 
 export function BulkPrinterToolbar({
@@ -79,9 +81,11 @@ export function BulkPrinterToolbar({
     ({ status }) => status?.connected && status.state === 'PAUSE',
   );
   const anyStoppable = anyRunning || anyPaused;
-  const anyNeedsClearPlate = selectedStatuses.some(
-    ({ status }) => !!(status?.connected && status.awaiting_plate_clear),
-  );
+  // Same rule as the Printers page and the kiosk: honours the tracking setting.
+  const anyNeedsClearPlate = selectedStatuses.some(({ id, status }) => {
+    const printer = printers.find((candidate) => candidate.id === id);
+    return !!(printer && status?.connected && needsPlateClear(printer, status, requirePlateClear));
+  });
   const anyWithHMS = selectedStatuses.some(({ status }) => {
     if (!status?.connected || !status.hms_errors) return false;
     return filterKnownHMSErrors(status.hms_errors).length > 0;
@@ -97,19 +101,12 @@ export function BulkPrinterToolbar({
   const stateCounts: Record<PrinterState, number> = { printing: 0, paused: 0, finished: 0, idle: 0, error: 0, offline: 0 };
   printers.forEach(p => {
     const status = queryClient.getQueryData<PrinterStatus>(['printerStatus', p.id]);
-    if (!status || !status.connected) { stateCounts.offline++; return; }
-    const hasKnownHms = status.hms_errors ? filterKnownHMSErrors(status.hms_errors).length > 0 : false;
+    const bucket = printerBucket(p, status, requirePlateClear);
+    if (bucket === 'offline') { stateCounts.offline++; return; }
+    const hasKnownHms = status?.hms_errors ? filterKnownHMSErrors(status.hms_errors).length > 0 : false;
     if (hasKnownHms) stateCounts.error++;
-    switch (effectiveState(status, requirePlateClear, hasKnownHms)) {
-      case 'RUNNING': stateCounts.printing++; break;
-      case 'PAUSE': stateCounts.paused++; break;
-      case 'FINISH': stateCounts.finished++; break;
-      // FAILED without an active HMS error is the post-cancel terminal state —
-      // group with FINISH. When HMS is active the error bucket is already
-      // incremented above; don't double-count.
-      case 'FAILED': if (!hasKnownHms) stateCounts.finished++; break;
-      default: stateCounts.idle++; break;
-    }
+    // Same rule as the Printers page summary and the kiosk.
+    stateCounts[bucket]++;
   });
 
   const stateLabels: Record<PrinterState, string> = {
