@@ -235,8 +235,23 @@ describe('SelectionBar', () => {
         <SelectionBar count={1} onClose={() => {}} />
       </main>,
     );
-    expect(screen.getByTestId('page').style.paddingBottom).toBe('9rem');
+    expect(screen.getByTestId('page').style.paddingBottom).toBe('7rem');
     unmount();
+  });
+
+  it('reserves more space on a phone, where the bar is two rows tall', () => {
+    const original = window.matchMedia;
+    window.matchMedia = ((query: string) => ({ ...original(query), matches: true })) as typeof window.matchMedia;
+    try {
+      render(
+        <main data-testid="page">
+          <SelectionBar count={1} onClose={() => {}} />
+        </main>,
+      );
+      expect(screen.getByTestId('page').style.paddingBottom).toBe('9rem');
+    } finally {
+      window.matchMedia = original;
+    }
   });
 
   it('keeps the padding until the last of several bars is gone', () => {
@@ -246,14 +261,14 @@ describe('SelectionBar', () => {
         <SelectionBar count={2} onClose={() => {}} />
       </main>,
     );
-    expect(screen.getByTestId('page').style.paddingBottom).toBe('9rem');
+    expect(screen.getByTestId('page').style.paddingBottom).toBe('7rem');
 
     view.rerender(
       <main data-testid="page" style={{ paddingBottom: '1rem' }}>
         <SelectionBar count={2} onClose={() => {}} />
       </main>,
     );
-    expect(screen.getByTestId('page').style.paddingBottom).toBe('9rem');
+    expect(screen.getByTestId('page').style.paddingBottom).toBe('7rem');
 
     view.rerender(<main data-testid="page" style={{ paddingBottom: '1rem' }} />);
     expect(screen.getByTestId('page').style.paddingBottom).toBe('1rem');
@@ -346,7 +361,7 @@ describe('SelectionBarMenu', () => {
     expect(screen.queryByRole('menu')).not.toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'More' }));
-    await user.click(document.querySelector('.fixed.inset-0') as HTMLElement);
+    await user.click(document.body);
     expect(screen.queryByRole('menu')).not.toBeInTheDocument();
   });
 
@@ -365,5 +380,81 @@ describe('SelectionBarMenu', () => {
     expect(item).toBeDisabled();
     await user.click(item);
     expect(onSelect).not.toHaveBeenCalled();
+  });
+
+  it('lets a click on another tile through while closing the menu', async () => {
+    const onOther = vi.fn();
+    const user = userEvent.setup();
+    render(
+      <>
+        <SelectionBarMenu icon={X} label="Select" sections={sections(() => {})} />
+        <SelectionBarAction icon={X} label="Pause" onClick={onOther} />
+      </>,
+    );
+    await user.click(screen.getByRole('button', { name: 'Select' }));
+    await user.click(screen.getByRole('button', { name: 'Pause' }));
+    expect(onOther).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+  });
+
+  it('closes when the window resizes or scrolls instead of drifting from its tile', async () => {
+    const user = userEvent.setup();
+    render(<SelectionBarMenu icon={X} label="More" sections={sections(() => {})} />);
+    await user.click(screen.getByRole('button', { name: 'More' }));
+    act(() => {
+      window.dispatchEvent(new Event('resize'));
+    });
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'More' }));
+    act(() => {
+      window.dispatchEvent(new Event('scroll'));
+    });
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+  });
+
+  it('moves focus into the menu and around it with the keyboard, and Escape returns to the tile', async () => {
+    const user = userEvent.setup();
+    render(<SelectionBarMenu icon={X} label="Select" chevron sections={sections(() => {})} />);
+    const trigger = screen.getByRole('button', { name: 'Select' });
+    await user.click(trigger);
+
+    const all = screen.getByRole('menuitem', { name: 'Select all' });
+    const idle = screen.getByRole('menuitem', { name: /Idle/ });
+    expect(all).toHaveFocus();
+    await user.keyboard('{ArrowDown}');
+    expect(idle).toHaveFocus();
+    await user.keyboard('{ArrowDown}');
+    expect(all).toHaveFocus();
+    await user.keyboard('{ArrowUp}');
+    expect(idle).toHaveFocus();
+    await user.keyboard('{Home}');
+    expect(all).toHaveFocus();
+    await user.keyboard('{End}');
+    expect(idle).toHaveFocus();
+
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+    expect(trigger).toHaveFocus();
+  });
+
+  it('returns focus to the tile after choosing an item', async () => {
+    const user = userEvent.setup();
+    render(<SelectionBarMenu icon={X} label="Select" sections={sections(() => {})} />);
+    await user.click(screen.getByRole('button', { name: 'Select' }));
+    await user.keyboard('{Enter}');
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Select' })).toHaveFocus();
+  });
+
+  it('keeps the menu inside the viewport when its tile is near the edge', async () => {
+    const user = userEvent.setup();
+    render(<SelectionBarMenu icon={X} label="More" sections={sections(() => {})} />);
+    const trigger = screen.getByRole('button', { name: 'More' });
+    trigger.getBoundingClientRect = () => ({ left: window.innerWidth - 10, top: 600, right: window.innerWidth, bottom: 640, width: 10, height: 40, x: 0, y: 0, toJSON: () => ({}) });
+    await user.click(trigger);
+    const menu = screen.getByRole('menu');
+    expect(parseInt(menu.style.left, 10)).toBe(window.innerWidth - 224 - 8);
+    expect(parseInt(menu.style.bottom, 10)).toBe(window.innerHeight - 600 + 8);
   });
 });

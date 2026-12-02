@@ -18,7 +18,7 @@ const TONES = {
 
 /** Shared look for the tiles in the selection bar: a button with the icon above its label. */
 export const TILE_CLASS =
-  'inline-flex flex-col items-center justify-center gap-1 min-w-[4.25rem] px-2.5 py-2 rounded-xl text-[11.5px] font-medium leading-tight whitespace-nowrap transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-bambu-green disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent disabled:hover:text-bambu-gray-light';
+  'inline-flex flex-col items-center justify-center gap-1 min-w-[4.25rem] max-w-[7.5rem] shrink-0 px-2.5 py-2 rounded-xl text-center text-[11.5px] font-medium leading-tight transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-bambu-green disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent disabled:hover:text-bambu-gray-light';
 
 /** One action in the selection bar. Pass `disabled` and `title` as for any button. */
 export function SelectionBarAction({

@@ -42,7 +42,9 @@ export function SelectionBar({ count, onClose, children, countLabel, className =
     const entry = reservations.get(main) ?? { count: 0, previous: main.style.paddingBottom };
     entry.count += 1;
     reservations.set(main, entry);
-    main.style.paddingBottom = '9rem';
+    // The phone layout is two rows tall; wider screens have a single row.
+    const compact = typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 767px)').matches;
+    main.style.paddingBottom = compact ? '9rem' : '7rem';
     return () => {
       entry.count -= 1;
       if (entry.count === 0) {
@@ -65,7 +67,7 @@ export function SelectionBar({ count, onClose, children, countLabel, className =
       // Centred with auto margins, not a transform, so the menus inside can use fixed positioning.
       className={`fixed bottom-4 md:bottom-6 inset-x-0 mx-auto z-40 w-[calc(100%-2rem)] md:w-fit max-w-[calc(100%-2rem)] bg-bambu-dark-secondary border border-bambu-dark-tertiary rounded-2xl shadow-xl flex flex-col md:flex-row md:items-stretch ${className}`}
     >
-      <div className="flex items-center gap-3 px-2 py-2 md:pr-4 shrink-0 bg-bambu-green/10 rounded-t-2xl md:rounded-tr-none md:rounded-l-2xl border-b md:border-b-0 md:border-r border-bambu-dark-tertiary">
+      <div className={`flex items-center gap-3 px-2 py-2 md:pr-4 shrink-0 bg-bambu-green/10 rounded-2xl ${children ? 'rounded-b-none md:rounded-b-2xl md:rounded-r-none border-b md:border-b-0 md:border-r border-bambu-dark-tertiary' : ''}`}>
         <button
           type="button"
           onClick={onClose}
@@ -88,7 +90,7 @@ export function SelectionBar({ count, onClose, children, countLabel, className =
         </span>
       </div>
       {children ? (
-        <div className="flex items-stretch gap-0.5 p-1.5 overflow-x-auto md:overflow-visible">{children}</div>
+        <div className="flex items-stretch gap-0.5 p-1.5 overflow-x-auto min-w-0">{children}</div>
       ) : null}
     </div>
   );
