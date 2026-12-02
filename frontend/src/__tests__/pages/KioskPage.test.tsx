@@ -282,6 +282,19 @@ describe('KioskPage', () => {
     expect(screen.queryByTestId('kiosk-idle-printers')).not.toBeInTheDocument();
   });
 
+  it('does not list a printer that is preparing a print as waiting or idle, even with a stale plate flag', async () => {
+    vi.mocked(api.getPrinterStatus).mockImplementation(async (printerId) => (
+      printerId === 4 ? { ...idle, id: 4, name: 'Delta', state: 'PREPARE', awaiting_plate_clear: true } as never : statusFor(printerId) as never
+    ));
+
+    render(<KioskPage />);
+
+    // Wait for the statuses to load: Beacon is the only printer waiting for its plate.
+    await waitFor(() => expect(screen.getByTestId('kiosk-job-plate-clear-2')).toBeInTheDocument());
+    expect(screen.queryByTestId('kiosk-job-plate-clear-4')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('kiosk-idle-printers')).not.toBeInTheDocument();
+  });
+
   it('lists a printer with a stale plate-clear flag as idle when plate clearing is not tracked', async () => {
     vi.mocked(api.getSettings).mockResolvedValue({ ...baseSettings, require_plate_clear: false } as never);
     vi.mocked(api.getPrinterStatus).mockImplementation(async (printerId) => (

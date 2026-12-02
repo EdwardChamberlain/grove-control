@@ -56,6 +56,10 @@ describe('effectiveState for a printer waiting for its plate', () => {
     expect(effectiveState({ state: 'IDLE', awaiting_plate_clear: true }, false)).toBe('IDLE');
   });
 
+  it('keeps PREPARE instead of reading Finished while a print starts with a stale plate flag', () => {
+    expect(effectiveState({ state: 'PREPARE', awaiting_plate_clear: true }, true)).toBe('PREPARE');
+  });
+
   it('never overrides a busy printer', () => {
     expect(effectiveState({ state: 'IDLE', preheating: true, awaiting_plate_clear: true }, true)).toBe('IDLE');
     expect(isBusy({ state: 'IDLE', preheating: true })).toBe(true);
@@ -67,7 +71,10 @@ describe('isBusy', () => {
     expect(isBusy({ state: 'RUNNING' })).toBe(true);
     expect(isBusy({ state: 'PAUSE' })).toBe(true);
     expect(isBusy({ state: 'IDLE', preheating: true })).toBe(true);
+    expect(isBusy({ state: 'PREPARE' })).toBe(true);
+    expect(isBusy({ state: 'SLICING' })).toBe(true);
     expect(isBusy({ state: 'FINISH' })).toBe(false);
+    expect(isBusy({ state: null })).toBe(false);
     expect(isBusy(undefined)).toBe(false);
   });
 });
@@ -81,6 +88,8 @@ describe('printerBucket (shared by the Printers page and the kiosk)', () => {
     ['no status yet', inService, undefined, true, 'offline'],
     ['running', inService, { ...base, state: 'RUNNING' }, true, 'printing'],
     ['heat soaking while IDLE', inService, { ...base, state: 'IDLE', preheating: true }, true, 'printing'],
+    ['preparing a print started on the printer, with a stale plate flag', inService, { ...base, state: 'PREPARE', awaiting_plate_clear: true }, true, 'printing'],
+    ['slicing', inService, { ...base, state: 'SLICING' }, true, 'printing'],
     ['paused', inService, { ...base, state: 'PAUSE' }, true, 'paused'],
     ['FINISH with the plate waiting', inService, { ...base, state: 'FINISH', awaiting_plate_clear: true }, true, 'finished'],
     ['FAILED with the plate waiting', inService, { ...base, state: 'FAILED', awaiting_plate_clear: true }, true, 'finished'],

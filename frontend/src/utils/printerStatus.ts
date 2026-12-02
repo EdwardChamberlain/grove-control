@@ -31,9 +31,16 @@ export function isPlateClearPending(
   return requirePlateClear === true && status?.awaiting_plate_clear === true;
 }
 
-/** Printing, paused or heat soaking: the printer is busy with a job. */
+/**
+ * States in which the printer is working on a job. The backend treats the same
+ * set as an active print (ACTIVE_PRINT_STATES), so a print started from the
+ * printer's own screen counts as busy while it prepares, not only once it runs.
+ */
+const BUSY_STATES = ['RUNNING', 'PAUSE', 'PREPARE', 'SLICING'];
+
+/** Printing, preparing, paused or heat soaking: the printer is busy with a job. */
 export function isBusy(status: Pick<StatusLike, 'state' | 'preheating'> | undefined): boolean {
-  return status?.preheating === true || status?.state === 'RUNNING' || status?.state === 'PAUSE';
+  return status?.preheating === true || (status?.state != null && BUSY_STATES.includes(status.state));
 }
 
 /**
@@ -41,7 +48,7 @@ export function isBusy(status: Pick<StatusLike, 'state' | 'preheating'> | undefi
  * filter, grouping, bulk select) and the kiosk both use it, so they can't drift.
  *
  * - offline: not connected, or out of service (maintenance mode) and not busy.
- * - printing / paused: running, heat soaking or paused.
+ * - printing / paused: running, preparing, heat soaking or paused.
  * - finished: tracking is on, the plate is waiting to be cleared and the printer
  *   isn't busy. This follows the flag, not the printer's gcode_state, so a printer
  *   that power cycled into IDLE with a plate clear pending still waits.
@@ -56,8 +63,8 @@ export function printerBucket(
   requirePlateClear: boolean | undefined,
 ): PrinterBucket {
   if (!status?.connected) return 'offline';
-  if (status.preheating === true || status.state === 'RUNNING') return 'printing';
-  if (status.state === 'PAUSE') return 'paused';
+  if (status.state === 'PAUSE' && status.preheating !== true) return 'paused';
+  if (isBusy(status)) return 'printing';
   if (printer.is_active === false) return 'offline';
   if (isPlateClearPending(status, requirePlateClear)) return 'finished';
   return 'idle';

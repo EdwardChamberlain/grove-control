@@ -319,4 +319,40 @@ describe('Printer page status filter and card status with plate clearing (#406)'
     await filterBy('Idle');
     await waitFor(async () => expect(await visibleOrder()).toEqual(['Ghost']));
   });
+
+  it('lists a printer preparing a print under Printing, not Finished, even with a stale plate flag', async () => {
+    setupStates(true);
+    statusById[3] = { connected: true, state: 'PREPARE', awaiting_plate_clear: true };
+    render(<PrintersPage />);
+    await filterBy('Finished');
+    await waitFor(async () => expect(await visibleOrder()).toEqual(['Zeta']));
+  });
+
+  it('counts a printer in maintenance mode with an HMS error as offline only, not as a problem', async () => {
+    setupStates(true);
+    server.use(
+      http.get('/api/v1/printers/', () => HttpResponse.json(
+        printers.map((printer) => (printer.id === 4 ? { ...printer, is_active: false } : printer)),
+      )),
+    );
+    render(<PrintersPage />);
+    await screen.findAllByText('Zeta');
+    await waitFor(() => expect(screen.getByText('offline')).toBeInTheDocument());
+    expect(screen.queryByText('problem')).not.toBeInTheDocument();
+    await filterBy('Error');
+    await waitFor(() => expect(screen.getByText(/no printers match/i)).toBeInTheDocument());
+  });
+
+  it('draws the idle group heading as a solid dot and the offline one as a hollow ring', async () => {
+    vi.mocked(localStorage.getItem).mockImplementation((key: string) => (key === 'printerSortBy' ? 'status' : null));
+    setupStates(true);
+    statusById[4] = { connected: false, state: null };
+    render(<PrintersPage />);
+
+    const idleHeading = await screen.findByRole('heading', { name: /^Idle/ });
+    const offlineHeading = await screen.findByRole('heading', { name: /^Offline/ });
+    expect(idleHeading.firstElementChild).toHaveClass('bg-bambu-gray-dark');
+    expect(offlineHeading.firstElementChild).toHaveClass('border-2', 'border-bambu-gray-dark');
+    expect(offlineHeading.firstElementChild).not.toHaveClass('bg-bambu-gray-dark');
+  });
 });

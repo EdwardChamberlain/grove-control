@@ -15,6 +15,7 @@ import { SelectionBar, SelectionBarDivider } from './selection';
 import { filterKnownHMSErrors } from './HMSErrorModal';
 import type { Printer, HMSError } from '../api/client';
 import { printerBucket } from '../utils/printerStatus';
+import { needsPlateClear } from '../utils/plateClear';
 import { IDLE_DOT, OFFLINE_DOT } from '../utils/printerStatusDots';
 
 export type BulkAction = 'stop' | 'pause' | 'resume' | 'clearPlate' | 'clearHMS';
@@ -80,9 +81,11 @@ export function BulkPrinterToolbar({
     ({ status }) => status?.connected && status.state === 'PAUSE',
   );
   const anyStoppable = anyRunning || anyPaused;
-  const anyNeedsClearPlate = selectedStatuses.some(
-    ({ status }) => !!(status?.connected && status.awaiting_plate_clear),
-  );
+  // Same rule as the Printers page and the kiosk: honours the tracking setting.
+  const anyNeedsClearPlate = selectedStatuses.some(({ id, status }) => {
+    const printer = printers.find((candidate) => candidate.id === id);
+    return !!(printer && status?.connected && needsPlateClear(printer, status, requirePlateClear));
+  });
   const anyWithHMS = selectedStatuses.some(({ status }) => {
     if (!status?.connected || !status.hms_errors) return false;
     return filterKnownHMSErrors(status.hms_errors).length > 0;

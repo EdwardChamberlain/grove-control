@@ -448,9 +448,10 @@ function StatusSummaryBar({ printers, requirePlateClear }: { printers: Printer[]
         loading++;
       } else {
         const bucket = printerBucket(printer, status, requirePlateClear);
-        // Count printers with active HMS errors as problems
+        // Count printers with active HMS errors as problems. An offline or
+        // out-of-service printer is only counted as offline.
         const knownHmsCount =
-          status.connected && status.hms_errors ? filterKnownHMSErrors(status.hms_errors).length : 0;
+          bucket !== 'offline' && status.hms_errors ? filterKnownHMSErrors(status.hms_errors).length : 0;
         if (knownHmsCount > 0) {
           error++;
         }
@@ -672,12 +673,13 @@ function classifyPrinterStatus(
   status: { connected: boolean; state: string | null; awaiting_plate_clear?: boolean; preheating?: boolean; hms_errors?: HMSError[] } | undefined,
   requirePlateClear: boolean,
 ): PrinterState {
-  if (!status?.connected) return 'offline';
-  const hmsErrors = status.hms_errors ? filterKnownHMSErrors(status.hms_errors) : [];
+  const bucket = printerBucket(printer, status, requirePlateClear);
+  if (bucket === 'offline') return 'offline';
+  const hmsErrors = status?.hms_errors ? filterKnownHMSErrors(status.hms_errors) : [];
   // A FAILED print only counts as a problem when an HMS error is attached;
   // otherwise it is just a print that ended unsuccessfully (see printerBucket).
   if (hmsErrors.length > 0) return 'error';
-  return printerBucket(printer, status, requirePlateClear);
+  return bucket;
 }
 
 /** Small orange pause glyph that marks a paused printer next to its name. */
@@ -7004,7 +7006,8 @@ export function PrintersPage() {
       result = result.filter(p => {
         const status = queryClient.getQueryData<{ connected: boolean; state: string | null; awaiting_plate_clear?: boolean; preheating?: boolean; hms_errors?: HMSError[] }>(['printerStatus', p.id]);
         if (statusFilter === 'error') {
-          return !!status?.connected && !!status.hms_errors && filterKnownHMSErrors(status.hms_errors).length > 0;
+          return printerBucket(p, status, requirePlateClear) !== 'offline'
+            && !!status?.hms_errors && filterKnownHMSErrors(status.hms_errors).length > 0;
         }
         // Same rule as the summary, grouping and kiosk.
         return printerBucket(p, status, requirePlateClear) === statusFilter;

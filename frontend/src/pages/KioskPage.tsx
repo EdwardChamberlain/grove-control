@@ -16,7 +16,7 @@ import { useTheme } from '../contexts/ThemeContext';
 import { type TimeFormat } from '../utils/date';
 import { formatPrintName } from '../utils/printName';
 import { needsPlateClear } from '../utils/plateClear';
-import { isPlateClearTracked, printerBucket } from '../utils/printerStatus';
+import { isBusy, isPlateClearTracked, printerBucket } from '../utils/printerStatus';
 import { queueItemDisplayName } from '../utils/queueItemName';
 
 type Translate = TFunction;
@@ -25,7 +25,7 @@ type Translate = TFunction;
 const MAX_FOOTER_PRINTERS = 6;
 
 function isActivePrint(status: PrinterStatus | undefined): boolean {
-  return status?.preheating === true || status?.state === 'RUNNING' || status?.state === 'PAUSE';
+  return isBusy(status);
 }
 
 /** Connected, in service and with nothing to do: the same "idle" group the Printers page uses. */
