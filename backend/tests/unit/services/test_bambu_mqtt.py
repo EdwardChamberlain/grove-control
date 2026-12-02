@@ -631,6 +631,56 @@ class TestPrePrintFailureCompletion:
 
         assert complete_data.get("status") == "aborted"
 
+    @pytest.mark.parametrize("prev_state", ["PREPARE", "SLICING", "RUNNING", "PAUSE"])
+    def test_stop_to_idle_with_hms_is_failure_from_any_active_state(self, mqtt_client, prev_state):
+        """The rule is general (#415): leaving any active state for IDLE with an
+        active HMS is an error, whatever the state or code."""
+        complete_data, calls = self._client_with_callback(mqtt_client)
+        mqtt_client._previous_gcode_state = prev_state
+        mqtt_client._was_running = prev_state in ("RUNNING", "PAUSE")
+        mqtt_client._completion_triggered = False
+
+        mqtt_client._process_message({"print": {"gcode_state": "IDLE", "hms": [{"attr": 0x07000000, "code": 0x8003}]}})
+
+        assert len(calls) == 1
+        assert complete_data.get("status") == "failed"
+        assert complete_data.get("hms_errors")
+
+    @pytest.mark.parametrize("prev_state", ["PREPARE", "SLICING", "RUNNING", "PAUSE"])
+    def test_stop_to_idle_without_hms_is_aborted_from_any_active_state(self, mqtt_client, prev_state):
+        complete_data, _ = self._client_with_callback(mqtt_client)
+        mqtt_client._previous_gcode_state = prev_state
+        mqtt_client._was_running = prev_state in ("RUNNING", "PAUSE")
+        mqtt_client._completion_triggered = False
+
+        mqtt_client._process_message({"print": {"gcode_state": "IDLE"}})
+
+        assert complete_data.get("status") == "aborted"
+
+    def test_user_cancel_echo_is_not_an_error(self, mqtt_client):
+        """A cancel carries 0500_400E, which is filtered out of hms_errors, so it
+        stays 'aborted' rather than being classified as a fault."""
+        complete_data, _ = self._client_with_callback(mqtt_client)
+        mqtt_client._previous_gcode_state = "RUNNING"
+        mqtt_client._was_running = True
+        mqtt_client._completion_triggered = False
+
+        mqtt_client._process_message({"print": {"gcode_state": "IDLE", "hms": [{"attr": 0x05000000, "code": 0x400E}]}})
+
+        assert complete_data.get("status") == "aborted"
+
+    def test_hms_while_paused_is_not_a_stop(self, mqtt_client):
+        """An HMS that pauses a print is not an end state: no completion fires
+        until the job actually leaves the active states."""
+        _, calls = self._client_with_callback(mqtt_client)
+        mqtt_client._previous_gcode_state = "RUNNING"
+        mqtt_client._was_running = True
+        mqtt_client._completion_triggered = False
+
+        mqtt_client._process_message({"print": {"gcode_state": "PAUSE", "hms": [{"attr": 0x07000000, "code": 0x8011}]}})
+
+        assert calls == []
+
     def test_first_push_idle_does_not_trigger(self, mqtt_client):
         """A first push of IDLE after Grove Control starts must not fire completion."""
         _, calls = self._client_with_callback(mqtt_client)
