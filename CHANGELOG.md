@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Print queue: a job that stops without finishing while the printer reports an
+  error is now marked failed, with the printer's message, instead of staying at
+  "Printing" (#415). This covers a job the printer accepts and then rejects
+  before it starts, such as "unable to parse the file" (HMS 0500-4003). The
+  printer can drop back to idle rather than reporting a failure, from any
+  stage including paused, and after any earlier finished print the failure of
+  the next job was ignored. A job that stops without an error is shown as
+  cancelled.
 - Printers: the Printers page and the kiosk now agree on which printers are
   idle and which are waiting for a plate clear (#408). Both use one rule: a
   printer is "finished" (the kiosk's "Clear plate") while its plate is waiting

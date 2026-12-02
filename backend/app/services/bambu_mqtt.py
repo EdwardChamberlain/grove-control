@@ -293,6 +293,10 @@ _HMS_USER_ACTION_CODES: frozenset[str] = frozenset(
     }
 )
 
+# gcode_state values in which a job is in flight. Leaving them for IDLE without
+# passing through FINISH means the job ended early (#415).
+_ACTIVE_GCODE_STATES: frozenset[str] = frozenset({"PREPARE", "SLICING", "RUNNING", "PAUSE"})
+
 
 @dataclass
 class KProfile:
@@ -3733,6 +3737,20 @@ class BambuMQTTClient:
                 }
             )
 
+        # Re-arm completion detection when a new job enters PREPARE/SLICING (#415).
+        # `_completion_triggered` is otherwise only cleared on RUNNING, so after
+        # any earlier print finished it stays True and the pre-print failure
+        # branches below could never fire for the next job: a job rejected
+        # before RUNNING (file-parse HMS 0500_4003, nozzle mismatch, ...) left
+        # its queue item stuck at "printing".
+        if self.state.state in ("PREPARE", "SLICING") and self._previous_gcode_state in (
+            "IDLE",
+            "FINISH",
+            "FAILED",
+        ):
+            self._completion_triggered = False
+            self._was_running = False
+
         # Detect print completion (FINISH = success, FAILED = error, IDLE = aborted)
         # Use _was_running flag in addition to _previous_gcode_state for more robust detection
         # This handles cases where server restarts during a print
@@ -3752,14 +3770,24 @@ class BambuMQTTClient:
                 or (self.state.state == "FAILED" and self._previous_gcode_state in ("PREPARE", "SLICING"))
             )
         )
-        # For IDLE, only trigger if we just came from RUNNING (explicit abort/cancel)
+        # A job that leaves the active states without finishing is over (#415).
+        # The printer can end a job by dropping to IDLE rather than reporting
+        # FAILED, from any active state (PREPARE/SLICING before it starts,
+        # RUNNING or PAUSE after). Without this the queue item stays at
+        # "printing" forever. HMS does not trigger the end, the state change
+        # does; an active HMS/print_error only classifies it: with one the job
+        # is an error ("failed", and the queue shows the printer's message),
+        # with none it is a cancel ("aborted"). User-cancel echoes are already
+        # filtered out of `hms_errors`, so a cancel is not mistaken for a fault.
+        stopped_with_error = False
         if (
             self.state.state == "IDLE"
-            and self._previous_gcode_state == "RUNNING"
+            and self._previous_gcode_state in _ACTIVE_GCODE_STATES
             and not self._completion_triggered
             and self.on_print_complete
         ):
             should_trigger_completion = True
+            stopped_with_error = bool(self.state.hms_errors)
 
         # Log when we FIRST see a terminal state but DON'T trigger completion (diagnostics)
         # Only log on the transition (prev != current) to avoid flooding logs every MQTT update
@@ -3779,7 +3807,7 @@ class BambuMQTTClient:
         if should_trigger_completion:
             if self.state.state == "FINISH":
                 status = "completed"
-            elif self.state.state == "FAILED":
+            elif self.state.state == "FAILED" or stopped_with_error:
                 status = "failed"
             else:
                 status = "aborted"
