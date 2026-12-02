@@ -69,7 +69,7 @@ import { LibraryTagsModal } from '../components/LibraryTagsModal';
 import { PurgeOldFilesModal } from '../components/PurgeOldFilesModal';
 import { ToolbarDropdown, ReactSelect } from '../components/ToolbarControls';
 import { useToast } from '../contexts/ToastContext';
-import { SelectModeToggle, SelectionBar, SelectionCheckbox, useSelection } from '../components/selection';
+import { SelectModeToggle, SelectionBar, SelectionCheckbox, useSelection, SelectionBarAction, SelectionBarDivider } from '../components/selection';
 import { usePageFileDrop } from '../hooks/usePageFileDrop';
 import { useAuth } from '../contexts/AuthContext';
 import { formatDate, formatDuration, parseUTCDate } from '../utils/date';
@@ -2354,74 +2354,60 @@ export function FileManagerPage() {
           {selectionMode && (
             <SelectionBar count={selectedFiles.length} onClose={selection.exit}>
               {selectedFiles.length === filteredAndSortedFiles.length && selectedFiles.length > 0 ? (
-                <Button variant="secondary" size="sm" onClick={handleDeselectAll}>
-                  <Square className="w-4 h-4 sm:mr-1" />
-                  <span className="hidden sm:inline">{t('fileManager.deselectAll')}</span>
-                </Button>
+                <SelectionBarAction icon={Square} label={t('fileManager.deselectAll')} onClick={handleDeselectAll} />
               ) : (
-                <Button variant="secondary" size="sm" onClick={handleSelectAll}>
-                  <CheckSquare className="w-4 h-4 sm:mr-1" />
-                  <span className="hidden sm:inline">{t('fileManager.selectAll')}</span>
-                </Button>
+                <SelectionBarAction icon={CheckSquare} label={t('fileManager.selectAll')} onClick={handleSelectAll} />
               )}
+              <SelectionBarDivider />
               {/* Print used to disappear the moment a second sliced file was
                   selected. Selecting several is now how you say "same job,
                   different printers" (#671) — one queue item, whichever
                   machine frees up first. */}
               {selectedSlicedFiles.length >= 1 && (
-                <Button
-                  variant="primary"
-                  size="sm"
+                <SelectionBarAction
+                  icon={Printer}
+                  tone="primary"
+                  label={
+                    selectedSlicedFiles.length > 1
+                      ? t('fileManager.variants.printAlternatives', { count: selectedSlicedFiles.length })
+                      : t('common.print')
+                  }
                   onClick={() => setPrintFile(selectedSlicedFiles[0])}
                   disabled={!hasPermission('queue:create')}
                   title={!hasPermission('queue:create') ? t('fileManager.noPermissionAddToQueue') : undefined}
-                >
-                  <Printer className="w-4 h-4 sm:mr-1" />
-                  <span className="hidden sm:inline">
-                    {selectedSlicedFiles.length > 1
-                      ? t('fileManager.variants.printAlternatives', { count: selectedSlicedFiles.length })
-                      : t('common.print')}
-                  </span>
-                </Button>
+                />
               )}
               {selectedSlicedFiles.length >= 2 && !selectedSlicedFiles.some(f => f.variant_group_id) && (
-                <Button
-                  variant="secondary"
-                  size="sm"
+                <SelectionBarAction
+                  icon={Layers}
+                  label={t('fileManager.variants.groupAction')}
                   onClick={() => groupAsVersionsMutation.mutate(selectedSlicedFiles.map(f => f.id))}
                   disabled={
                     groupAsVersionsMutation.isPending
                     || !hasAnyPermission('library:update_own', 'library:update_all')
                   }
                   title={t('fileManager.variants.groupTooltip')}
-                >
-                  <Layers className="w-4 h-4 sm:mr-1" />
-                  <span className="hidden sm:inline">{t('fileManager.variants.groupAction')}</span>
-                </Button>
+                />
               )}
-              <Button
-                variant="secondary"
-                size="sm"
+              <SelectionBarAction
+                icon={MoveRight}
+                label={t('common.move')}
                 onClick={() => setShowMoveModal(true)}
                 disabled={selectedFiles.length === 0 || !hasAnyPermission('library:update_own', 'library:update_all')}
                 title={!hasAnyPermission('library:update_own', 'library:update_all') ? t('fileManager.noPermissionMoveFiles') : undefined}
-              >
-                <MoveRight className="w-4 h-4 sm:mr-1" />
-                <span className="hidden sm:inline">{t('common.move')}</span>
-              </Button>
-              <Button
-                variant="secondary"
-                size="sm"
+              />
+              <SelectionBarAction
+                icon={TagIcon}
+                label={t('fileManager.tags.tagAction')}
                 onClick={() => setShowBulkTagsModal(true)}
                 disabled={selectedFiles.length === 0 || !hasAnyPermission('library:update_own', 'library:update_all')}
                 title={!hasAnyPermission('library:update_own', 'library:update_all') ? t('fileManager.tags.noPermission') : t('fileManager.tags.bulkTooltip')}
-              >
-                <TagIcon className="w-4 h-4 sm:mr-1" />
-                <span className="hidden sm:inline">{t('fileManager.tags.tagAction')}</span>
-              </Button>
-              <Button
-                variant="danger"
-                size="sm"
+              />
+              <SelectionBarDivider />
+              <SelectionBarAction
+                icon={Trash2}
+                tone="danger"
+                label={t('common.delete')}
                 onClick={() => {
                   if (selectedFiles.length === 1) {
                     setDeleteConfirm({ type: 'file', id: selectedFiles[0] });
@@ -2431,10 +2417,7 @@ export function FileManagerPage() {
                 }}
                 disabled={selectedFiles.length === 0 || !hasAnyPermission('library:delete_own', 'library:delete_all')}
                 title={!hasAnyPermission('library:delete_own', 'library:delete_all') ? t('fileManager.noPermissionDeleteFiles') : undefined}
-              >
-                <Trash2 className="w-4 h-4 sm:mr-1" />
-                <span className="hidden sm:inline">{t('common.delete')}</span>
-              </Button>
+              />
             </SelectionBar>
           )}
 

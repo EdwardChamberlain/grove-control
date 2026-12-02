@@ -1,6 +1,6 @@
 import { Fragment, useState, useEffect, useCallback, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Palette, Plus, Trash2, RotateCcw, Pencil, Check, X, Search, Download, Upload, Cloud } from 'lucide-react';
+import { Palette, Plus, Trash2, RotateCcw, Pencil, Check, X, Search, Download, Upload, Cloud, ListChecks } from 'lucide-react';
 import { Spinner } from './Spinner';
 import { api, getAuthToken } from '../api/client';
 import type { ColorCatalogEntry } from '../api/client';
@@ -10,8 +10,7 @@ import { ConfirmModal } from './ConfirmModal';
 import { FilamentSwatch } from './FilamentSwatch';
 import { FILAMENT_EFFECT_OPTIONS } from './filamentSwatchHelpers';
 import { ReactSelect } from './ToolbarControls';
-import { SelectModeToggle, SelectionBar, SelectionCheckbox, useSelection } from './selection';
-import { Button } from './Button';
+import { SelectModeToggle, SelectionBar, SelectionCheckbox, useSelection, SelectionBarAction, SelectionBarDivider } from './selection';
 
 export function ColorCatalogSettings() {
   const { t } = useTranslation();
@@ -681,18 +680,19 @@ export function ColorCatalogSettings() {
 
       {selectionMode && (
         <SelectionBar count={selectedIds.size} onClose={selection.exit}>
-          <Button variant="secondary" size="sm" onClick={toggleSelectAll}>
-            {allSelected ? t('settings.colorCatalog.deselectAll') : t('settings.colorCatalog.selectAll')}
-          </Button>
-          <Button
-            size="sm"
-            className="bg-red-500 hover:bg-red-600"
+          <SelectionBarAction
+            icon={ListChecks}
+            label={allSelected ? t('settings.colorCatalog.deselectAll') : t('settings.colorCatalog.selectAll')}
+            onClick={toggleSelectAll}
+          />
+          <SelectionBarDivider />
+          <SelectionBarAction
+            icon={Trash2}
+            tone="danger"
+            label={t('settings.colorCatalog.deleteSelected')}
             onClick={() => setShowBulkDeleteConfirm(true)}
             disabled={selectedIds.size === 0}
-          >
-            <Trash2 className="w-4 h-4" />
-            {t('settings.colorCatalog.deleteSelected')}
-          </Button>
+          />
         </SelectionBar>
       )}
 

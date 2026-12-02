@@ -1,10 +1,13 @@
 import { describe, it, expect, vi } from 'vitest';
 import { act, renderHook, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { X } from 'lucide-react';
 import { render } from '../../utils';
 import {
   SelectModeToggle,
   SelectionBar,
+  SelectionBarAction,
+  SelectionBarMenu,
   SelectionCheckbox,
   useSelection,
 } from '../../../components/selection';
@@ -232,7 +235,7 @@ describe('SelectionBar', () => {
         <SelectionBar count={1} onClose={() => {}} />
       </main>,
     );
-    expect(screen.getByTestId('page').style.paddingBottom).toBe('7rem');
+    expect(screen.getByTestId('page').style.paddingBottom).toBe('9rem');
     unmount();
   });
 
@@ -243,14 +246,14 @@ describe('SelectionBar', () => {
         <SelectionBar count={2} onClose={() => {}} />
       </main>,
     );
-    expect(screen.getByTestId('page').style.paddingBottom).toBe('7rem');
+    expect(screen.getByTestId('page').style.paddingBottom).toBe('9rem');
 
     view.rerender(
       <main data-testid="page" style={{ paddingBottom: '1rem' }}>
         <SelectionBar count={2} onClose={() => {}} />
       </main>,
     );
-    expect(screen.getByTestId('page').style.paddingBottom).toBe('7rem');
+    expect(screen.getByTestId('page').style.paddingBottom).toBe('9rem');
 
     view.rerender(<main data-testid="page" style={{ paddingBottom: '1rem' }} />);
     expect(screen.getByTestId('page').style.paddingBottom).toBe('1rem');
@@ -267,7 +270,7 @@ describe('SelectionBar', () => {
 
   it('accepts a custom count label and renders without actions', () => {
     render(<SelectionBar count={1} onClose={() => {}} countLabel="One thing" />);
-    expect(screen.getByText('One thing')).toBeInTheDocument();
+    expect(screen.getByTestId('selection-count')).toHaveTextContent('One thing');
   });
 });
 
@@ -285,5 +288,82 @@ describe('useSelection exclusive groups', () => {
     expect(a.result.current.active).toBe(false);
     expect(a.result.current.count).toBe(0);
     expect(other.result.current.active).toBe(true);
+  });
+});
+
+describe('SelectionBarAction', () => {
+  it('renders a labelled button that runs its handler', async () => {
+    const onClick = vi.fn();
+    const user = userEvent.setup();
+    render(<SelectionBarAction icon={X} label="Tags" onClick={onClick} />);
+    await user.click(screen.getByRole('button', { name: 'Tags' }));
+    expect(onClick).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not run its handler when disabled and keeps its tooltip', async () => {
+    const onClick = vi.fn();
+    const user = userEvent.setup();
+    render(<SelectionBarAction icon={X} label="Delete" tone="danger" disabled title="No permission" onClick={onClick} />);
+    const button = screen.getByRole('button', { name: 'Delete' });
+    expect(button).toBeDisabled();
+    expect(button).toHaveAttribute('title', 'No permission');
+    await user.click(button);
+    expect(onClick).not.toHaveBeenCalled();
+  });
+});
+
+describe('SelectionBarMenu', () => {
+  const sections = (onSelect: () => void) => [
+    { items: [{ key: 'all', label: 'Select all', onSelect }] },
+    { heading: 'By state', items: [{ key: 'idle', label: 'Idle', count: 2, dotClass: 'bg-gray-500', onSelect: () => {} }] },
+    { heading: 'Empty section', items: [] },
+  ];
+
+  it('opens a menu, runs the chosen item and closes', async () => {
+    const onSelect = vi.fn();
+    const user = userEvent.setup();
+    render(<SelectionBarMenu icon={X} label="Select" chevron sections={sections(onSelect)} />);
+    const trigger = screen.getByRole('button', { name: 'Select' });
+    expect(trigger).toHaveAttribute('aria-expanded', 'false');
+
+    await user.click(trigger);
+    expect(trigger).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByText('By state')).toBeInTheDocument();
+    expect(screen.queryByText('Empty section')).not.toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: /Idle\s*2/ })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('menuitem', { name: 'Select all' }));
+    expect(onSelect).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+  });
+
+  it('closes on Escape and on a click outside', async () => {
+    const user = userEvent.setup();
+    render(<SelectionBarMenu icon={X} label="More" sections={sections(() => {})} />);
+    await user.click(screen.getByRole('button', { name: 'More' }));
+    expect(screen.getByRole('menu')).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'More' }));
+    await user.click(document.querySelector('.fixed.inset-0') as HTMLElement);
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+  });
+
+  it('does not run a disabled item', async () => {
+    const onSelect = vi.fn();
+    const user = userEvent.setup();
+    render(
+      <SelectionBarMenu
+        icon={X}
+        label="More"
+        sections={[{ items: [{ key: 'x', label: 'Clear plate', disabled: true, title: 'Nothing to clear', onSelect }] }]}
+      />,
+    );
+    await user.click(screen.getByRole('button', { name: 'More' }));
+    const item = screen.getByRole('menuitem', { name: 'Clear plate' });
+    expect(item).toBeDisabled();
+    await user.click(item);
+    expect(onSelect).not.toHaveBeenCalled();
   });
 });

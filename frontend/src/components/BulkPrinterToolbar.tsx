@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '../contexts/AuthContext';
@@ -6,12 +5,12 @@ import {
   Square,
   Pause,
   Play,
-  ChevronDown,
   BellOff,
   Eraser,
+  ListChecks,
+  MoreHorizontal,
 } from 'lucide-react';
-import { Button } from './Button';
-import { SelectionBar, SelectionBarDivider } from './selection';
+import { SelectionBar, SelectionBarAction, SelectionBarDivider, SelectionBarMenu, type SelectionBarMenuItem } from './selection';
 import { filterKnownHMSErrors } from './HMSErrorModal';
 import type { Printer, HMSError } from '../api/client';
 import { printerBucket } from '../utils/printerStatus';
@@ -64,8 +63,6 @@ export function BulkPrinterToolbar({
   const { t } = useTranslation();
   const { hasPermission } = useAuth();
   const queryClient = useQueryClient();
-  const [showLocationDropdown, setShowLocationDropdown] = useState(false);
-  const [showStateDropdown, setShowStateDropdown] = useState(false);
 
   // Read cached statuses for selected printers
   const selectedStatuses = Array.from(selectedIds).map(id => ({
@@ -118,142 +115,88 @@ export function BulkPrinterToolbar({
     offline: t('printers.status.offline'),
   };
 
+  const noControlTitle = !canControl ? t('printers.permission.noControl') : undefined;
+  const noneApplicable = t('printers.bulk.noneApplicable');
+
+  const stateItems: SelectionBarMenuItem[] = STATE_OPTIONS.filter(({ key }) => stateCounts[key] > 0).map(({ key, dot }) => ({
+    key,
+    label: stateLabels[key],
+    dotClass: dot,
+    count: stateCounts[key],
+    onSelect: () => onSelectByState(key),
+  }));
+  const locationItems: SelectionBarMenuItem[] = locations.map((location) => ({
+    key: location,
+    label: location,
+    onSelect: () => onSelectByLocation(location),
+  }));
+
   return (
     <SelectionBar count={selectedIds.size} onClose={onClose}>
-      {/* Select All */}
-      <Button variant="secondary" size="sm" onClick={onSelectAll}>
-        {t('printers.bulk.selectAll')}
-      </Button>
-
-      {/* Select by State */}
-      <div className="relative">
-        <Button
-          variant="secondary"
-          size="sm"
-          onClick={() => { setShowStateDropdown(!showStateDropdown); setShowLocationDropdown(false); }}
-        >
-          {t('printers.bulk.selectByState')}
-          <ChevronDown className={`w-3 h-3 transition-transform ${showStateDropdown ? 'rotate-180' : ''}`} />
-        </Button>
-        {showStateDropdown && (
-          <>
-            <div
-              className="fixed inset-0 z-10"
-              onClick={() => setShowStateDropdown(false)}
-            />
-            <div className="absolute bottom-full mb-2 left-0 w-48 bg-bambu-dark-secondary border border-bambu-dark-tertiary rounded-lg shadow-lg z-20 py-1">
-              {STATE_OPTIONS.filter(({ key }) => stateCounts[key] > 0).map(({ key, dot }) => (
-                <button
-                  key={key}
-                  onClick={() => {
-                    onSelectByState(key);
-                    setShowStateDropdown(false);
-                  }}
-                  className="w-full text-left px-3 py-2 text-sm text-bambu-gray-light hover:bg-bambu-dark-tertiary hover:text-white transition-colors flex items-center gap-2"
-                >
-                  <div className={`w-2 h-2 rounded-full ${dot}`} />
-                  {stateLabels[key]}
-                  <span className="ml-auto text-bambu-gray text-xs">{stateCounts[key]}</span>
-                </button>
-              ))}
-            </div>
-          </>
-        )}
-      </div>
-
-      {/* Select by Location */}
-      {locations.length > 0 && (
-        <div className="relative">
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={() => { setShowLocationDropdown(!showLocationDropdown); setShowStateDropdown(false); }}
-          >
-            {t('printers.bulk.selectByLocation')}
-            <ChevronDown className={`w-3 h-3 transition-transform ${showLocationDropdown ? 'rotate-180' : ''}`} />
-          </Button>
-          {showLocationDropdown && (
-            <>
-              <div
-                className="fixed inset-0 z-10"
-                onClick={() => setShowLocationDropdown(false)}
-              />
-              <div className="absolute bottom-full mb-2 left-0 w-48 bg-bambu-dark-secondary border border-bambu-dark-tertiary rounded-lg shadow-lg z-20 py-1">
-                {locations.map(location => (
-                  <button
-                    key={location}
-                    onClick={() => {
-                      onSelectByLocation(location);
-                      setShowLocationDropdown(false);
-                    }}
-                    className="w-full text-left px-3 py-2 text-sm text-bambu-gray-light hover:bg-bambu-dark-tertiary hover:text-white transition-colors"
-                  >
-                    {location}
-                  </button>
-                ))}
-              </div>
-            </>
-          )}
-        </div>
-      )}
+      <SelectionBarMenu
+        icon={ListChecks}
+        label={t('selection.select')}
+        chevron
+        sections={[
+          { items: [{ key: 'all', label: t('printers.bulk.selectAll'), onSelect: onSelectAll }] },
+          { heading: t('printers.bulk.selectByState'), items: stateItems },
+          { heading: t('printers.bulk.selectByLocation'), items: locationItems },
+        ]}
+      />
 
       <SelectionBarDivider />
 
-      {/* Action buttons */}
-      <Button
-        size="sm"
-        className="bg-red-500 hover:bg-red-600"
-        onClick={() => onAction('stop')}
-        disabled={actionPending || !canControl || !anyStoppable}
-        title={!canControl ? t('printers.permission.noControl') : !anyStoppable ? t('printers.bulk.noneApplicable') : undefined}
-      >
-        <Square className="w-3.5 h-3.5" />
-        {t('printers.bulk.actions.stop')}
-      </Button>
-
-      <Button
-        variant="secondary"
-        size="sm"
+      <SelectionBarAction
+        icon={Pause}
+        label={t('printers.bulk.actions.pause')}
         onClick={() => onAction('pause')}
         disabled={actionPending || !canControl || !anyRunning}
-        title={!canControl ? t('printers.permission.noControl') : !anyRunning ? t('printers.bulk.noneApplicable') : undefined}
-      >
-        <Pause className="w-3.5 h-3.5" />
-        {t('printers.bulk.actions.pause')}
-      </Button>
-
-      <Button
-        variant="secondary"
-        size="sm"
+        title={noControlTitle ?? (!anyRunning ? noneApplicable : undefined)}
+      />
+      <SelectionBarAction
+        icon={Play}
+        label={t('printers.bulk.actions.resume')}
         onClick={() => onAction('resume')}
         disabled={actionPending || !canControl || !anyPaused}
-        title={!canControl ? t('printers.permission.noControl') : !anyPaused ? t('printers.bulk.noneApplicable') : undefined}
-      >
-        <Play className="w-3.5 h-3.5" />
-        {t('printers.bulk.actions.resume')}
-      </Button>
+        title={noControlTitle ?? (!anyPaused ? noneApplicable : undefined)}
+      />
+      <SelectionBarMenu
+        icon={MoreHorizontal}
+        label={t('selection.more')}
+        sections={[
+          {
+            items: [
+              {
+                key: 'clearHMS',
+                label: t('printers.bulk.actions.clearHMS'),
+                icon: BellOff,
+                onSelect: () => onAction('clearHMS'),
+                disabled: actionPending || !canControl || !anyWithHMS,
+                title: noControlTitle ?? (!anyWithHMS ? noneApplicable : undefined),
+              },
+              {
+                key: 'clearPlate',
+                label: t('printers.bulk.actions.clearPlate'),
+                icon: Eraser,
+                onSelect: () => onAction('clearPlate'),
+                disabled: actionPending || !canClearPlate || !anyNeedsClearPlate,
+                title: !canClearPlate ? t('printers.permission.noControl') : !anyNeedsClearPlate ? noneApplicable : undefined,
+              },
+            ],
+          },
+        ]}
+      />
 
-      <Button
-        variant="secondary"
-        size="sm"
-        onClick={() => onAction('clearHMS')}
-        disabled={actionPending || !canControl || !anyWithHMS}
-        title={!canControl ? t('printers.permission.noControl') : !anyWithHMS ? t('printers.bulk.noneApplicable') : undefined}
-      >
-        <BellOff className="w-3.5 h-3.5" />
-        {t('printers.bulk.actions.clearHMS')}
-      </Button>
+      <SelectionBarDivider />
 
-      <Button
-        variant="secondary"
-        size="sm"
-        onClick={() => onAction('clearPlate')}
-        disabled={actionPending || !canClearPlate || !anyNeedsClearPlate}
-        title={!canClearPlate ? t('printers.permission.noControl') : !anyNeedsClearPlate ? t('printers.bulk.noneApplicable') : undefined}
-      >
-        <Eraser className="w-3.5 h-3.5" />
-        {t('printers.bulk.actions.clearPlate')}
-      </Button>
+      <SelectionBarAction
+        icon={Square}
+        tone="danger"
+        label={t('printers.bulk.actions.stop')}
+        onClick={() => onAction('stop')}
+        disabled={actionPending || !canControl || !anyStoppable}
+        title={noControlTitle ?? (!anyStoppable ? noneApplicable : undefined)}
+      />
     </SelectionBar>
   );
 }

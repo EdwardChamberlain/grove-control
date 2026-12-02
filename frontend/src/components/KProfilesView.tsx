@@ -15,12 +15,13 @@ import {
   Download,
   Upload,
   StickyNote,
+  ListChecks,
 } from 'lucide-react';
 import { Spinner } from './Spinner';
 import { api } from '../api/client';
 import type { KProfile, KProfileCreate, KProfileDelete, Permission } from '../api/client';
 import { Card, CardContent } from './Card';
-import { SelectModeToggle, SelectionBar, SelectionCheckbox, useSelection } from './selection';
+import { SelectModeToggle, SelectionBar, SelectionCheckbox, useSelection, SelectionBarAction, SelectionBarDivider } from './selection';
 import { Button } from './Button';
 import { useToast } from '../contexts/ToastContext';
 import { useAuth } from '../contexts/AuthContext';
@@ -1278,19 +1279,16 @@ export function KProfilesView() {
 
       {selectionMode && (
         <SelectionBar count={selectedProfiles.size} onClose={exitSelection}>
-          <Button variant="secondary" size="sm" onClick={selectAllProfiles}>
-            {t('kProfiles.selectAll')}
-          </Button>
-          <Button
-            size="sm"
-            className="bg-red-500 hover:bg-red-600"
+          <SelectionBarAction icon={ListChecks} label={t('kProfiles.selectAll')} onClick={selectAllProfiles} />
+          <SelectionBarDivider />
+          <SelectionBarAction
+            icon={Trash2}
+            tone="danger"
+            label={t('kProfiles.delete')}
             onClick={handleBulkDelete}
             disabled={selectedProfiles.size === 0 || !hasPermission('kprofiles:delete')}
             title={!hasPermission('kprofiles:delete') ? t('kProfiles.permission.noDelete') : undefined}
-          >
-            <Trash2 className="w-4 h-4" />
-            {t('kProfiles.delete')}
-          </Button>
+          />
         </SelectionBar>
       )}
 

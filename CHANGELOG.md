@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Multi-select: the floating action bar is redesigned (#414). A lead block
+  shows the selected count and the exit button, actions are icon-over-label
+  tiles with destructive ones (Stop, Delete, Cancel) tinted red and set apart at
+  the end, and on the Printers page Select all / by state / by location now live
+  in one Select menu with Clear HMS and Clear Bed under More. On phones the bar
+  is a full-width card whose actions scroll sideways.
 - Printers: the Printers page and the kiosk now agree on which printers are
   idle and which are waiting for a plate clear (#408). Both use one rule: a
   printer is "finished" (the kiosk's "Clear plate") while its plate is waiting
