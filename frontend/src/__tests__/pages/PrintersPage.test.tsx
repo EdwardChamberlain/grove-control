@@ -567,9 +567,9 @@ describe('PrintersPage', () => {
         expect(screen.getByText('idle')).toBeInTheDocument();
       });
       expect(screen.queryByText('finished')).not.toBeInTheDocument();
-      // Idle is grey so it stands apart from printing, matching the kiosk (#408).
+      // Idle uses the kiosk's idle tone so it stands apart from printing (#408).
       const dot = screen.getByText('idle').previousElementSibling;
-      expect(dot).toHaveClass('bg-bambu-gray');
+      expect(dot).toHaveClass('bg-bambu-gray-dark');
       expect(dot).not.toHaveClass('bg-bambu-green');
     });
 

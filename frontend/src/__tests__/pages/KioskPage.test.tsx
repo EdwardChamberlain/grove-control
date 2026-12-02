@@ -271,6 +271,30 @@ describe('KioskPage', () => {
     expect(within(footer).queryByText('Foxtrot')).not.toBeInTheDocument();
   });
 
+  it('treats a printer that power cycled into IDLE with its plate pending as waiting, not idle', async () => {
+    vi.mocked(api.getPrinterStatus).mockImplementation(async (printerId) => (
+      printerId === 4 ? { ...idle, id: 4, name: 'Delta', awaiting_plate_clear: true } as never : statusFor(printerId) as never
+    ));
+
+    render(<KioskPage />);
+
+    await waitFor(() => expect(screen.getByTestId('kiosk-job-plate-clear-4')).toBeInTheDocument());
+    expect(screen.queryByTestId('kiosk-idle-printers')).not.toBeInTheDocument();
+  });
+
+  it('lists a printer with a stale plate-clear flag as idle when plate clearing is not tracked', async () => {
+    vi.mocked(api.getSettings).mockResolvedValue({ ...baseSettings, require_plate_clear: false } as never);
+    vi.mocked(api.getPrinterStatus).mockImplementation(async (printerId) => (
+      printerId === 2 ? { ...plateClear, awaiting_plate_clear: true } as never : statusFor(printerId) as never
+    ));
+
+    render(<KioskPage />);
+
+    const footer = await screen.findByTestId('kiosk-idle-printers');
+    await waitFor(() => expect(within(footer).getByText('Beacon')).toBeInTheDocument());
+    expect(screen.queryByTestId('kiosk-job-plate-clear-2')).not.toBeInTheDocument();
+  });
+
   it('collapses extra idle printers into a +N cell', async () => {
     const many = Array.from({ length: 9 }, (_, index) => ({ id: index + 1, name: `Idle ${index + 1}`, model: 'A1', is_active: true }));
     vi.mocked(api.getPrinters).mockResolvedValue(many as never);

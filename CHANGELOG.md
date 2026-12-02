@@ -2,10 +2,15 @@
 
 ## Unreleased
 
-- Printers: the summary at the top of the page now says "idle" instead of
-  "available" for idle printers, and idle gets a grey dot instead of green so
-  it stands apart from printing. This matches the status filter, group
-  headings, printer cards and the kiosk (#408).
+- Printers: the Printers page and the kiosk now agree on which printers are
+  idle and which are waiting for a plate clear (#408). Both use one rule: a
+  printer is "finished" (the kiosk's "Clear plate") while its plate is waiting
+  to be cleared, even if it power cycled back to idle, and "idle" only when it
+  is connected, in service, not printing or heat soaking and not waiting. The
+  summary says "idle" instead of "available", idle uses the kiosk's muted
+  colour instead of green, a printer in maintenance mode is no longer counted
+  as idle, and with plate-clear tracking turned off the kiosk no longer holds a
+  printer back for a stale plate-clear flag.
 - Printers: "Finished" now means a job has ended and its plate is waiting to be
   cleared, and the printer returns to "Idle" once the plate is cleared (#406).
   Printers used to read "Finished" for as long as the printer itself reported
