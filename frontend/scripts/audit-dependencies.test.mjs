@@ -35,7 +35,7 @@ test('blocks high and critical findings', () => {
   assert.deepEqual(result, { blocking: ['a', 'b'] });
 });
 
-test('blocks a high finding in a development dependency chain', () => {
+test('blocks a high finding on a package and on every parent npm reports as affected', () => {
   const result = evaluateAudit(report({
     leaf: vulnerability('leaf', 'high'),
     middle: { severity: 'high', via: ['leaf'], nodes: ['node_modules/middle'] },

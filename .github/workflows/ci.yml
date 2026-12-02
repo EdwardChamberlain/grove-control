@@ -270,11 +270,7 @@ jobs:
         working-directory: frontend
         run: npm ci
 
-      - name: Audit production dependencies
-        working-directory: frontend
-        run: npm audit --omit=dev --audit-level=high
-
-      - name: Audit all dependencies
+      - name: Audit dependencies
         working-directory: frontend
         run: |
           node --test scripts/audit-dependencies.test.mjs
