@@ -89,6 +89,7 @@ import { CameraPlaceholder } from '../components/CameraPlaceholder';
 import { MQTTDebugModal } from '../components/MQTTDebugModal';
 import { HMSErrorModal, filterKnownHMSErrors } from '../components/HMSErrorModal';
 import { effectiveState, isPlateClearTracked, printerBucket } from '../utils/printerStatus';
+import { needsPlateClear as printerNeedsPlateClear } from '../utils/plateClear';
 import { IDLE_DOT, OFFLINE_DOT } from '../utils/printerStatusDots';
 import { AiDetectionModal } from '../components/AiDetectionModal';
 import { aiDetectionClass, type AiDetection } from '../utils/aiDetection';
@@ -6886,13 +6887,17 @@ export function PrintersPage() {
 
     // Filter to only applicable printers based on cached state
     const applicableIds = ids.filter(id => {
-      const status = queryClient.getQueryData<{ connected: boolean; state: string | null; hms_errors?: HMSError[] }>(['printerStatus', id]);
+      const status = queryClient.getQueryData<{ connected: boolean; state: string | null; awaiting_plate_clear?: boolean; preheating?: boolean; hms_errors?: HMSError[] }>(['printerStatus', id]);
       if (!status?.connected) return false;
       switch (action) {
         case 'stop': return status.state === 'RUNNING' || status.state === 'PAUSE';
         case 'pause': return status.state === 'RUNNING';
         case 'resume': return status.state === 'PAUSE';
-        case 'clearPlate': return !!(status as { awaiting_plate_clear?: boolean }).awaiting_plate_clear;
+        case 'clearPlate': {
+          // Same rule as the Clear Bed button: only printers the page shows as waiting.
+          const printer = printers?.find(candidate => candidate.id === id);
+          return !!printer && printerNeedsPlateClear(printer, status, requirePlateClear);
+        }
         case 'clearHMS': return status.hms_errors && filterKnownHMSErrors(status.hms_errors).length > 0;
         default: return false;
       }
@@ -6933,7 +6938,7 @@ export function PrintersPage() {
 
     setBulkActionPending(false);
     setBulkConfirmAction(null);
-  }, [selectedPrinterIds, queryClient, showToast, t]);
+  }, [selectedPrinterIds, queryClient, showToast, t, printers, requirePlateClear]);
 
   const handleBulkAction = useCallback((action: 'stop' | 'pause' | 'resume' | 'clearPlate' | 'clearHMS') => {
     // Actions that need confirmation

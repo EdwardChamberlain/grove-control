@@ -22,13 +22,14 @@ const printers = [
 const states: Record<number, string> = { 1: 'RUNNING', 2: 'IDLE', 3: 'PAUSE' };
 
 interface Calls {
+  clearPlate: number[];
   stop: number[];
   pause: number[];
   resume: number[];
 }
 
 function setup({ failing = [] as number[], stateOverrides = {} as Record<number, string>, offline = [] as number[], awaiting = [] as number[], requirePlateClear = true } = {}) {
-  const calls: Calls = { stop: [], pause: [], resume: [] };
+  const calls: Calls = { clearPlate: [], stop: [], pause: [], resume: [] };
   const current = { ...states, ...stateOverrides };
   const statusFor = (id: number) => ({
     connected: !offline.includes(id),
@@ -59,6 +60,7 @@ function setup({ failing = [] as number[], stateOverrides = {} as Record<number,
     http.post('/api/v1/printers/:id/print/stop', command('stop')),
     http.post('/api/v1/printers/:id/print/pause', command('pause')),
     http.post('/api/v1/printers/:id/print/resume', command('resume')),
+    http.post('/api/v1/printers/:id/clear-plate', command('clearPlate')),
   );
   return calls;
 }
@@ -167,6 +169,19 @@ describe('Bulk clear bed (#408)', () => {
     const toolbar = await selectAllPrinters(user);
 
     await waitFor(() => expect(within(toolbar).getByRole('button', { name: 'Clear Bed' })).toBeEnabled());
+  });
+
+  it('clears only the printers the page shows as waiting, not a busy one with a stale flag', async () => {
+    // Printer 2 is idle and waiting; printer 3 is paused with a stale flag; printer 1 is printing.
+    const calls = setup({ awaiting: [2, 3] });
+    const user = userEvent.setup();
+    const toolbar = await selectAllPrinters(user);
+
+    await waitFor(() => expect(within(toolbar).getByRole('button', { name: 'Clear Bed' })).toBeEnabled());
+    await user.click(within(toolbar).getByRole('button', { name: 'Clear Bed' }));
+    await user.click(await screen.findByRole('button', { name: 'Clear All' }));
+
+    await waitFor(() => expect(calls.clearPlate).toEqual([2]));
   });
 
   it('disables Clear Bed when no selected printer is waiting', async () => {
