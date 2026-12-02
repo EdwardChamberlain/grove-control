@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { act, renderHook, screen } from '@testing-library/react';
+import { act, fireEvent, renderHook, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { X } from 'lucide-react';
 import { render } from '../../utils';
@@ -254,6 +254,36 @@ describe('SelectionBar', () => {
     }
   });
 
+  it('updates the reserved space when the screen size crosses the phone breakpoint', () => {
+    const original = window.matchMedia;
+    let matches = false;
+    const listeners = new Set<() => void>();
+    window.matchMedia = ((query: string) => {
+      // Only the bar's phone query is live; other consumers (the theme) get the stock mock.
+      if (!query.includes('max-width: 767px')) return original(query);
+      return {
+        get matches() { return matches; },
+        addEventListener: (_: string, fn: () => void) => listeners.add(fn),
+        removeEventListener: (_: string, fn: () => void) => listeners.delete(fn),
+      };
+    }) as unknown as typeof window.matchMedia;
+    try {
+      const { unmount } = render(
+        <main data-testid="page">
+          <SelectionBar count={1} onClose={() => {}} />
+        </main>,
+      );
+      expect(screen.getByTestId('page').style.paddingBottom).toBe('7rem');
+      matches = true;
+      act(() => listeners.forEach((fn) => fn()));
+      expect(screen.getByTestId('page').style.paddingBottom).toBe('9rem');
+      unmount();
+      expect(listeners.size).toBe(0);
+    } finally {
+      window.matchMedia = original;
+    }
+  });
+
   it('keeps the padding until the last of several bars is gone', () => {
     const view = render(
       <main data-testid="page" style={{ paddingBottom: '1rem' }}>
@@ -397,20 +427,57 @@ describe('SelectionBarMenu', () => {
     expect(screen.queryByRole('menu')).not.toBeInTheDocument();
   });
 
-  it('closes when the window resizes or scrolls instead of drifting from its tile', async () => {
+  it('closes when the window narrows or the page scrolls instead of drifting from its tile', async () => {
+    const user = userEvent.setup();
+    const originalWidth = window.innerWidth;
+    render(<SelectionBarMenu icon={X} label="More" sections={sections(() => {})} />);
+    await user.click(screen.getByRole('button', { name: 'More' }));
+    try {
+      window.innerWidth = originalWidth - 100;
+      act(() => {
+        window.dispatchEvent(new Event('resize'));
+      });
+      expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+    } finally {
+      window.innerWidth = originalWidth;
+    }
+
+    await user.click(screen.getByRole('button', { name: 'More' }));
+    act(() => {
+      document.body.dispatchEvent(new Event('scroll'));
+    });
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+  });
+
+  it('stays open when only the height changes, as when a phone address bar hides', async () => {
     const user = userEvent.setup();
     render(<SelectionBarMenu icon={X} label="More" sections={sections(() => {})} />);
     await user.click(screen.getByRole('button', { name: 'More' }));
     act(() => {
       window.dispatchEvent(new Event('resize'));
     });
-    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+    expect(screen.getByRole('menu')).toBeInTheDocument();
+  });
 
+  it('stays open while its own list scrolls', async () => {
+    const user = userEvent.setup();
+    render(<SelectionBarMenu icon={X} label="More" sections={sections(() => {})} />);
     await user.click(screen.getByRole('button', { name: 'More' }));
     act(() => {
-      window.dispatchEvent(new Event('scroll'));
+      screen.getByRole('menuitem', { name: 'Select all' }).dispatchEvent(new Event('scroll'));
     });
+    expect(screen.getByRole('menu')).toBeInTheDocument();
+  });
+
+  it('puts focus back on the tile when Tab leaves the menu', async () => {
+    const user = userEvent.setup();
+    render(<SelectionBarMenu icon={X} label="More" sections={sections(() => {})} />);
+    const trigger = screen.getByRole('button', { name: 'More' });
+    await user.click(trigger);
+    expect(screen.getByRole('menuitem', { name: 'Select all' })).toHaveFocus();
+    fireEvent.keyDown(screen.getByRole('menuitem', { name: 'Select all' }), { key: 'Tab' });
     expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+    expect(trigger).toHaveFocus();
   });
 
   it('moves focus into the menu and around it with the keyboard, and Escape returns to the tile', async () => {

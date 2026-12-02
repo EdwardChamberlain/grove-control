@@ -43,9 +43,14 @@ export function SelectionBar({ count, onClose, children, countLabel, className =
     entry.count += 1;
     reservations.set(main, entry);
     // The phone layout is two rows tall; wider screens have a single row.
-    const compact = typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 767px)').matches;
-    main.style.paddingBottom = compact ? '9rem' : '7rem';
+    const query = typeof window.matchMedia === 'function' ? window.matchMedia('(max-width: 767px)') : null;
+    const apply = () => {
+      main.style.paddingBottom = query?.matches ? '9rem' : '7rem';
+    };
+    apply();
+    query?.addEventListener?.('change', apply);
     return () => {
+      query?.removeEventListener?.('change', apply);
       entry.count -= 1;
       if (entry.count === 0) {
         main.style.paddingBottom = entry.previous;

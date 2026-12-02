@@ -66,14 +66,25 @@ export function SelectionBarMenu({ icon: Icon, label, sections, chevron = false,
       if (menuRef.current?.contains(target) || buttonRef.current?.contains(target)) return;
       close();
     };
-    const onDismiss = () => close();
+    // Scrolling the page or the bar would leave the menu behind, but scrolling the menu's own list must not close it.
+    const onScroll = (e: Event) => {
+      if (menuRef.current && e.target instanceof Node && menuRef.current.contains(e.target)) return;
+      close();
+    };
+    // Phone browsers fire resize when the address bar shows or hides, so only a change of width counts.
+    let width = window.innerWidth;
+    const onResize = () => {
+      if (window.innerWidth === width) return;
+      width = window.innerWidth;
+      close();
+    };
     document.addEventListener('pointerdown', onPointerDown);
-    window.addEventListener('resize', onDismiss);
-    window.addEventListener('scroll', onDismiss, true);
+    window.addEventListener('resize', onResize);
+    window.addEventListener('scroll', onScroll, true);
     return () => {
       document.removeEventListener('pointerdown', onPointerDown);
-      window.removeEventListener('resize', onDismiss);
-      window.removeEventListener('scroll', onDismiss, true);
+      window.removeEventListener('resize', onResize);
+      window.removeEventListener('scroll', onScroll, true);
     };
   }, [open, close]);
 
@@ -95,6 +106,8 @@ export function SelectionBarMenu({ icon: Icon, label, sections, chevron = false,
       return;
     }
     if (e.key === 'Tab') {
+      // Focus the tile first so Tab carries on from it instead of from the removed item.
+      buttonRef.current?.focus();
       close();
       return;
     }
