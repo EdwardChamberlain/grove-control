@@ -15,6 +15,7 @@ import { SelectionBar, SelectionBarDivider } from './selection';
 import { filterKnownHMSErrors } from './HMSErrorModal';
 import type { Printer, HMSError } from '../api/client';
 import { printerBucket } from '../utils/printerStatus';
+import { IDLE_DOT, OFFLINE_DOT } from '../utils/printerStatusDots';
 
 export type BulkAction = 'stop' | 'pause' | 'resume' | 'clearPlate' | 'clearHMS';
 export type PrinterState = 'printing' | 'paused' | 'finished' | 'idle' | 'error' | 'offline';
@@ -43,9 +44,9 @@ const STATE_OPTIONS: { key: PrinterState; dot: string }[] = [
   { key: 'printing', dot: 'bg-bambu-green' },
   { key: 'paused', dot: 'bg-orange-500' },
   { key: 'finished', dot: 'bg-blue-400' },
-  { key: 'idle', dot: 'bg-bambu-gray-dark' },
+  { key: 'idle', dot: IDLE_DOT },
   { key: 'error', dot: 'bg-status-error' },
-  { key: 'offline', dot: 'bg-gray-400' },
+  { key: 'offline', dot: OFFLINE_DOT },
 ];
 
 export function BulkPrinterToolbar({

@@ -8,7 +8,8 @@
   to be cleared, even if it power cycled back to idle, and "idle" only when it
   is connected, in service, not printing or heat soaking and not waiting. The
   summary says "idle" instead of "available", idle uses the kiosk's muted
-  colour instead of green, a printer in maintenance mode is no longer counted
+  grey instead of green (offline is the same grey as a hollow ring, so the two
+  are told apart by shape), a printer in maintenance mode is no longer counted
   as idle, and with plate-clear tracking turned off the kiosk no longer holds a
   printer back for a stale plate-clear flag.
 - Printers: "Finished" now means a job has ended and its plate is waiting to be

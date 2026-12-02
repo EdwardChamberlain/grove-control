@@ -89,6 +89,7 @@ import { CameraPlaceholder } from '../components/CameraPlaceholder';
 import { MQTTDebugModal } from '../components/MQTTDebugModal';
 import { HMSErrorModal, filterKnownHMSErrors } from '../components/HMSErrorModal';
 import { effectiveState, isPlateClearTracked, printerBucket } from '../utils/printerStatus';
+import { IDLE_DOT, OFFLINE_DOT } from '../utils/printerStatusDots';
 import { AiDetectionModal } from '../components/AiDetectionModal';
 import { aiDetectionClass, type AiDetection } from '../utils/aiDetection';
 import { PrinterQueueWidget } from '../components/PrinterQueueWidget';
@@ -495,9 +496,9 @@ function StatusSummaryBar({ printers, requirePlateClear }: { printers: Printer[]
     { count: counts.printing, dot: 'bg-bambu-green animate-pulse', label: t('printers.status.printing').toLowerCase() },
     { count: counts.paused, dot: 'bg-orange-500', label: t('printers.status.paused', 'paused').toLowerCase() },
     { count: counts.finished, dot: 'bg-blue-400', label: t('printers.status.finished', 'finished').toLowerCase() },
-    { count: counts.idle, dot: 'bg-bambu-gray-dark', label: t('printers.status.idle').toLowerCase() },
+    { count: counts.idle, dot: IDLE_DOT, label: t('printers.status.idle').toLowerCase() },
     { count: counts.error, dot: 'bg-status-error', label: t('printers.status.problem').toLowerCase() },
-    { count: counts.offline, dot: 'bg-gray-400', label: t('printers.status.offline').toLowerCase() },
+    { count: counts.offline, dot: OFFLINE_DOT, label: t('printers.status.offline').toLowerCase() },
   ];
 
   return (
@@ -661,8 +662,8 @@ const STATUS_GROUP_META: Record<string, { labelKey: string; dot: string }> = {
   printing: { labelKey: 'printers.status.printing',  dot: 'bg-bambu-green animate-pulse' },
   paused:   { labelKey: 'printers.status.paused',    dot: 'bg-orange-500' },
   finished: { labelKey: 'printers.status.finished',  dot: 'bg-blue-400' },
-  idle:     { labelKey: 'printers.status.idle',       dot: 'bg-bambu-gray-dark' },
-  offline:  { labelKey: 'printers.status.offline',   dot: 'bg-gray-400' },
+  idle:     { labelKey: 'printers.status.idle',       dot: IDLE_DOT },
+  offline:  { labelKey: 'printers.status.offline',   dot: OFFLINE_DOT },
 };
 
 /** Classify a printer into one of the UI status buckets. */
