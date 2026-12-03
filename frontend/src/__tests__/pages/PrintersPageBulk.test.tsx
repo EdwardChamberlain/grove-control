@@ -69,8 +69,10 @@ async function selectAllPrinters(user: ReturnType<typeof userEvent.setup>) {
   render(<PrintersPage />);
   await screen.findAllByText('X1 Carbon');
   await user.click(screen.getByTestId('select-mode-toggle'));
-  await user.click(await screen.findByRole('button', { name: 'Select All' }));
-  return screen.getByText('3 selected').parentElement as HTMLElement;
+  const toolbar = await screen.findByRole('toolbar');
+  await user.click(within(toolbar).getByRole('button', { name: 'Select' }));
+  await user.click(await screen.findByRole('menuitem', { name: 'Select All' }));
+  return toolbar;
 }
 
 beforeEach(() => {
@@ -157,9 +159,15 @@ async function openEmptySelection(user: ReturnType<typeof userEvent.setup>) {
   render(<PrintersPage />);
   await screen.findAllByText('X1 Carbon');
   await user.click(screen.getByTestId('select-mode-toggle'));
-  const toolbar = (await screen.findByRole('button', { name: 'Select by State' })).closest('.fixed') as HTMLElement;
+  const toolbar = await screen.findByRole('toolbar');
   expect(within(toolbar).getByText('0 selected')).toBeInTheDocument();
   return toolbar;
+}
+
+/** Clear Bed lives in the toolbar's More menu. */
+async function openClearBed(user: ReturnType<typeof userEvent.setup>, toolbar: HTMLElement) {
+  await user.click(within(toolbar).getByRole('button', { name: 'More' }));
+  return screen.findByRole('menuitem', { name: 'Clear Bed' });
 }
 
 describe('Bulk clear bed (#408)', () => {
@@ -168,7 +176,8 @@ describe('Bulk clear bed (#408)', () => {
     const user = userEvent.setup();
     const toolbar = await selectAllPrinters(user);
 
-    await waitFor(() => expect(within(toolbar).getByRole('button', { name: 'Clear Bed' })).toBeEnabled());
+    const clearBed = await openClearBed(user, toolbar);
+    await waitFor(() => expect(clearBed).toBeEnabled());
   });
 
   it('clears only the printers the page shows as waiting, not a busy one with a stale flag', async () => {
@@ -177,8 +186,9 @@ describe('Bulk clear bed (#408)', () => {
     const user = userEvent.setup();
     const toolbar = await selectAllPrinters(user);
 
-    await waitFor(() => expect(within(toolbar).getByRole('button', { name: 'Clear Bed' })).toBeEnabled());
-    await user.click(within(toolbar).getByRole('button', { name: 'Clear Bed' }));
+    const clearBed = await openClearBed(user, toolbar);
+    await waitFor(() => expect(clearBed).toBeEnabled());
+    await user.click(clearBed);
     await user.click(await screen.findByRole('button', { name: 'Clear All' }));
 
     await waitFor(() => expect(calls.clearPlate).toEqual([2]));
@@ -189,7 +199,7 @@ describe('Bulk clear bed (#408)', () => {
     const user = userEvent.setup();
     const toolbar = await selectAllPrinters(user);
 
-    expect(within(toolbar).getByRole('button', { name: 'Clear Bed' })).toBeDisabled();
+    expect(await openClearBed(user, toolbar)).toBeDisabled();
   });
 
   it('disables Clear Bed for a stale flag when plate clearing is not tracked', async () => {
@@ -197,7 +207,8 @@ describe('Bulk clear bed (#408)', () => {
     const user = userEvent.setup();
     const toolbar = await selectAllPrinters(user);
 
-    await waitFor(() => expect(within(toolbar).getByRole('button', { name: 'Clear Bed' })).toBeDisabled());
+    const clearBed = await openClearBed(user, toolbar);
+    await waitFor(() => expect(clearBed).toBeDisabled());
   });
 });
 
@@ -207,8 +218,8 @@ describe('Bulk selection shortcuts', () => {
     const user = userEvent.setup();
     const toolbar = await openEmptySelection(user);
 
-    await user.click(within(toolbar).getByRole('button', { name: 'Select by State' }));
-    await user.click(await screen.findByRole('button', { name: /^Printing\s*1$/ }));
+    await user.click(within(toolbar).getByRole('button', { name: 'Select' }));
+    await user.click(await screen.findByRole('menuitem', { name: /^Printing\s*1$/ }));
 
     expect(within(toolbar).getByText('1 selected')).toBeInTheDocument();
   });
@@ -218,9 +229,9 @@ describe('Bulk selection shortcuts', () => {
     const user = userEvent.setup();
     const toolbar = await openEmptySelection(user);
 
-    await user.click(within(toolbar).getByRole('button', { name: 'Select by State' }));
-    const idleDot = (await screen.findByRole('button', { name: /^Idle\s*1$/ })).firstElementChild;
-    const offlineDot = screen.getByRole('button', { name: /^Offline\s*1$/ }).firstElementChild;
+    await user.click(within(toolbar).getByRole('button', { name: 'Select' }));
+    const idleDot = (await screen.findByRole('menuitem', { name: /^Idle\s*1$/ })).firstElementChild;
+    const offlineDot = screen.getByRole('menuitem', { name: /^Offline\s*1$/ }).firstElementChild;
 
     expect(idleDot).toHaveClass('bg-bambu-gray-dark');
     expect(offlineDot).toHaveClass('border-2', 'border-bambu-gray-dark');
@@ -232,8 +243,8 @@ describe('Bulk selection shortcuts', () => {
     const user = userEvent.setup();
     const toolbar = await openEmptySelection(user);
 
-    await user.click(within(toolbar).getByRole('button', { name: 'Select by Location' }));
-    await user.click(await screen.findByRole('button', { name: 'Garage' }));
+    await user.click(within(toolbar).getByRole('button', { name: 'Select' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Garage' }));
 
     expect(within(toolbar).getByText('1 selected')).toBeInTheDocument();
   });

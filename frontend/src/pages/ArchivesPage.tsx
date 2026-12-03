@@ -3,7 +3,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useHistoryFilters } from '../hooks/useHistoryFilters';
 import { HistoryFilterBar } from '../components/HistoryFilterBar';
 import { HistoryLogTable } from '../components/HistoryLogTable';
-import { SelectModeToggle, SelectionBar, SelectionBarDivider, SelectionCheckbox, useSelection } from '../components/selection';
+import { SelectModeToggle, SelectionBar, SelectionBarDivider, SelectionCheckbox, useSelection, SelectionBarAction } from '../components/selection';
 import {
   exportIgnoredFilters, filterAndSortArchives, filterLogEntries, getActiveFilterChips, getExportParams,
   getServerFilterBounds, isSlicedFile, needsClientLogFilter, type ViewMode,
@@ -54,6 +54,7 @@ import {
   Zap,
   Cog,
   History,
+  ListChecks,
 } from 'lucide-react';
 import { Spinner } from '../components/Spinner';
 import { api } from '../api/client';
@@ -1902,33 +1903,25 @@ export function ArchivesPage() {
       {/* Selection Toolbar */}
       {selectionMode && (
         <SelectionBar count={selectedIds.size} onClose={clearSelection}>
-          <Button variant="secondary" size="sm" onClick={selectAll}>
-            Select All
-          </Button>
+          <SelectionBarAction icon={ListChecks} label="Select All" onClick={selectAll} />
           <SelectionBarDivider />
-          <Button
-            variant="secondary"
-            size="sm"
+          <SelectionBarAction
+            icon={Tag}
+            label="Tags"
             onClick={() => setShowBatchTag(true)}
             disabled={selectedIds.size === 0 || !hasAnyPermission('archives:update_own', 'archives:update_all')}
             title={!hasAnyPermission('archives:update_own', 'archives:update_all') ? t('archives.permission.noUpdateArchives') : undefined}
-          >
-            <Tag className="w-4 h-4" />
-            Tags
-          </Button>
-          <Button
-            variant="secondary"
-            size="sm"
+          />
+          <SelectionBarAction
+            icon={FolderKanban}
+            label="Project"
             onClick={() => setShowBatchProject(true)}
             disabled={selectedIds.size === 0 || !hasAnyPermission('archives:update_own', 'archives:update_all')}
             title={!hasAnyPermission('archives:update_own', 'archives:update_all') ? t('archives.permission.noUpdateArchives') : undefined}
-          >
-            <FolderKanban className="w-4 h-4" />
-            Project
-          </Button>
-          <Button
-            variant="secondary"
-            size="sm"
+          />
+          <SelectionBarAction
+            icon={Star}
+            label="Favorite"
             disabled={selectedIds.size === 0 || !hasAnyPermission('archives:update_own', 'archives:update_all')}
             title={!hasAnyPermission('archives:update_own', 'archives:update_all') ? t('archives.permission.noUpdateArchives') : undefined}
             onClick={() => {
@@ -1942,20 +1935,16 @@ export function ArchivesPage() {
                   showToast(t('archives.toast.failedUpdateFavorites'), 'error');
                 });
             }}
-          >
-            <Star className="w-4 h-4" />
-            Favorite
-          </Button>
-          <Button
-            size="sm"
-            className="bg-red-500 hover:bg-red-600"
+          />
+          <SelectionBarDivider />
+          <SelectionBarAction
+            icon={Trash2}
+            tone="danger"
+            label="Delete"
             onClick={() => setShowBulkDeleteConfirm(true)}
             disabled={selectedIds.size === 0 || !hasAnyPermission('archives:delete_own', 'archives:delete_all')}
             title={!hasAnyPermission('archives:delete_own', 'archives:delete_all') ? t('archives.permission.noDelete') : undefined}
-          >
-            <Trash2 className="w-4 h-4" />
-            Delete
-          </Button>
+          />
         </SelectionBar>
       )}
 

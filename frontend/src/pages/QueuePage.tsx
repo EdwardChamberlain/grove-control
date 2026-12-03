@@ -43,12 +43,13 @@ import {
   ChevronDown,
   ChevronUp,
   Plus,
+  ListChecks,
 } from 'lucide-react';
 import { api, ApiError } from '../api/client';
 import { type TimeFormat, formatDuration, parseUTCDate } from '../utils/date';
 import type { Printer as PrinterRecord, PrinterStatus, PrintQueueItem, PrintQueueBulkUpdate, Permission, CalibrationMode } from '../api/client';
 import { Card } from '../components/Card';
-import { SelectModeToggle, SelectionBar, SelectionBarDivider, SelectionCheckbox, useSelection } from '../components/selection';
+import { SelectModeToggle, SelectionBar, SelectionBarDivider, SelectionCheckbox, useSelection, SelectionBarAction } from '../components/selection';
 import { Button } from '../components/Button';
 import { Spinner } from '../components/Spinner';
 import { ConfirmModal } from '../components/ConfirmModal';
@@ -2192,37 +2193,32 @@ export function QueuePage() {
 
       {selectionActive && activeTab === 'queue' && (
         <SelectionBar count={selectedItems.length} onClose={selection.exit}>
-          <Button variant="secondary" size="sm" onClick={handleSelectAll}>
-            {allVisibleSelected ? t('queue.bulkEdit.deselectAll') : t('queue.bulkEdit.selectAll')}
-          </Button>
+          <SelectionBarAction
+            icon={ListChecks}
+            label={allVisibleSelected ? t('queue.bulkEdit.deselectAll') : t('queue.bulkEdit.selectAll')}
+            onClick={handleSelectAll}
+          />
           {hiddenSelectedCount > 0 && (
-            <span className="text-xs sm:text-sm text-bambu-gray" data-testid="queue-hidden-selected">
+            <span className="self-center px-2 max-w-[9rem] text-xs text-bambu-gray whitespace-normal leading-tight" data-testid="queue-hidden-selected">
               {t('queue.bulkEdit.hiddenSelected', { count: hiddenSelectedCount })}
             </span>
           )}
           <SelectionBarDivider />
-          <Button
-            variant="secondary"
-            size="sm"
+          <SelectionBarAction
+            icon={Pencil}
+            label={t('queue.bulkEdit.editSelected')}
             onClick={() => setShowBulkEditModal(true)}
             disabled={selectedItems.length === 0 || !hasAnyPermission('queue:update_own', 'queue:update_all')}
             title={!hasAnyPermission('queue:update_own', 'queue:update_all') ? t('queue.permissions.noEditItems') : t('queue.bulkEdit.editSelected')}
-            aria-label={t('queue.bulkEdit.editSelected')}
-          >
-            <Pencil className="w-4 h-4" />
-            <span className="hidden sm:inline">{t('queue.bulkEdit.editSelected')}</span>
-          </Button>
-          <Button
-            size="sm"
-            className="bg-red-500 hover:bg-red-600"
+          />
+          <SelectionBarAction
+            icon={X}
+            tone="danger"
+            label={t('queue.bulkEdit.cancelSelected')}
             onClick={() => bulkCancelMutation.mutate(selectedItems)}
             disabled={selectedItems.length === 0 || bulkCancelMutation.isPending || !hasAnyPermission('queue:delete_own', 'queue:delete_all')}
             title={!hasAnyPermission('queue:delete_own', 'queue:delete_all') ? t('queue.permissions.noCancelItems') : t('queue.bulkEdit.cancelSelected')}
-            aria-label={t('queue.bulkEdit.cancelSelected')}
-          >
-            <X className="w-4 h-4" />
-            <span className="hidden sm:inline">{t('queue.bulkEdit.cancelSelected')}</span>
-          </Button>
+          />
         </SelectionBar>
       )}
 

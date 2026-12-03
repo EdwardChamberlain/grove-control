@@ -63,7 +63,7 @@ beforeEach(() => {
 });
 
 /** The bulk-action bar shown while spools are selected. */
-const bulkBar = () => screen.getByText(/^\d+ selected$/).parentElement as HTMLElement;
+const bulkBar = () => screen.getByRole('toolbar');
 
 const paths = () => calls.map((c) => `${c.method} ${c.path}`);
 /** The ID cell of a spool's table row. */

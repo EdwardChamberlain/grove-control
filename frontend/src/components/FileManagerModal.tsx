@@ -31,7 +31,7 @@ import type { PlateMetadata } from '../types/plates';
 import { useToast } from '../contexts/ToastContext';
 import { formatFileSize } from '../utils/file';
 import { ReactSelect } from './ToolbarControls';
-import { SelectModeToggle, SelectionBar, SelectionBarDivider, SelectionCheckbox, useSelection } from './selection';
+import { SelectModeToggle, SelectionBar, SelectionBarDivider, SelectionCheckbox, useSelection, SelectionBarAction } from './selection';
 
 interface FileManagerModalProps {
   printerId: number;
@@ -648,49 +648,27 @@ export function FileManagerModal({ printerId, printerName, onClose }: FileManage
         <SelectionBar count={selectedFiles.size} onClose={selection.exit} className="!z-[60]" reserveSpace={false}>
           {data?.files?.some(f => !f.is_directory) && (
             selectedFiles.size > 0 ? (
-              <Button variant="secondary" size="sm" onClick={deselectAllFiles}>
-                <MinusSquare className="w-4 h-4" />
-                {t('selection.deselectAll')}
-              </Button>
+              <SelectionBarAction icon={MinusSquare} label={t('selection.deselectAll')} onClick={deselectAllFiles} />
             ) : (
-              <Button variant="secondary" size="sm" onClick={selectAllFiles}>
-                <CheckSquare className="w-4 h-4" />
-                {t('selection.selectAll')}
-              </Button>
+              <SelectionBarAction icon={CheckSquare} label={t('selection.selectAll')} onClick={selectAllFiles} />
             )
           )}
           <SelectionBarDivider />
-          <Button
-            variant="secondary"
-            size="sm"
+          <SelectionBarAction
+            icon={Download}
+            iconOverride={downloadProgress ? <Spinner className="w-5 h-5" /> : undefined}
+            label={downloadProgress ? `${downloadProgress.current}/${downloadProgress.total}` : t('common.download')}
             disabled={selectedFiles.size === 0 || downloadProgress !== null}
             onClick={handleDownload}
-          >
-            {downloadProgress ? (
-              <>
-                <Spinner className="w-4 h-4" />
-                {downloadProgress.current}/{downloadProgress.total}
-              </>
-            ) : (
-              <>
-                <Download className="w-4 h-4" />
-                {t('common.download')}
-              </>
-            )}
-          </Button>
-          <Button
-            size="sm"
-            className="bg-red-500 hover:bg-red-600"
+          />
+          <SelectionBarAction
+            icon={Trash2}
+            iconOverride={deleteMutation.isPending ? <Spinner className="w-5 h-5" /> : undefined}
+            tone="danger"
+            label={t('printerFiles.deleteButton')}
             disabled={selectedFiles.size === 0 || deleteMutation.isPending}
             onClick={handleDelete}
-          >
-            {deleteMutation.isPending ? (
-              <Spinner className="w-4 h-4" />
-            ) : (
-              <Trash2 className="w-4 h-4" />
-            )}
-            {t('printerFiles.deleteButton')}
-          </Button>
+          />
         </SelectionBar>
       )}
 

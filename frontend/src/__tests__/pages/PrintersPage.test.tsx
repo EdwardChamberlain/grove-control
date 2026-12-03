@@ -1872,7 +1872,7 @@ describe('PrintersPage', () => {
 
       // The floating toolbar should appear with Select All
       await waitFor(() => {
-        expect(screen.getByText('Select All')).toBeInTheDocument();
+        expect(screen.getByRole('toolbar')).toBeInTheDocument();
       });
     });
 
@@ -1887,11 +1887,12 @@ describe('PrintersPage', () => {
       fireEvent.click(screen.getByTestId('select-mode-toggle'));
 
       await waitFor(() => {
-        expect(screen.getByText('Select All')).toBeInTheDocument();
+        expect(screen.getByRole('toolbar')).toBeInTheDocument();
       });
 
-      // Click Select All to select both printers
-      fireEvent.click(screen.getByText('Select All'));
+      // Open the Select menu and choose Select All to select both printers
+      fireEvent.click(within(screen.getByRole('toolbar')).getByRole('button', { name: 'Select' }));
+      fireEvent.click(await screen.findByRole('menuitem', { name: 'Select All' }));
 
       // Should show "2 selected"
       await waitFor(() => {
@@ -1910,7 +1911,7 @@ describe('PrintersPage', () => {
       fireEvent.click(screen.getByTestId('select-mode-toggle'));
 
       await waitFor(() => {
-        expect(screen.getByText('Select by State')).toBeInTheDocument();
+        expect(within(screen.getByRole('toolbar')).getByRole('button', { name: 'Select' })).toBeInTheDocument();
       });
     });
 
@@ -1925,7 +1926,7 @@ describe('PrintersPage', () => {
       fireEvent.click(screen.getByTestId('select-mode-toggle'));
 
       await waitFor(() => {
-        expect(screen.getByText('Select All')).toBeInTheDocument();
+        expect(screen.getByRole('toolbar')).toBeInTheDocument();
       });
 
       // Click the Select button again to exit (it toggles)
@@ -1933,7 +1934,7 @@ describe('PrintersPage', () => {
 
       // Floating toolbar should disappear
       await waitFor(() => {
-        expect(screen.queryByText('Select All')).not.toBeInTheDocument();
+        expect(screen.queryByRole('toolbar')).not.toBeInTheDocument();
       });
     });
   });
