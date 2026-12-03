@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Queue: the scheduler now runs as soon as a job is added to the queue or a
+  printer's plate is cleared (#418), instead of waiting for its next 30 second
+  check, so a new job starts straight away on an available printer. The
+  periodic check is unchanged as a fallback.
 - Queue: the "Filament to use" picker now offers the whole filament catalogue, not only what is loaded (#469).
   Open it to choose from Loaded now, then browse Brand > Family > Series > Colour, or type to search every
   colour (for example "matte red"). Match Series and Match Colour check against the filament you select, so a job for a loaded filament marked
