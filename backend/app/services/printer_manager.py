@@ -383,6 +383,12 @@ class PrinterManager:
 
         Runs on the event loop (via ``_schedule_async``) because the gate can be
         lowered from the MQTT thread and ``asyncio.Event`` is not thread-safe.
+
+        The scheduler's plate-clear gate reads the in-memory set updated by
+        ``set_awaiting_plate_clear``, not the DB column, so the pass does not
+        need to wait for the persist task. When no event loop is running (startup,
+        shutdown) nothing is scheduled and the scheduler's periodic poll picks the
+        change up instead.
         """
         from backend.app.services.print_scheduler import scheduler
 

@@ -928,10 +928,6 @@ async def add_to_queue(
     try:
         await db.commit()
         await ws_manager.send_queue_work_changed()
-        # Don't make a new job wait out the scheduler's poll interval.
-        from backend.app.services.print_scheduler import scheduler
-
-        scheduler.wake()
     except SQLAlchemyError:
         # Keep a compact queue-specific breadcrumb alongside the traceback
         # emitted by the HTTP exception boundary. IDs are enough to identify
@@ -946,6 +942,12 @@ async def add_to_queue(
             quantity,
         )
         raise
+
+    # Don't make a new job wait out the scheduler's poll interval. Outside the
+    # try above so it only runs once the commit has succeeded.
+    from backend.app.services.print_scheduler import scheduler
+
+    scheduler.wake()
 
     # Refresh the first item for the response
     item = items[0]

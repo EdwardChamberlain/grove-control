@@ -1,6 +1,7 @@
 """The scheduler runs a pass on queue events instead of waiting out the poll interval (#418)."""
 
 import asyncio
+import time
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -86,7 +87,15 @@ class TestSchedulerWake:
             patch.object(scheduler, "check_queue", check_queue),
             patch.object(scheduler, "_clear_stale_dispatch_claims", AsyncMock()),
         ):
-            await _run_until(scheduler, 1, check_queue, timeout=2)
+            task = asyncio.create_task(scheduler.run())
+            async with asyncio.timeout(2):
+                while check_queue.await_count < 1:
+                    await asyncio.sleep(0.01)
+            started = time.monotonic()
+            scheduler.stop()
+            await asyncio.wait_for(task, timeout=5)
+            assert time.monotonic() - started < 5  # far below the 60s interval
+            assert check_queue.await_count == 1  # exited without another pass
 
     def test_wake_without_a_running_loop_is_harmless(self):
         PrintScheduler().wake()
@@ -105,7 +114,9 @@ class TestPlateClearWakesScheduler:
         ):
             sched.wake = MagicMock()
             manager.set_awaiting_plate_clear(1, False)
-            await asyncio.sleep(0.1)
+            async with asyncio.timeout(2):
+                while not sched.wake.called:
+                    await asyncio.sleep(0.01)
             sched.wake.assert_called_once()
 
     @pytest.mark.asyncio
