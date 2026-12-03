@@ -157,6 +157,38 @@ class TestPrintQueueAPI:
 
     @pytest.mark.asyncio
     @pytest.mark.integration
+    async def test_add_to_queue_wakes_the_scheduler(
+        self, async_client: AsyncClient, printer_factory, archive_factory, db_session
+    ):
+        """A new job starts a scheduler pass instead of waiting for the poll (#418)."""
+        from unittest.mock import patch
+
+        printer = await printer_factory()
+        archive = await archive_factory()
+
+        with patch("backend.app.services.print_scheduler.scheduler.wake") as wake:
+            response = await async_client.post(
+                "/api/v1/queue/", json={"printer_id": printer.id, "archive_id": archive.id}
+            )
+        assert response.status_code == 200
+        wake.assert_called_once()
+
+    @pytest.mark.asyncio
+    @pytest.mark.integration
+    async def test_rejected_add_to_queue_does_not_wake_the_scheduler(
+        self, async_client: AsyncClient, printer_factory, db_session
+    ):
+        from unittest.mock import patch
+
+        printer = await printer_factory()
+
+        with patch("backend.app.services.print_scheduler.scheduler.wake") as wake:
+            response = await async_client.post("/api/v1/queue/", json={"printer_id": printer.id})
+        assert response.status_code >= 400
+        wake.assert_not_called()
+
+    @pytest.mark.asyncio
+    @pytest.mark.integration
     async def test_add_to_queue_rejects_sliced_file_for_incompatible_printer(
         self, async_client: AsyncClient, printer_factory, archive_factory
     ):
