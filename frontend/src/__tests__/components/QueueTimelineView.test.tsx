@@ -614,4 +614,45 @@ describe('QueueTimelineView plate-clear forecast', () => {
     expect(screen.getByTestId('queue-timeline-item-1').className).not.toContain('bg-yellow-400');
     expect(lane(1)).not.toHaveAttribute('data-awaiting-plate');
   });
+
+  it('keeps the filament-short colour on a forecast bar', () => {
+    renderTimeline([modelJob(1, { printer_id: 2, target_model: null, filament_short: true })], printers, {
+      plateClearPrinterIds: new Set([2]),
+    });
+    const bar = screen.getByTestId('queue-timeline-item-1');
+    expect(bar.className).toContain('bg-purple-400/20');
+    expect(bar.className).not.toContain('bg-yellow-400');
+  });
+
+  it('prefers a free printer over a plate-clear one for a model job', () => {
+    // P1S 1 waits for a plate clear and is listed first; P1S 2 is free but a
+    // third printer is busy, so the model job is committed.
+    renderTimeline(
+      [printingJob(10, 3), modelJob(1)],
+      [printer(1), printer(2), printer(3)],
+      { plateClearPrinterIds: new Set([1]) },
+    );
+    expect(laneOf(1)).toBe('P1S 2');
+    expect(screen.getByTestId('queue-timeline-item-1').className).not.toContain('bg-yellow-400');
+  });
+
+  it('does not let a plate-clear printer anchor a model job while another printer is free', () => {
+    renderTimeline([modelJob(1)], printers, { plateClearPrinterIds: new Set([1]) });
+    expect(screen.queryByTestId('queue-timeline-item-1')).not.toBeInTheDocument();
+  });
+
+  it('does not label a job pinned to a later scheduled time as released now', () => {
+    const later = new Date(Date.now() + 5 * 3600_000).toISOString();
+    renderTimeline(
+      [
+        modelJob(1, { printer_id: 2, target_model: null, scheduled_time: later }),
+        modelJob(2, { printer_id: 2, target_model: null, position: 2 }),
+      ],
+      printers,
+      { plateClearPrinterIds: new Set([2]) },
+    );
+    const pinned = screen.getByTestId('queue-timeline-item-1');
+    expect(pinned.className).not.toContain('bg-yellow-400');
+    expect(pinned).not.toHaveTextContent('queue.timeline.ifReleased');
+  });
 });

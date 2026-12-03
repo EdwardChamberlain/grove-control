@@ -219,6 +219,16 @@ describe('QueuePage plate clear', () => {
       expect(screen.getByTestId('queue-timeline-lane-printer:2')).not.toHaveAttribute('data-awaiting-plate');
     });
 
+    it('does not forecast an offline printer', async () => {
+      statusOverrides = { 1: { connected: false } };
+      render(<QueuePage />);
+
+      const lane = await screen.findByTestId('queue-timeline-lane-printer:1');
+      await screen.findByText('Print Queue');
+      expect(lane).not.toHaveAttribute('data-awaiting-plate');
+      expect(screen.queryByTestId('queue-timeline-item-4')).not.toBeInTheDocument();
+    });
+
     it('does not forecast it when plate-clear confirmation is off', async () => {
       settings = { require_plate_clear: false };
       render(<QueuePage />);

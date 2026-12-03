@@ -176,9 +176,10 @@ export function QueueTimelineView({
     // Chain-end timestamp per lane (where the next pending item's bar starts).
     const chainEndByLane = new Map<string, number>();
 
-    // A printer waiting for its plate to be cleared anchors its lane at now.
+    // A printer waiting for its plate to be cleared anchors its own lane at
+    // now. It is not "active", so it never anchors a model lane by itself.
+    const isPlateClear = (printerId: number) => plateClearPrinterIds?.has(printerId) ?? false;
     for (const id of plateClearPrinterIds ?? []) {
-      lanesWithActive.add(`printer:${id}`);
       chainEndByLane.set(`printer:${id}`, nowMs);
     }
 
@@ -268,11 +269,19 @@ export function QueueTimelineView({
       return t;
     };
     // The eligible printer that can start the job soonest (first wins a tie).
+    // On a tie a printer that is not waiting for a plate clear wins: it can
+    // take the job without a person releasing it first.
     const bestSlot = (eligible: Printer[], notBefore: number, duration: number) => {
       let best: { printer: Printer; start: number } | null = null;
       for (const p of eligible) {
         const start = earliestSlot(p.id, notBefore, duration);
-        if (!best || start < best.start) best = { printer: p, start };
+        if (
+          !best ||
+          start < best.start ||
+          (start === best.start && isPlateClear(best.printer.id) && !isPlateClear(p.id))
+        ) {
+          best = { printer: p, start };
+        }
       }
       return best;
     };
@@ -299,7 +308,8 @@ export function QueueTimelineView({
       // committed anchor exists). Otherwise every chained ASAP item is just
       // a guess — drop the whole lane to keep the view honest.
       const firstScheduled = items[0] ? parseUTCDate(items[0].scheduled_time) : null;
-      if (!lanesWithActive.has(lk) && !firstScheduled) continue;
+      const plateClearLane = lk.startsWith('printer:') && isPlateClear(Number(lk.slice(8)));
+      if (!lanesWithActive.has(lk) && !plateClearLane && !firstScheduled) continue;
 
       let chainEnd = chainEndByLane.get(lk) ?? nowMs;
       for (const item of items) {
@@ -355,12 +365,16 @@ export function QueueTimelineView({
       });
       items.sort((a, b) => a.position - b.position);
       // Committed when a scheduled job anchors the lane or an eligible printer
-      // is busy to chain off; otherwise an ASAP job is just a guess.
-      const anchored = items.some(
-        (item) =>
-          !!parseUTCDate(item.scheduled_time) ||
-          eligiblePrinters(item, model).some((p) => lanesWithActive.has(`printer:${p.id}`)),
-      );
+      // is busy to chain off; otherwise an ASAP job is just a guess. A printer
+      // waiting for a plate clear anchors a job only when no eligible printer
+      // is free to take it right now.
+      const anchored = items.some((item) => {
+        if (parseUTCDate(item.scheduled_time)) return true;
+        const eligible = eligiblePrinters(item, model);
+        if (eligible.some((p) => lanesWithActive.has(`printer:${p.id}`))) return true;
+        const freeNow = eligible.some((p) => !isPlateClear(p.id));
+        return !freeNow && eligible.some((p) => isPlateClear(p.id));
+      });
       if (!anchored) continue;
 
       for (const item of items) {
@@ -413,10 +427,14 @@ export function QueueTimelineView({
       });
     }
     // Queued bars on a plate-clear printer are forecasts, whether the job was
-    // assigned to it or a model job would go there once it is released.
+    // assigned to it or a model job would go there once it is released. A bar
+    // pinned to its own scheduled time does not depend on the release.
     for (const ev of result) {
       if (ev.type !== 'queued' || !ev.laneKey.startsWith('printer:')) continue;
-      if (plateClearPrinterIds?.has(Number(ev.laneKey.slice(8)))) ev.awaitingPlate = true;
+      if (!isPlateClear(Number(ev.laneKey.slice(8)))) continue;
+      const scheduled = parseUTCDate(ev.item.scheduled_time);
+      if (scheduled && ev.estimatedStart.getTime() <= scheduled.getTime()) continue;
+      ev.awaitingPlate = true;
     }
     return result;
   }, [queueItems, printers, printerStatuses, plateClearPrinterIds, nowMs]);
@@ -846,7 +864,7 @@ export function QueueTimelineView({
                           data-status={ev.type}
                           onClick={() => onItemClick(ev.item)}
                           title={tooltipParts}
-                          className={`absolute rounded-[10px] transition-all hover:brightness-110 hover:z-10 overflow-hidden flex items-start gap-[8px] px-[12px] py-[8px] text-left border ${isForecast ? QUEUE_TONES.plateClear.gutter : tone === QUEUE_TONES.neutral ? NEUTRAL_BAR : tone.gutter} ${isWaiting || isForecast ? 'border-dashed' : ''}`}
+                          className={`absolute rounded-[10px] transition-all hover:brightness-110 hover:z-10 overflow-hidden flex items-start gap-[8px] px-[12px] py-[8px] text-left border ${tone === QUEUE_TONES.neutral ? (isForecast ? QUEUE_TONES.plateClear.gutter : NEUTRAL_BAR) : tone.gutter} ${isWaiting || isForecast ? 'border-dashed' : ''}`}
                           style={{
                             left: `calc(${leftPct}% + ${BAR_GAP_PX / 2}px)`,
                             width: `max(${MIN_BAR_PX}px, calc(${widthPct}% - ${BAR_GAP_PX}px))`,
@@ -866,7 +884,7 @@ export function QueueTimelineView({
                               {isWaiting && <AlertCircle className={`w-3.5 h-3.5 shrink-0 ${tone.text}`} aria-hidden />}
                               <span className="truncate">{displayName}</span>
                             </div>
-                            <div className={`text-[11px] truncate leading-[14px] mt-[3px] ${isForecast && releasedNote ? QUEUE_TONES.plateClear.text : isWaiting || isPrinting ? tone.text : 'text-bambu-gray'}`}>
+                            <div className={`text-[11px] truncate leading-[14px] mt-[3px] ${isForecast && releasedNote && tone === QUEUE_TONES.neutral ? QUEUE_TONES.plateClear.text : isWaiting || isPrinting ? tone.text : 'text-bambu-gray'}`}>
                               {subtitleText}
                             </div>
                           </div>
