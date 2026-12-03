@@ -160,8 +160,8 @@ class TestSchedulingFromSetAwaitingPlateClear:
             scheduled.reset_mock()
             manager.set_awaiting_plate_clear(7, False)
 
-        # Each flip = persist + broadcast = 2 calls.
-        assert scheduled.call_count == 2
+        # Clearing = persist + broadcast + scheduler wake (#418).
+        assert scheduled.call_count == 3
 
 
 class TestBroadcastStatusChange:

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Queue: the scheduler now runs as soon as a job is added to the queue or a
+  printer's plate is cleared (#418), instead of waiting for its next 30 second
+  check, so a new job starts straight away on an available printer. The
+  periodic check is unchanged as a fallback.
 - Multi-select: the floating action bar is redesigned (#414). A lead block
   shows the selected count and the exit button, actions are icon-over-label
   tiles with destructive ones (Stop, Delete, Cancel) tinted red and set apart at
