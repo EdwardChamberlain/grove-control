@@ -943,6 +943,12 @@ async def add_to_queue(
         )
         raise
 
+    # Don't make a new job wait out the scheduler's poll interval. Outside the
+    # try above so it only runs once the commit has succeeded.
+    from backend.app.services.print_scheduler import scheduler
+
+    scheduler.wake()
+
     # Refresh the first item for the response
     item = items[0]
     await db.refresh(item)

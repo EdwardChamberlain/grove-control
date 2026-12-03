@@ -1,6 +1,7 @@
 """Print scheduler service - processes the print queue."""
 
 import asyncio
+import contextlib
 import json
 import logging
 import time
@@ -480,6 +481,9 @@ class PrintScheduler:
 
     def __init__(self):
         self._running = False
+        # Set by `wake()` so a queue event (job added, plate cleared) starts the
+        # next pass immediately instead of waiting out the poll interval.
+        self._wake_event = asyncio.Event()
         self._heat_soak = ChamberHeatSoak()
         self._check_interval = 30  # seconds
         self._fast_check_interval = 3  # seconds while dispatch work is draining
@@ -512,17 +516,33 @@ class PrintScheduler:
         await self._clear_stale_dispatch_claims()
 
         while self._running:
+            # Clear before the pass: a wake that arrives while check_queue is
+            # running leaves the event set and triggers another pass straight away.
+            self._wake_event.clear()
             dispatched = False
             try:
                 dispatched = await self.check_queue()
             except Exception as e:
                 logger.error("Scheduler error: %s", e)
 
-            await asyncio.sleep(self._fast_check_interval if dispatched else self._check_interval)
+            interval = self._fast_check_interval if dispatched else self._check_interval
+            with contextlib.suppress(asyncio.TimeoutError):
+                await asyncio.wait_for(self._wake_event.wait(), timeout=interval)
+
+    def wake(self) -> None:
+        """Ask the scheduler to run a pass now instead of at the next interval.
+
+        Call on events that can make a queued job startable: a job was added or a
+        plate was cleared. Safe to call from any coroutine and when the scheduler
+        is not running; repeated calls collapse into a single pass. The periodic
+        poll remains as the fallback for time-based work.
+        """
+        self._wake_event.set()
 
     def stop(self):
         """Stop the scheduler."""
         self._running = False
+        self._wake_event.set()  # let the loop exit now rather than after the interval
         # App shutdown also cancels the global task registry. Cancelling here
         # prevents a same-process restart from retaining upload reservations.
         for task, _printer_id in tuple(self._inflight.values()):
