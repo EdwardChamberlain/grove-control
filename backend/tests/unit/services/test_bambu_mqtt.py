@@ -669,6 +669,47 @@ class TestPrePrintFailureCompletion:
 
         assert complete_data.get("status") == "aborted"
 
+    # The pair an H2D emits during a user cancel, as captured in
+    # test_failure_reason_derivation.py: 0C00_001B (raw code 0x2001b) alongside 0300_400C.
+    H2D_CANCEL_HMS = [
+        {"attr": 0x0C000C00, "code": 0x2001B},
+        {"attr": 0x03002C0C, "code": 0x400C},
+    ]
+
+    def test_h2d_cancel_sequence_is_not_stored_as_an_error(self, mqtt_client):
+        """Both H2D cancel echoes are dropped from hms_errors, so they cannot show
+        as faults on the printer card or be read as the reason a job stopped."""
+        mqtt_client._process_message({"print": {"gcode_state": "RUNNING", "hms": self.H2D_CANCEL_HMS}})
+
+        assert mqtt_client.state.hms_errors == []
+
+    @pytest.mark.parametrize("prev_state", ["PREPARE", "RUNNING", "PAUSE"])
+    def test_h2d_user_cancel_to_idle_is_aborted(self, mqtt_client, prev_state):
+        """A cancel on an H2D is a cancel, not a failure (#415)."""
+        complete_data, _ = self._client_with_callback(mqtt_client)
+        mqtt_client._previous_gcode_state = prev_state
+        mqtt_client._was_running = prev_state in ("RUNNING", "PAUSE")
+        mqtt_client._completion_triggered = False
+
+        mqtt_client._process_message({"print": {"gcode_state": "IDLE", "hms": self.H2D_CANCEL_HMS}})
+
+        assert complete_data.get("status") == "aborted"
+        assert not complete_data.get("hms_errors")
+
+    def test_real_error_alongside_h2d_cancel_echo_still_fails(self, mqtt_client):
+        """Filtering the echoes must not hide a genuine error reported with them."""
+        complete_data, _ = self._client_with_callback(mqtt_client)
+        mqtt_client._previous_gcode_state = "RUNNING"
+        mqtt_client._was_running = True
+        mqtt_client._completion_triggered = False
+
+        mqtt_client._process_message(
+            {"print": {"gcode_state": "IDLE", "hms": [*self.H2D_CANCEL_HMS, {"attr": 0x03000000, "code": 0x4006}]}}
+        )
+
+        assert complete_data.get("status") == "failed"
+        assert [e["code"] for e in complete_data["hms_errors"]] == ["0x4006"]
+
     def test_hms_while_paused_is_not_a_stop(self, mqtt_client):
         """An HMS that pauses a print is not an end state: no completion fires
         until the job actually leaves the active states."""

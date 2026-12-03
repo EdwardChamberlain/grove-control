@@ -9,7 +9,8 @@
   printer can drop back to idle rather than reporting a failure, from any
   stage including paused, and after any earlier finished print the failure of
   the next job was ignored. A job that stops without an error is shown as
-  cancelled.
+  cancelled, including an H2D cancel, whose extra motion-controller code
+  (`0C00_001B`) is no longer shown as a fault on the printer card.
 - Printers: the Printers page and the kiosk now agree on which printers are
   idle and which are waiting for a plate clear (#408). Both use one rule: a
   printer is "finished" (the kiosk's "Clear plate") while its plate is waiting
