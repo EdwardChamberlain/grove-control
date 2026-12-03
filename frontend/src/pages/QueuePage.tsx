@@ -1243,6 +1243,17 @@ export function QueuePage() {
     return rows.sort((a, b) => a.printer.name.localeCompare(b.printer.name));
   }, [plateCandidates, plateStatusQueries, queue, filterPrinter, filterStatus, filterLocation, searchTerm, t]);
 
+  // Printers waiting for a plate clear, unaffected by the page filters: the
+  // timeline forecasts their queue from now.
+  const plateClearPrinterIds = useMemo(() => {
+    const ids = new Set<number>();
+    plateCandidates.forEach((printer, index) => {
+      const status = plateStatusQueries[index]?.data;
+      if (status && needsPlateClear(printer, status)) ids.add(printer.id);
+    });
+    return ids;
+  }, [plateCandidates, plateStatusQueries]);
+
   // Build a map of printer_id -> state for quick lookup
   const printerStateMap = useMemo(() => {
     const map: Record<number, string | null> = {};
@@ -1873,6 +1884,7 @@ export function QueuePage() {
           printersLoaded={printers !== undefined}
           printersError={printersError}
           printerStatuses={printerStatusMap}
+          plateClearPrinterIds={plateClearPrinterIds}
           onItemClick={(item) => {
             if (['completed', 'failed', 'skipped', 'cancelled'].includes(item.status)) {
               setRequeueItem(item);

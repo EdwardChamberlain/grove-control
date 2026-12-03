@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Queue: the Timeline tab now shows the queue of a printer that is waiting for
+  a plate clear (#420). Its jobs used to disappear because nothing was anchoring
+  them. They are now forecast from now, as if the printer were released at this
+  moment, and move back with the clock until it is. The printer's row is
+  highlighted in yellow with the hand icon and "Waiting for plate clear", the
+  forecast bars are dashed yellow and the legend explains them. With plate-clear
+  tracking turned off nothing changes.
 - Multi-select: the floating action bar is redesigned (#414). A lead block
   shows the selected count and the exit button, actions are icon-over-label
   tiles with destructive ones (Stop, Delete, Cancel) tinted red and set apart at

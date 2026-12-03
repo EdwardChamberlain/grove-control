@@ -1,5 +1,5 @@
 import { useState, useMemo, useEffect, useCallback, useRef } from 'react';
-import { AlertCircle, ChevronLeft, ChevronRight, Clock, Layers } from 'lucide-react';
+import { AlertCircle, ChevronLeft, ChevronRight, Clock, Hand, Layers } from 'lucide-react';
 import { formatDuration, parseUTCDate } from '../utils/date';
 import type { PrintQueueItem, Printer } from '../api/client';
 import { api } from '../api/client';
@@ -52,6 +52,9 @@ interface ScheduleEvent {
   /** Lane the bar is drawn on: the printer a model job would be dispatched to
    *  (or, if blocked, could go onto); its model lane if no printer is eligible. */
   laneKey: string;
+  /** Drawn on a printer that is waiting for its plate to be cleared: the bar is
+   *  a forecast of what happens if the printer is released now. */
+  awaitingPlate?: boolean;
 }
 
 interface QueueTimelineViewProps {
@@ -64,6 +67,9 @@ interface QueueTimelineViewProps {
   /** The printer list failed to load; shown in place of the board. */
   printersError?: boolean;
   printerStatuses: Record<number, { progress?: number; remaining_time?: number; state?: string }>;
+  /** Printers waiting for their plate to be cleared. They cannot take a job
+   *  until a person releases them, so their queue is forecast from now. */
+  plateClearPrinterIds?: ReadonlySet<number>;
   onItemClick: (item: PrintQueueItem) => void;
   t: (key: string, options?: Record<string, unknown>) => string;
 }
@@ -91,6 +97,7 @@ export function QueueTimelineView({
   printersLoaded = true,
   printersError = false,
   printerStatuses,
+  plateClearPrinterIds,
   onItemClick,
   t,
 }: QueueTimelineViewProps) {
@@ -150,6 +157,9 @@ export function QueueTimelineView({
   //    lane, whether or not anything anchors its model lane.
   //  • blocked printer-specific jobs sit on their own printer after what is
   //    queued there, drawn blocked, and claim no time.
+  //  • a printer waiting for a plate clear is treated as free from now, so its
+  //    queue is forecast "as if released now" and keeps moving back with the
+  //    clock. Those bars are flagged awaitingPlate.
   // Staged (manual_start) items are not on the timeline because they won't
   // auto-dispatch — they'd be misleading bars.
   // Idle-printer ASAP queues also stay off until something starts on them.
@@ -165,6 +175,12 @@ export function QueueTimelineView({
     const lanesWithActive = new Set<string>();
     // Chain-end timestamp per lane (where the next pending item's bar starts).
     const chainEndByLane = new Map<string, number>();
+
+    // A printer waiting for its plate to be cleared anchors its lane at now.
+    for (const id of plateClearPrinterIds ?? []) {
+      lanesWithActive.add(`printer:${id}`);
+      chainEndByLane.set(`printer:${id}`, nowMs);
+    }
 
     const laneKeyOf = (item: PrintQueueItem): string => {
       if (item.printer_id != null) return `printer:${item.printer_id}`;
@@ -396,8 +412,14 @@ export function QueueTimelineView({
         laneKey,
       });
     }
+    // Queued bars on a plate-clear printer are forecasts, whether the job was
+    // assigned to it or a model job would go there once it is released.
+    for (const ev of result) {
+      if (ev.type !== 'queued' || !ev.laneKey.startsWith('printer:')) continue;
+      if (plateClearPrinterIds?.has(Number(ev.laneKey.slice(8)))) ev.awaitingPlate = true;
+    }
     return result;
-  }, [queueItems, printers, printerStatuses, nowMs]);
+  }, [queueItems, printers, printerStatuses, plateClearPrinterIds, nowMs]);
 
   // Lanes: every printer, then a "No eligible machine" lane and an
   // "unassigned" lane when they have jobs. Printers that have NO events
@@ -509,6 +531,17 @@ export function QueueTimelineView({
     }
     return info;
   }, [eventsByLane]);
+
+  // The first forecast bar on each plate-clear lane says "if released now".
+  const firstForecastItemByLane = useMemo(() => {
+    const first = new Map<string, ScheduleEvent>();
+    for (const ev of events) {
+      if (!ev.awaitingPlate) continue;
+      const current = first.get(ev.laneKey);
+      if (!current || ev.estimatedStart < current.estimatedStart) first.set(ev.laneKey, ev);
+    }
+    return new Map([...first].map(([key, ev]) => [key, ev.item.id]));
+  }, [events]);
 
   // Aggregated "all done by" across the entire (un-windowed) event set.
   const allDoneBy = useMemo(() => {
@@ -630,6 +663,12 @@ export function QueueTimelineView({
           <span className={`${swatchClass} border-dashed ${QUEUE_TONES.waiting.gutter}`} />
           {t('queue.timeline.legend.blocked')}
         </span>
+        {firstForecastItemByLane.size > 0 && (
+          <span className="flex items-center gap-1.5" data-testid="queue-timeline-legend-plate-clear">
+            <span className={`${swatchClass} border-dashed ${QUEUE_TONES.plateClear.gutter}`} />
+            {t('queue.timeline.legend.plateClear')}
+          </span>
+        )}
       </div>
 
       {/* Empty-state notice when the fleet is idle and no queued item is
@@ -680,10 +719,18 @@ export function QueueTimelineView({
               const laneRows = rowsByLane.rowCount.get(lane.key) ?? 1;
               const info = laneInfo.get(lane.key);
               const isPrinterLane = lane.printerId != null;
+              const awaitingPlate =
+                !lane.inactive && isPrinterLane && !!plateClearPrinterIds?.has(lane.printerId!);
               let laneStatus: string | null = null;
               if (lane.inactive) {
                 // Not idle capacity: eligibility skips deactivated printers.
                 laneStatus = t('queue.timeline.lane.deactivated');
+              } else if (awaitingPlate) {
+                laneStatus = t(
+                  firstForecastItemByLane.has(lane.key)
+                    ? 'queue.timeline.lane.plateClearForecast'
+                    : 'queue.timeline.lane.plateClear',
+                );
               } else if (isPrinterLane) {
                 if (info?.printing && info.freeAt != null) {
                   laneStatus = t('queue.timeline.lane.printingFree', { time: formatTooltipTime(new Date(info.freeAt)) });
@@ -701,14 +748,25 @@ export function QueueTimelineView({
                   : 'bg-bambu-gray'
                 : 'bg-orange-400';
               return (
-                <div key={lane.key} className="flex border-b border-bambu-dark-tertiary/60 last:border-b-0">
+                <div
+                  key={lane.key}
+                  data-testid={`queue-timeline-lane-${lane.key}`}
+                  data-awaiting-plate={awaitingPlate ? 'true' : undefined}
+                  className={`flex border-b border-bambu-dark-tertiary/60 last:border-b-0 ${awaitingPlate ? QUEUE_TONES.plateClear.wash : ''}`}
+                >
                   <div className={`${LABEL_COL} px-[16px] sm:px-[20px] flex flex-col justify-center gap-[4px]`}>
                     <div className="flex items-center gap-[8px] min-w-0">
-                      <span className={`w-[8px] h-[8px] rounded-full shrink-0 ${dotClass}`} aria-hidden />
+                      {awaitingPlate ? (
+                        <Hand className={`w-[14px] h-[14px] shrink-0 ${QUEUE_TONES.plateClear.text}`} aria-hidden />
+                      ) : (
+                        <span className={`w-[8px] h-[8px] rounded-full shrink-0 ${dotClass}`} aria-hidden />
+                      )}
                       <span className={`text-sm font-semibold truncate ${lane.inactive ? 'text-bambu-gray' : 'text-white'}`}>{lane.label}</span>
                     </div>
                     {laneStatus && (
-                      <span className="text-[12px] text-bambu-gray pl-[16px] truncate">{laneStatus}</span>
+                      <span className={`text-[12px] pl-[16px] ${awaitingPlate ? `leading-[15px] ${QUEUE_TONES.plateClear.text}` : 'truncate text-bambu-gray'}`}>
+                        {laneStatus}
+                      </span>
                     )}
                   </div>
                   <div
@@ -748,6 +806,10 @@ export function QueueTimelineView({
                         ev.item.printer_id != null ? printerStatuses[ev.item.printer_id]?.state : undefined,
                         t,
                       );
+                      const isForecast = !!ev.awaitingPlate;
+                      const releasedNote = isForecast && firstForecastItemByLane.get(lane.key) === ev.item.id
+                        ? t('queue.timeline.ifReleased')
+                        : null;
                       const isPrinting = ev.type === 'printing';
                       const isWaiting = ev.type === 'waiting';
                       const isDispatching = ev.type === 'preheating' || ev.type === 'dispatching';
@@ -766,13 +828,14 @@ export function QueueTimelineView({
                           ? [duration, progressLabel]
                           : isDispatching
                             ? [duration, dispatchLabel]
-                            : [formatTooltipTime(ev.estimatedStart), duration];
+                            : [formatTooltipTime(ev.estimatedStart), releasedNote, duration];
                       const subtitleText = subtitle.filter(Boolean).join(' · ');
                       const tooltipParts = [
                         displayName,
                         `${formatTooltipTime(ev.estimatedStart)} → ${formatTooltipTime(ev.estimatedEnd)}`,
                         duration,
                         isWaiting ? blockedReason : null,
+                        releasedNote,
                         dispatchLabel,
                         progressLabel,
                       ].filter(Boolean).join(' · ');
@@ -783,7 +846,7 @@ export function QueueTimelineView({
                           data-status={ev.type}
                           onClick={() => onItemClick(ev.item)}
                           title={tooltipParts}
-                          className={`absolute rounded-[10px] transition-all hover:brightness-110 hover:z-10 overflow-hidden flex items-start gap-[8px] px-[12px] py-[8px] text-left border ${tone === QUEUE_TONES.neutral ? NEUTRAL_BAR : tone.gutter} ${isWaiting ? 'border-dashed' : ''}`}
+                          className={`absolute rounded-[10px] transition-all hover:brightness-110 hover:z-10 overflow-hidden flex items-start gap-[8px] px-[12px] py-[8px] text-left border ${isForecast ? QUEUE_TONES.plateClear.gutter : tone === QUEUE_TONES.neutral ? NEUTRAL_BAR : tone.gutter} ${isWaiting || isForecast ? 'border-dashed' : ''}`}
                           style={{
                             left: `calc(${leftPct}% + ${BAR_GAP_PX / 2}px)`,
                             width: `max(${MIN_BAR_PX}px, calc(${widthPct}% - ${BAR_GAP_PX}px))`,
@@ -803,7 +866,7 @@ export function QueueTimelineView({
                               {isWaiting && <AlertCircle className={`w-3.5 h-3.5 shrink-0 ${tone.text}`} aria-hidden />}
                               <span className="truncate">{displayName}</span>
                             </div>
-                            <div className={`text-[11px] truncate leading-[14px] mt-[3px] ${isWaiting || isPrinting ? tone.text : 'text-bambu-gray'}`}>
+                            <div className={`text-[11px] truncate leading-[14px] mt-[3px] ${isForecast && releasedNote ? QUEUE_TONES.plateClear.text : isWaiting || isPrinting ? tone.text : 'text-bambu-gray'}`}>
                               {subtitleText}
                             </div>
                           </div>

@@ -1386,14 +1386,18 @@ export default {
         now: 'Jetzt',
       },
       nowLabel: 'Jetzt {{time}}',
+      ifReleased: 'wenn jetzt freigegeben',
       legend: {
         scheduledQueued: 'Geplant oder in der Warteschlange',
         blocked: 'Blockiert, Eingriff nötig',
+        plateClear: 'Prognose, wartet auf freie Platte',
       },
       lane: {
         printingFree: 'Druckt · frei {{time}}',
         idleNext: 'Leerlauf · nächster Auftrag {{time}}',
         idleEmpty: 'Leerlauf · nichts in der Warteschlange',
+        plateClear: 'Wartet auf freie Platte',
+        plateClearForecast: 'Wartet auf freie Platte · Prognose ab jetzt',
         noEligible: 'Kein geeignetes Gerät',
         deactivated: 'Deaktiviert',
       },

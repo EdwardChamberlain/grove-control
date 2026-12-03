@@ -1386,14 +1386,18 @@ export default {
         now: '现在',
       },
       nowLabel: '现在 {{time}}',
+      ifReleased: '如果现在释放',
       legend: {
         scheduledQueued: '已计划或排队中',
         blocked: '已阻塞，需要处理',
+        plateClear: '预测，等待清理打印板',
       },
       lane: {
         printingFree: '打印中 · {{time}} 空闲',
         idleNext: '空闲 · 下一个任务 {{time}}',
         idleEmpty: '空闲 · 无排队任务',
+        plateClear: '等待清理打印板',
+        plateClearForecast: '等待清理打印板 · 从现在起预测',
         noEligible: '无符合条件的设备',
         deactivated: '已停用',
       },

@@ -1386,14 +1386,18 @@ export default {
         now: 'Maintenant',
       },
       nowLabel: 'Maintenant {{time}}',
+      ifReleased: 'si libérée maintenant',
       legend: {
         scheduledQueued: 'Planifié ou en file',
         blocked: 'Bloqué, action requise',
+        plateClear: 'Prévision, en attente du dégagement du plateau',
       },
       lane: {
         printingFree: 'Impression · libre à {{time}}',
         idleNext: 'Inactive · prochain travail {{time}}',
         idleEmpty: 'Inactive · rien en file',
+        plateClear: 'En attente du dégagement du plateau',
+        plateClearForecast: 'En attente du dégagement du plateau · prévision dès maintenant',
         noEligible: 'Aucune machine éligible',
         deactivated: 'Désactivée',
       },

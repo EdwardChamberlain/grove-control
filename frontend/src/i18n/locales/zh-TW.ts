@@ -1386,14 +1386,18 @@ export default {
         now: '現在',
       },
       nowLabel: '現在 {{time}}',
+      ifReleased: '如果現在釋放',
       legend: {
         scheduledQueued: '已排程或排隊中',
         blocked: '已封鎖，需要處理',
+        plateClear: '預測，等待清理列印板',
       },
       lane: {
         printingFree: '列印中 · {{time}} 空閒',
         idleNext: '閒置 · 下一個工作 {{time}}',
         idleEmpty: '閒置 · 無排隊工作',
+        plateClear: '等待清理列印板',
+        plateClearForecast: '等待清理列印板 · 從現在起預測',
         noEligible: '無符合條件的設備',
         deactivated: '已停用',
       },

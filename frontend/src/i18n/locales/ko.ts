@@ -1318,14 +1318,18 @@ export default {
         now: '지금',
       },
       nowLabel: '지금 {{time}}',
+      ifReleased: '지금 해제하면',
       legend: {
         scheduledQueued: '예약 또는 대기 중',
         blocked: '차단됨, 조치 필요',
+        plateClear: '예측, 플레이트 비움 대기',
       },
       lane: {
         printingFree: '출력 중 · {{time}}에 가능',
         idleNext: '대기 · 다음 작업 {{time}}',
         idleEmpty: '대기 · 대기열 없음',
+        plateClear: '플레이트 비움 대기',
+        plateClearForecast: '플레이트 비움 대기 · 지금부터 예측',
         noEligible: '사용 가능한 장비 없음',
         deactivated: '비활성화됨',
       },

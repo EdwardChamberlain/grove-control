@@ -1386,14 +1386,18 @@ export default {
         now: 'Şimdi',
       },
       nowLabel: 'Şimdi {{time}}',
+      ifReleased: 'şimdi serbest bırakılırsa',
       legend: {
         scheduledQueued: 'Zamanlanmış veya kuyrukta',
         blocked: 'Engellendi, işlem gerekli',
+        plateClear: 'Tahmin, tabla temizliği bekleniyor',
       },
       lane: {
         printingFree: 'Yazdırıyor · {{time}} boşalır',
         idleNext: 'Boşta · sonraki iş {{time}}',
         idleEmpty: 'Boşta · kuyrukta iş yok',
+        plateClear: 'Tabla temizliği bekleniyor',
+        plateClearForecast: 'Tabla temizliği bekleniyor · şimdiden tahmin',
         noEligible: 'Uygun makine yok',
         deactivated: 'Devre dışı',
       },

@@ -41,6 +41,7 @@ function renderTimeline(
     printersLoaded?: boolean;
     printersError?: boolean;
     printerStatuses?: Record<number, { progress?: number; remaining_time?: number; state?: string }>;
+    plateClearPrinterIds?: ReadonlySet<number>;
   } = {},
 ) {
   const t = (key: string) => key;
@@ -546,5 +547,71 @@ describe('QueueTimelineView Now pill', () => {
     // The other idle printer is still described as idle.
     expect(screen.getAllByText('queue.timeline.lane.idleEmpty')).toHaveLength(1);
     expect(screen.getByText('P1S 2')).toHaveClass('text-bambu-gray');
+  });
+});
+
+describe('QueueTimelineView plate-clear forecast', () => {
+  const printers = [printer(1), printer(2)];
+  const lane = (id: number) => screen.getByTestId(`queue-timeline-lane-printer:${id}`);
+
+  it('forecasts a plate-clear printer\'s queue from now instead of dropping it', () => {
+    const items = [
+      modelJob(1, { printer_id: 2, target_model: null }),
+      modelJob(2, { printer_id: 2, target_model: null, position: 2 }),
+    ];
+    // Without the flag a finished printer has nothing to anchor its lane.
+    const { unmount } = renderTimeline(items, printers);
+    expect(screen.queryByTestId('queue-timeline-item-1')).not.toBeInTheDocument();
+    unmount();
+
+    renderTimeline(items, printers, { plateClearPrinterIds: new Set([2]) });
+    expect(laneOf(1)).toBe('P1S 2');
+    expect(laneOf(2)).toBe('P1S 2');
+    // The first job starts at now and the next chains straight behind it.
+    const nowPct = ((Date.now() % (3600 * 1000)) / (12 * 3600 * 1000)) * 100; // window starts on the hour
+    expect(startOf(1)).toBeCloseTo(nowPct, 0);
+    expect(startOf(2)).toBeGreaterThan(startOf(1));
+  });
+
+  it('highlights the lane, labels it and marks the first bar as a forecast', () => {
+    renderTimeline(
+      [
+        modelJob(1, { printer_id: 2, target_model: null }),
+        modelJob(2, { printer_id: 2, target_model: null, position: 2 }),
+      ],
+      printers,
+      { plateClearPrinterIds: new Set([2]) },
+    );
+    expect(lane(2)).toHaveAttribute('data-awaiting-plate', 'true');
+    expect(lane(2).className).toContain('bg-yellow-400');
+    expect(lane(1)).not.toHaveAttribute('data-awaiting-plate');
+    expect(screen.getByText('queue.timeline.lane.plateClearForecast')).toBeInTheDocument();
+    expect(screen.getByTestId('queue-timeline-legend-plate-clear')).toBeInTheDocument();
+    expect(screen.getByTestId('queue-timeline-item-1').className).toContain('border-dashed');
+    expect(screen.getByTestId('queue-timeline-item-1')).toHaveTextContent('queue.timeline.ifReleased');
+    expect(screen.getByTestId('queue-timeline-item-2')).not.toHaveTextContent('queue.timeline.ifReleased');
+  });
+
+  it('still highlights a plate-clear printer with nothing queued, without a legend entry', () => {
+    renderTimeline([], printers, { plateClearPrinterIds: new Set([2]) });
+    expect(lane(2)).toHaveAttribute('data-awaiting-plate', 'true');
+    expect(screen.getByText('queue.timeline.lane.plateClear')).toBeInTheDocument();
+    expect(screen.queryByTestId('queue-timeline-legend-plate-clear')).not.toBeInTheDocument();
+  });
+
+  it('forecasts a model job onto a plate-clear printer as if it were released now', () => {
+    renderTimeline([modelJob(1)], [printer(1, { is_active: false }), printer(2)], {
+      plateClearPrinterIds: new Set([2]),
+    });
+    expect(laneOf(1)).toBe('P1S 2');
+    expect(screen.getByTestId('queue-timeline-item-1').className).toContain('border-dashed');
+  });
+
+  it('leaves other printers\' forecasts alone', () => {
+    renderTimeline([printingJob(10, 1), modelJob(1, { printer_id: 1, target_model: null })], printers, {
+      plateClearPrinterIds: new Set([2]),
+    });
+    expect(screen.getByTestId('queue-timeline-item-1').className).not.toContain('bg-yellow-400');
+    expect(lane(1)).not.toHaveAttribute('data-awaiting-plate');
   });
 });

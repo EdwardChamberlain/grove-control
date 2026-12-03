@@ -1386,14 +1386,18 @@ export default {
         now: 'Adesso',
       },
       nowLabel: 'Adesso {{time}}',
+      ifReleased: 'se liberata ora',
       legend: {
         scheduledQueued: 'Pianificato o in coda',
         blocked: 'Bloccato, serve intervento',
+        plateClear: 'Previsione, in attesa che il piatto sia liberato',
       },
       lane: {
         printingFree: 'In stampa · libera alle {{time}}',
         idleNext: 'Inattiva · prossimo lavoro {{time}}',
         idleEmpty: 'Inattiva · niente in coda',
+        plateClear: 'In attesa che il piatto sia liberato',
+        plateClearForecast: 'In attesa che il piatto sia liberato · previsione da adesso',
         noEligible: 'Nessuna macchina idonea',
         deactivated: 'Disattivata',
       },
