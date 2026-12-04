@@ -590,6 +590,42 @@ class TestPrintQueueAPI:
 
     @pytest.mark.asyncio
     @pytest.mark.integration
+    async def test_postponing_with_a_naive_timestamp_clears_the_stale_reason(
+        self, async_client: AsyncClient, queue_item_factory, db_session
+    ):
+        """A timestamp without a zone is read as UTC, as the scheduler reads it."""
+        item = await queue_item_factory(waiting_reason="Busy: P1S - 1")
+        when = (datetime.now(timezone.utc) + timedelta(hours=6)).replace(tzinfo=None).isoformat()
+        response = await async_client.patch(f"/api/v1/queue/{item.id}", json={"scheduled_time": when})
+        assert response.status_code == 200
+        assert response.json()["waiting_reason"] is None
+
+    @pytest.mark.asyncio
+    @pytest.mark.integration
+    async def test_a_past_time_keeps_the_waiting_reason(
+        self, async_client: AsyncClient, queue_item_factory, db_session
+    ):
+        item = await queue_item_factory(waiting_reason="Busy: P1S - 1")
+        when = (datetime.now(timezone.utc) - timedelta(hours=1)).isoformat()
+        response = await async_client.patch(f"/api/v1/queue/{item.id}", json={"scheduled_time": when})
+        assert response.status_code == 200
+        assert response.json()["waiting_reason"] == "Busy: P1S - 1"
+
+    @pytest.mark.asyncio
+    @pytest.mark.integration
+    async def test_postponing_keeps_a_waiting_reason_that_needs_action(
+        self, async_client: AsyncClient, queue_item_factory, db_session
+    ):
+        """Missing material is still true after the job is postponed."""
+        reason = "No matching material. Waiting on PETG"
+        item = await queue_item_factory(waiting_reason=reason)
+        when = (datetime.now(timezone.utc) + timedelta(hours=6)).isoformat()
+        response = await async_client.patch(f"/api/v1/queue/{item.id}", json={"scheduled_time": when})
+        assert response.status_code == 200
+        assert response.json()["waiting_reason"] == reason
+
+    @pytest.mark.asyncio
+    @pytest.mark.integration
     async def test_ordinary_edit_keeps_the_waiting_reason(
         self, async_client: AsyncClient, queue_item_factory, db_session
     ):

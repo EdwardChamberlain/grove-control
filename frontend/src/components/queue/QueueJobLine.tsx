@@ -6,7 +6,7 @@ import type { PrintQueueItem } from '../../api/client';
 import { getBedTypeInfo } from '../../utils/bedType';
 import { type TimeFormat, formatDate, formatDuration, formatETA, formatRelativeTime, parseUTCDate } from '../../utils/date';
 import { formatWeight } from './format';
-import { QUEUE_TONES, resolveQueueTone, type QueueJobProgress, type QueueTone } from './queueTones';
+import { QUEUE_TONES, hasStaleWait, isFutureSchedule, resolveQueueTone, type QueueJobProgress, type QueueTone } from './queueTones';
 
 function formatHeatSoakCountdown(totalSeconds: number): string {
   const minutes = Math.floor(totalSeconds / 60);
@@ -205,10 +205,7 @@ export function QueueJobLine({
 
   const bed = getBedTypeInfo(item.bed_type);
   const showStartButton = isPending && item.manual_start;
-  // A job postponed to a future time is waiting for that time, not for a
-  // printer, so any waiting reason left over from before is stale.
-  const isFutureSchedule = !!item.scheduled_time && (parseUTCDate(item.scheduled_time)?.getTime() ?? 0) > Date.now();
-  const showWaitingReason = isPending && !!item.waiting_reason && !isFutureSchedule;
+  const showWaitingReason = isPending && !!item.waiting_reason && !hasStaleWait(item);
   const showStagedFooter = (showStartButton && !!startAction) || showWaitingReason;
   // Filament-short flag from the dispatch pre-flight (#1496). It shares the staged
   // footer with the Start button when there is one, so a staged job that is also
@@ -226,11 +223,12 @@ export function QueueJobLine({
         : item.printer_id === null
           ? t('queue.filter.unassigned')
           : (item.printer_name || `${t('common.printer')} #${item.printer_id}`);
+  const futureSchedule = isFutureSchedule(item);
   const scheduleText = isPending && !item.manual_start
     ? (item.scheduled_time
         ? ((parseUTCDate(item.scheduled_time)?.getTime() ?? 0) - Date.now() < -60000
             ? t('queue.time.overdue')
-            : isFutureSchedule
+            : futureSchedule
               ? formatDate(item.scheduled_time)
               : formatRelativeTime(item.scheduled_time, timeFormat, t))
         : t('queue.time.asap'))

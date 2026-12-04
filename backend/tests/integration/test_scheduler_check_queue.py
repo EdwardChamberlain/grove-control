@@ -151,6 +151,20 @@ class TestPrinterTargetedJobs:
         assert env.dispatched == []
         assert (await env.get(item)).waiting_reason is None
 
+    async def test_postponed_item_keeps_a_waiting_reason_that_needs_action(self, env, printer_factory):
+        printer = await printer_factory()
+        env.printer_state(printer.id)
+        reason = "No matching material. Waiting on PETG"
+        item = await env.item(
+            printer_id=printer.id,
+            scheduled_time=datetime.now(timezone.utc) + timedelta(hours=2),
+            waiting_reason=reason,
+        )
+
+        await env.run()
+
+        assert (await env.get(item)).waiting_reason == reason
+
     async def test_due_scheduled_item_starts(self, env, printer_factory):
         printer = await printer_factory()
         env.printer_state(printer.id)

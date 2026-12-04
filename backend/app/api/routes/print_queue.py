@@ -1290,9 +1290,10 @@ async def update_queue_item(
         setattr(item, field, value)
 
     # A job postponed to a future time is no longer waiting on a printer, so a
-    # reason recorded before the edit (such as "Busy: P1S - 1") is stale.
+    # self-resolving reason recorded before the edit (such as "Busy: P1S - 1")
+    # is stale. One that needs a person is still true and is kept.
     new_schedule = update_data.get("scheduled_time")
-    if new_schedule is not None:
+    if new_schedule is not None and item.waiting_reason and not waiting_reason_needs_action(item.waiting_reason):
         if new_schedule.tzinfo is None:
             new_schedule = new_schedule.replace(tzinfo=timezone.utc)
         if new_schedule > datetime.now(timezone.utc):

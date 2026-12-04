@@ -52,6 +52,7 @@ from backend.app.services.queue_waiting import (
     STOPPING_DRYING_MESSAGE,
     UPLOAD_POOL_WAITING_PREFIX,
     WAITING_FOR_DRYING_MESSAGE,
+    waiting_reason_needs_action,
 )
 from backend.app.services.smart_plug_manager import smart_plug_manager
 from backend.app.services.temporary_files import is_temporary_file, should_remove_after_dispatch
@@ -852,10 +853,12 @@ class PrintScheduler:
                     if sched > datetime.now(timezone.utc):
                         skip_reasons["scheduled_future"] = skip_reasons.get("scheduled_future", 0) + 1
                         # A postponed job is waiting for its time, not for a
-                        # printer. Drop any reason written before it was
-                        # postponed (for example "Busy: P1S - 1"), which this
-                        # skip would otherwise leave frozen on the card.
-                        if item.waiting_reason:
+                        # printer. Drop a self-resolving reason written before
+                        # it was postponed (for example "Busy: P1S - 1"), which
+                        # this skip would otherwise leave frozen on the card.
+                        # A reason that needs a person (missing filament, say)
+                        # is still true, so it stays.
+                        if item.waiting_reason and not waiting_reason_needs_action(item.waiting_reason):
                             item.waiting_reason = None
                             await db.commit()
                         continue

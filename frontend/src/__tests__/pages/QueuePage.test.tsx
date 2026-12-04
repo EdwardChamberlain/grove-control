@@ -533,6 +533,23 @@ describe('QueuePage', () => {
       expect(screen.queryByText('Busy: P1S - 1')).not.toBeInTheDocument();
     });
 
+    it('keeps a waiting reason that needs action on a job with a future time', async () => {
+      server.use(
+        http.get('/api/v1/queue/', () => HttpResponse.json([
+          {
+            ...mockQueueItems[0],
+            scheduled_time: '2099-01-01T09:30:00Z',
+            waiting_reason: 'No matching material. Waiting on PETG',
+            waiting_needs_action: true,
+          },
+        ])),
+      );
+
+      render(<QueuePage />);
+
+      expect(await screen.findByText('No matching material. Waiting on PETG')).toBeInTheDocument();
+    });
+
     it('shows printer names', async () => {
       render(<QueuePage />);
 
