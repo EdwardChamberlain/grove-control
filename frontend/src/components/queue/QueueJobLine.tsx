@@ -205,7 +205,10 @@ export function QueueJobLine({
 
   const bed = getBedTypeInfo(item.bed_type);
   const showStartButton = isPending && item.manual_start;
-  const showWaitingReason = isPending && !!item.waiting_reason;
+  // A job postponed to a future time is waiting for that time, not for a
+  // printer, so any waiting reason left over from before is stale.
+  const isFutureSchedule = !!item.scheduled_time && (parseUTCDate(item.scheduled_time)?.getTime() ?? 0) > Date.now();
+  const showWaitingReason = isPending && !!item.waiting_reason && !isFutureSchedule;
   const showStagedFooter = (showStartButton && !!startAction) || showWaitingReason;
   // Filament-short flag from the dispatch pre-flight (#1496). It shares the staged
   // footer with the Start button when there is one, so a staged job that is also
@@ -223,7 +226,6 @@ export function QueueJobLine({
         : item.printer_id === null
           ? t('queue.filter.unassigned')
           : (item.printer_name || `${t('common.printer')} #${item.printer_id}`);
-  const isFutureSchedule = !!item.scheduled_time && (parseUTCDate(item.scheduled_time)?.getTime() ?? 0) > Date.now();
   const scheduleText = isPending && !item.manual_start
     ? (item.scheduled_time
         ? ((parseUTCDate(item.scheduled_time)?.getTime() ?? 0) - Date.now() < -60000

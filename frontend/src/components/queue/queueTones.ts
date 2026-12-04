@@ -143,7 +143,11 @@ export function resolveQueueTone(
     // that clears by itself (printer busy, upload slot, AMS drying) is not, and
     // the backend says so with waiting_needs_action. A missing flag, such as
     // stale cached data, keeps the highlight rather than hiding a stuck job.
-    const waitNeedsAction = !!item.waiting_reason && item.waiting_needs_action !== false;
+    // A job postponed to a future time is waiting for that time, so a stale
+    // waiting reason does not apply to it.
+    const isFuture = !!item.scheduled_time && (parseUTCDate(item.scheduled_time)?.getTime() ?? 0) > Date.now();
+    const waitingReason = isFuture ? null : item.waiting_reason;
+    const waitNeedsAction = !!waitingReason && item.waiting_needs_action !== false;
     if (waitNeedsAction || item.filament_short) {
       return { tone: QUEUE_TONES.waiting, Icon: Clock, label: t('queue.status.waiting') };
     }
@@ -151,11 +155,11 @@ export function resolveQueueTone(
       return { tone: QUEUE_TONES.waiting, Icon: Hand, label: t('queue.badges.staged') };
     }
     // Still labelled Waiting, but neutral: the job starts on its own.
-    if (item.waiting_reason) {
+    if (waitingReason) {
       return { tone: QUEUE_TONES.neutral, Icon: Clock, label: t('queue.status.waiting') };
     }
     // A future pending job needs nothing from anyone, so it stays neutral.
-    if (item.scheduled_time && (parseUTCDate(item.scheduled_time)?.getTime() ?? 0) > Date.now()) {
+    if (isFuture) {
       return { tone: QUEUE_TONES.neutral, Icon: Calendar, label: t('queue.status.scheduled') };
     }
   }

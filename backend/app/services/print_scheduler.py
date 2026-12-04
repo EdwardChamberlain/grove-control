@@ -851,6 +851,13 @@ class PrintScheduler:
                         sched = sched.replace(tzinfo=timezone.utc)
                     if sched > datetime.now(timezone.utc):
                         skip_reasons["scheduled_future"] = skip_reasons.get("scheduled_future", 0) + 1
+                        # A postponed job is waiting for its time, not for a
+                        # printer. Drop any reason written before it was
+                        # postponed (for example "Busy: P1S - 1"), which this
+                        # skip would otherwise leave frozen on the card.
+                        if item.waiting_reason:
+                            item.waiting_reason = None
+                            await db.commit()
                         continue
 
                 # Skip items that require manual start

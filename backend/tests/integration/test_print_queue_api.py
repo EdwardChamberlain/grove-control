@@ -2,7 +2,7 @@
 
 import json
 import zipfile
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import pytest
 from httpx import AsyncClient
@@ -573,6 +573,30 @@ class TestPrintQueueAPI:
         assert response.status_code == 200
         result = response.json()
         assert result["plate_id"] == 5
+
+    @pytest.mark.asyncio
+    @pytest.mark.integration
+    async def test_postponing_an_item_clears_its_stale_waiting_reason(
+        self, async_client: AsyncClient, queue_item_factory, db_session
+    ):
+        """Postponing to a future time drops a reason such as "Busy: P1S - 1" (#422)."""
+        item = await queue_item_factory(waiting_reason="Busy: P1S - 1")
+        when = (datetime.now(timezone.utc) + timedelta(hours=6)).isoformat()
+        response = await async_client.patch(f"/api/v1/queue/{item.id}", json={"scheduled_time": when})
+        assert response.status_code == 200
+        assert response.json()["waiting_reason"] is None
+        await db_session.refresh(item)
+        assert item.waiting_reason is None
+
+    @pytest.mark.asyncio
+    @pytest.mark.integration
+    async def test_ordinary_edit_keeps_the_waiting_reason(
+        self, async_client: AsyncClient, queue_item_factory, db_session
+    ):
+        item = await queue_item_factory(waiting_reason="Busy: P1S - 1")
+        response = await async_client.patch(f"/api/v1/queue/{item.id}", json={"plate_id": 2})
+        assert response.status_code == 200
+        assert response.json()["waiting_reason"] == "Busy: P1S - 1"
 
     @pytest.mark.asyncio
     @pytest.mark.integration

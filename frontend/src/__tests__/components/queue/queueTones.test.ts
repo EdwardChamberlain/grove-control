@@ -67,8 +67,22 @@ describe('resolveQueueTone', () => {
     expect(resolveQueueTone({ ...base, status: 'dispatching' }, null, t).tone).toBe(QUEUE_TONES.neutral);
   });
 
-  it('lets a waiting reason win over a future schedule', () => {
-    const item = { ...base, status: 'pending' as const, scheduled_time: future, waiting_reason: 'Waiting for PETG' };
+  it('shows a future schedule as scheduled even when a stale waiting reason is left on it (#422)', () => {
+    const item = {
+      ...base,
+      status: 'pending' as const,
+      scheduled_time: future,
+      waiting_reason: 'Busy: P1S - 1',
+      waiting_needs_action: false,
+    };
+    const tone = resolveQueueTone(item, null, t);
+    expect(tone.tone).toBe(QUEUE_TONES.neutral);
+    expect(tone.label).toBe('queue.status.scheduled');
+  });
+
+  it('lets a waiting reason win once the scheduled time has passed', () => {
+    const past = new Date(Date.now() - 60 * 60_000).toISOString();
+    const item = { ...base, status: 'pending' as const, scheduled_time: past, waiting_reason: 'Waiting for PETG' };
     expect(resolveQueueTone(item, null, t).tone).toBe(QUEUE_TONES.waiting);
   });
 });

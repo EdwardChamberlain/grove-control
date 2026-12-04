@@ -513,6 +513,26 @@ describe('QueuePage', () => {
       });
     });
 
+    it('hides a stale waiting reason on a job postponed to a future time (#422)', async () => {
+      server.use(
+        http.get('/api/v1/queue/', () => HttpResponse.json([
+          {
+            ...mockQueueItems[0],
+            scheduled_time: '2099-01-01T09:30:00Z',
+            waiting_reason: 'Busy: P1S - 1',
+            waiting_needs_action: false,
+          },
+        ])),
+      );
+
+      render(<QueuePage />);
+
+      await waitFor(() => {
+        expect(screen.getAllByText('Scheduled').length).toBeGreaterThan(0);
+      });
+      expect(screen.queryByText('Busy: P1S - 1')).not.toBeInTheDocument();
+    });
+
     it('shows printer names', async () => {
       render(<QueuePage />);
 

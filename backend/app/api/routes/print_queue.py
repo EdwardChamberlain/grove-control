@@ -1289,6 +1289,15 @@ async def update_queue_item(
     for field, value in update_data.items():
         setattr(item, field, value)
 
+    # A job postponed to a future time is no longer waiting on a printer, so a
+    # reason recorded before the edit (such as "Busy: P1S - 1") is stale.
+    new_schedule = update_data.get("scheduled_time")
+    if new_schedule is not None:
+        if new_schedule.tzinfo is None:
+            new_schedule = new_schedule.replace(tzinfo=timezone.utc)
+        if new_schedule > datetime.now(timezone.utc):
+            item.waiting_reason = None
+
     await db.commit()
     await ws_manager.send_queue_work_changed()
     await db.refresh(item, ["archive", "printer", "library_file", "created_by"])
