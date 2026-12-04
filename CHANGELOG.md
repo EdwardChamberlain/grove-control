@@ -9,6 +9,11 @@
   highlighted in yellow with the hand icon and "Waiting for plate clear", the
   forecast bars are dashed yellow and the legend explains them. With plate-clear
   tracking turned off nothing changes.
+- Queue: a job postponed to a later time no longer shows a stale "Busy" waiting
+  reason (#422). It now reads as Scheduled with its start time. A leftover
+  reason that clears by itself, such as a busy printer, is dropped when the job
+  is postponed and the card ignores it for any job with a future start time; a
+  reason that needs you to act, such as missing material, is kept.
 - Multi-select: the floating action bar is redesigned (#414). A lead block
   shows the selected count and the exit button, actions are icon-over-label
   tiles with destructive ones (Stop, Delete, Cancel) tinted red and set apart at
