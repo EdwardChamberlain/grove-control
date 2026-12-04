@@ -1243,6 +1243,23 @@ export function QueuePage() {
     return rows.sort((a, b) => a.printer.name.localeCompare(b.printer.name));
   }, [plateCandidates, plateStatusQueries, queue, filterPrinter, filterStatus, filterLocation, searchTerm, t]);
 
+  // Printers waiting for a plate clear, unaffected by the page filters: the
+  // timeline forecasts their queue from now.
+  // An offline printer can't take a job, so it is not forecast. The Set is
+  // memoised on its contents, so the timeline only recalculates when a printer
+  // starts or stops waiting, not on every status poll.
+  const plateClearKey = plateCandidates
+    .filter((printer, index) => {
+      const status = plateStatusQueries[index]?.data;
+      return !!status && status.connected && needsPlateClear(printer, status);
+    })
+    .map((printer) => printer.id)
+    .join(',');
+  const plateClearPrinterIds = useMemo(
+    () => new Set<number>(plateClearKey ? plateClearKey.split(',').map(Number) : []),
+    [plateClearKey],
+  );
+
   // Build a map of printer_id -> state for quick lookup
   const printerStateMap = useMemo(() => {
     const map: Record<number, string | null> = {};
@@ -1873,6 +1890,7 @@ export function QueuePage() {
           printersLoaded={printers !== undefined}
           printersError={printersError}
           printerStatuses={printerStatusMap}
+          plateClearPrinterIds={plateClearPrinterIds}
           onItemClick={(item) => {
             if (['completed', 'failed', 'skipped', 'cancelled'].includes(item.status)) {
               setRequeueItem(item);

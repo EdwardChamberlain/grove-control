@@ -1385,14 +1385,18 @@ export default {
         now: '現在',
       },
       nowLabel: '現在 {{time}}',
+      ifReleased: '今リリースした場合',
       legend: {
         scheduledQueued: '予約済みまたはキュー待ち',
         blocked: 'ブロック中・要対応',
+        plateClear: '予測・プレートのクリア待ち',
       },
       lane: {
         printingFree: '印刷中・{{time}} に空き',
         idleNext: '待機中・次のジョブ {{time}}',
         idleEmpty: '待機中・キューなし',
+        plateClear: 'プレートのクリア待ち',
+        plateClearForecast: 'プレートのクリア待ち・現在からの予測',
         noEligible: '対象マシンなし',
         deactivated: '無効',
       },

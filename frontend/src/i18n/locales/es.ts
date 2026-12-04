@@ -1386,14 +1386,18 @@ export default {
         now: 'Ahora',
       },
       nowLabel: 'Ahora {{time}}',
+      ifReleased: 'si se libera ahora',
       legend: {
         scheduledQueued: 'Programado o en cola',
         blocked: 'Bloqueado, requiere acción',
+        plateClear: 'Previsión, esperando despejar la placa',
       },
       lane: {
         printingFree: 'Imprimiendo · libre {{time}}',
         idleNext: 'Inactiva · próximo trabajo {{time}}',
         idleEmpty: 'Inactiva · nada en cola',
+        plateClear: 'Esperando despejar la placa',
+        plateClearForecast: 'Esperando despejar la placa · previsión desde ahora',
         noEligible: 'Ninguna máquina apta',
         deactivated: 'Desactivada',
       },

@@ -1407,14 +1407,18 @@ export default {
         now: 'Now',
       },
       nowLabel: 'Now {{time}}',
+      ifReleased: 'if released now',
       legend: {
         scheduledQueued: 'Scheduled or queued',
         blocked: 'Blocked, needs you',
+        plateClear: 'Forecast, waiting for plate clear',
       },
       lane: {
         printingFree: 'Printing · free {{time}}',
         idleNext: 'Idle · next job {{time}}',
         idleEmpty: 'Idle · nothing queued',
+        plateClear: 'Waiting for plate clear',
+        plateClearForecast: 'Waiting for plate clear · forecast from now',
         noEligible: 'No eligible machine',
         deactivated: 'Deactivated',
       },
