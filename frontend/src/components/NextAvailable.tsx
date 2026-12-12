@@ -2,12 +2,12 @@ import { useTranslation } from 'react-i18next';
 import { formatDuration } from '../utils/date';
 import type { NextFinish } from '../utils/nextFinish';
 
-export function NextAvailable({ nextFinish }: { nextFinish: NextFinish }) {
+export function NextAvailable({ nextFinish, muted = false }: { nextFinish: NextFinish; muted?: boolean }) {
   const { t } = useTranslation();
   return (
     <div data-testid="next-available" className="flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-2">
       <div className="flex items-center gap-2">
-        <span className="text-bambu-green font-medium">{t('printers.nextAvailable')}:</span>
+        <span className={muted ? 'text-bambu-gray' : 'text-bambu-green font-medium'}>{t('printers.nextAvailable')}:</span>
         <span className="text-white font-medium">{nextFinish.name}</span>
       </div>
       <div className="flex items-center gap-2 w-full sm:w-auto">

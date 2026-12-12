@@ -49,10 +49,9 @@ export function QueueStatsBar({
         </div>
       ))}
       {nextFinish && (
-        // No divider of its own: the bar wraps, and a leading divider would be
-        // orphaned at the start of the wrapped row.
         <div className="flex items-center gap-3 text-sm">
-          <NextAvailable nextFinish={nextFinish} />
+          <span className="hidden sm:block text-bambu-dark-tertiary">|</span>
+          <NextAvailable nextFinish={nextFinish} muted />
         </div>
       )}
       {action && (
