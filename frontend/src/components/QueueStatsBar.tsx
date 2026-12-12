@@ -42,17 +42,18 @@ export function QueueStatsBar({
   // a border on each item and the row is shifted 1px up and left inside an
   // overflow-hidden box, so whatever starts a line has its border clipped: a
   // divider is never stranded at the start of a wrapped line, and the horizontal
-  // rule only appears above a second row. Every row has the same minimum height.
+  // rule only appears above a second row. Logical utilities (border-s, -ms-px,
+  // ms-auto) keep it mirrored in right-to-left layouts. Every row has the same minimum height.
   return (
-    <div className="bg-bambu-dark-secondary rounded-xl border border-bambu-dark-tertiary mb-6 overflow-hidden">
-      <div className="-ml-px -mt-px flex flex-wrap items-stretch">
+    <div data-testid="queue-stats-bar" className="bg-bambu-dark-secondary rounded-xl border border-bambu-dark-tertiary mb-6 overflow-hidden">
+      <div className="-ms-px -mt-px flex flex-wrap items-stretch">
         <div className="flex min-h-[calc(3rem+1px)] items-center overflow-hidden py-1.5">
-          <div className="-ml-px flex flex-wrap items-center gap-y-1">
+          <div className="-ms-px flex flex-wrap items-center gap-y-1">
             {stats.map((stat) => (
               <div
                 key={stat.key}
                 data-testid={`queue-stat-${stat.key}`}
-                className="flex min-h-9 items-center gap-1.5 border-l border-bambu-dark-tertiary px-3 sm:px-4"
+                className="flex min-h-9 items-center gap-1.5 border-s border-bambu-dark-tertiary px-3 sm:px-4"
               >
                 <stat.icon className={`w-4 h-4 ${stat.color}`} />
                 <span className="text-sm font-semibold text-white">{stat.value}</span>
@@ -62,14 +63,18 @@ export function QueueStatsBar({
           </div>
         </div>
         {(nextFinish || action) && (
-          <div className="flex min-h-12 w-full flex-col items-stretch border-t border-bambu-dark-tertiary sm:w-auto sm:flex-auto sm:flex-row sm:items-center sm:py-1.5">
+          <div className="flex min-h-12 w-full max-w-full flex-col items-stretch border-t border-bambu-dark-tertiary sm:w-auto sm:flex-auto sm:flex-row sm:items-center sm:py-1.5">
             {nextFinish && (
-              <div className="flex min-h-9 w-full items-center whitespace-nowrap border-l border-bambu-dark-tertiary px-4 py-3 text-sm sm:w-auto sm:py-0 [&>*]:w-full sm:[&>*]:w-auto">
+              <div className="flex min-h-9 w-full min-w-0 items-center border-s border-bambu-dark-tertiary px-4 py-3 text-sm sm:w-auto sm:whitespace-nowrap sm:py-0 [&>*]:w-full sm:[&>*]:w-auto">
                 <NextFinishing nextFinish={nextFinish} muted />
               </div>
             )}
             {action && (
-              <div className="flex min-h-9 items-center border-t border-bambu-dark-tertiary px-4 py-3 sm:ml-auto sm:border-t-0 sm:py-0 [&>button]:w-full sm:[&>button]:w-auto">
+              <div
+                className={`flex min-h-9 items-center px-4 py-3 sm:ms-auto sm:border-t-0 sm:py-0 [&>button]:w-full sm:[&>button]:w-auto ${
+                  nextFinish ? 'border-t border-bambu-dark-tertiary' : ''
+                }`}
+              >
                 {action}
               </div>
             )}

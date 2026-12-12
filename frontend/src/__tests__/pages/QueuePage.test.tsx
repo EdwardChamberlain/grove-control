@@ -198,7 +198,7 @@ describe('QueuePage', () => {
 
       const addJobButton = await screen.findByRole('button', { name: 'Add Job' });
       // Add Job lives in the same summary bar as the stats.
-      const summaryBar = screen.getByTestId('queue-stat-history').closest('div.rounded-xl');
+      const summaryBar = screen.getByTestId('queue-stats-bar');
       expect(summaryBar).toContainElement(addJobButton);
 
       await user.click(addJobButton);

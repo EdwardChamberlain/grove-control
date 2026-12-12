@@ -61,7 +61,7 @@ describe('QueueStatsBar next finishing', () => {
         action={<button>Add job</button>}
       />,
     );
-    const bar = screen.getByTestId('queue-stat-printing').closest('div.rounded-xl');
+    const bar = screen.getByTestId('queue-stats-bar');
     expect(bar).toContainElement(screen.getByTestId('next-finishing'));
     expect(bar).toContainElement(screen.getByRole('button', { name: 'Add job' }));
   });
@@ -70,5 +70,24 @@ describe('QueueStatsBar next finishing', () => {
     render(<QueueStatsBar {...props} nextFinish={null} action={<button>Add job</button>} />);
     expect(screen.getByRole('button', { name: 'Add job' })).toBeInTheDocument();
     expect(screen.queryByTestId('next-finishing')).not.toBeInTheDocument();
+  });
+
+  // On mobile the action stacks under the widget. The group carries the
+  // horizontal rule above the second row, so the action only adds its own rule
+  // when a widget sits above it; otherwise two rules would stack.
+  it('puts a rule above the action only when the widget is above it', () => {
+    const { rerender } = render(
+      <QueueStatsBar {...props} nextFinish={{ name: 'P1S - 2', remainingMin: 3, progress: 94 }} action={<button>Add job</button>} />,
+    );
+    expect(screen.getByRole('button', { name: 'Add job' }).parentElement).toHaveClass('border-t');
+    rerender(<QueueStatsBar {...props} nextFinish={null} action={<button>Add job</button>} />);
+    expect(screen.getByRole('button', { name: 'Add job' }).parentElement).not.toHaveClass('border-t');
+  });
+
+  it('truncates a long printer name instead of clipping the rest of the widget', () => {
+    render(<QueueStatsBar {...props} nextFinish={{ name: 'A very long printer name '.repeat(6), remainingMin: 3, progress: 94 }} />);
+    const name = screen.getByText(/A very long printer name/);
+    expect(name).toHaveClass('truncate');
+    expect(name).toHaveAttribute('title', expect.stringContaining('A very long printer name'));
   });
 });
