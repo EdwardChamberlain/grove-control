@@ -59,6 +59,7 @@ import { useToast } from '../contexts/ToastContext';
 import { useAuth } from '../contexts/AuthContext';
 import { QueueStatsBar } from '../components/QueueStatsBar';
 import { pickNextFinish } from '../utils/nextFinish';
+import { printerBucket } from '../utils/printerStatus';
 import { CompactHistoryRow } from '../components/CompactHistoryRow';
 import { QueueTimelineView } from '../components/QueueTimelineView';
 import { QueueJobLine, QueueOptionIcons } from '../components/queue/QueueJobLine';
@@ -1236,7 +1237,13 @@ export function QueuePage() {
     })),
   });
   const nextFinish = pickNextFinish(
-    activePrinters.map((printer, index) => ({ name: printer.name, status: allStatusQueries[index]?.data })),
+    activePrinters.map((printer, index) => {
+      const status = allStatusQueries[index]?.data;
+      // Same rule as the Printers page: offline and out-of-service printers
+      // can hold a stale RUNNING state and must not count.
+      const printing = status && printerBucket(printer, status, requirePlateClear) === 'printing';
+      return { name: printer.name, status: printing ? status : undefined };
+    }),
   );
 
   const plateClearRows = useMemo(() => {
