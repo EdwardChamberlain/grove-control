@@ -1,6 +1,8 @@
 import type { ReactNode } from 'react';
 import { Play, Clock, Timer, Weight, CheckCircle } from 'lucide-react';
 import { formatDuration } from '../utils/date';
+import { NextAvailable } from './NextAvailable';
+import type { NextFinish } from '../utils/nextFinish';
 
 function formatWeight(g: number): string {
   if (g >= 1000) return `${(g / 1000).toFixed(1)}kg`;
@@ -13,6 +15,7 @@ export function QueueStatsBar({
   totalTime,
   totalWeight,
   historyCount,
+  nextFinish,
   t,
   action,
 }: {
@@ -21,6 +24,7 @@ export function QueueStatsBar({
   totalTime: number;
   totalWeight: number;
   historyCount: number;
+  nextFinish?: NextFinish | null;
   t: (key: string) => string;
   action?: ReactNode;
 }) {
@@ -44,6 +48,12 @@ export function QueueStatsBar({
           </div>
         </div>
       ))}
+      {nextFinish && (
+        <div className="flex items-center gap-3 text-sm">
+          <span className="hidden sm:block text-bambu-dark-tertiary">|</span>
+          <NextAvailable nextFinish={nextFinish} />
+        </div>
+      )}
       {action && (
         <div className="ml-auto flex items-center gap-3">
           <span className="hidden sm:block text-bambu-dark-tertiary">|</span>

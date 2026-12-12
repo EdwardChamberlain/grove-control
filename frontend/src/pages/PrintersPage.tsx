@@ -88,6 +88,8 @@ import { CameraWall } from '../components/CameraWall';
 import { CameraPlaceholder } from '../components/CameraPlaceholder';
 import { MQTTDebugModal } from '../components/MQTTDebugModal';
 import { HMSErrorModal, filterKnownHMSErrors } from '../components/HMSErrorModal';
+import { NextAvailable } from '../components/NextAvailable';
+import { pickNextFinish } from '../utils/nextFinish';
 import { effectiveState, isPlateClearTracked, printerBucket } from '../utils/printerStatus';
 import { needsPlateClear as printerNeedsPlateClear } from '../utils/plateClear';
 import { IDLE_DOT, OFFLINE_DOT } from '../utils/printerStatusDots';
@@ -438,9 +440,7 @@ function StatusSummaryBar({ printers, requirePlateClear }: { printers: Printer[]
     let offline = 0;
     let loading = 0;
     let error = 0;
-    let nextPrinterName: string | null = null;
-    let nextRemainingMin: number | null = null;
-    let nextProgress: number = 0;
+    const runningCandidates: Parameters<typeof pickNextFinish>[0] = [];
 
     printers?.forEach((printer) => {
       const status = queryClient.getQueryData<{ connected: boolean; state: string | null; remaining_time: number | null; progress: number | null; awaiting_plate_clear?: boolean; preheating?: boolean; hms_errors?: HMSError[] }>(['printerStatus', printer.id]);
@@ -462,13 +462,7 @@ function StatusSummaryBar({ printers, requirePlateClear }: { printers: Printer[]
             break;
           case 'printing':
             printing++;
-            if (status.state === 'RUNNING' && status.remaining_time != null && status.remaining_time > 0) {
-              if (nextRemainingMin === null || status.remaining_time < nextRemainingMin) {
-                nextRemainingMin = status.remaining_time;
-                nextPrinterName = printer.name;
-                nextProgress = status.progress || 0;
-              }
-            }
+            runningCandidates.push({ name: printer.name, status });
             break;
           case 'paused':
             paused++;
@@ -487,7 +481,7 @@ function StatusSummaryBar({ printers, requirePlateClear }: { printers: Printer[]
 
     return {
       counts: { printing, paused, finished, idle, offline, loading, error, total: (printers?.length || 0) },
-      nextFinish: nextPrinterName && nextRemainingMin ? { name: nextPrinterName, remainingMin: nextRemainingMin, progress: nextProgress } : null,
+      nextFinish: pickNextFinish(runningCandidates),
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [printers, queryClient, cacheTick, requirePlateClear]);
@@ -516,22 +510,7 @@ function StatusSummaryBar({ printers, requirePlateClear }: { printers: Printer[]
       {nextFinish && (
         <>
           <div className="w-px h-4 bg-bambu-dark-tertiary" />
-          <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-2">
-            <div className="flex items-center gap-2">
-              <span className="text-bambu-green font-medium">{t('printers.nextAvailable')}:</span>
-              <span className="text-white font-medium">{nextFinish.name}</span>
-            </div>
-            <div className="flex items-center gap-2 w-full sm:w-auto">
-              <div className="w-full sm:w-16 bg-bambu-dark-tertiary rounded-full h-1.5">
-                <div
-                  className="bg-bambu-green h-1.5 rounded-full transition-all"
-                  style={{ width: `${nextFinish.progress}%` }}
-                />
-              </div>
-              <span className="text-white font-medium">{Math.round(nextFinish.progress)}%</span>
-              <span className="text-bambu-gray">({formatDuration(nextFinish.remainingMin * 60)})</span>
-            </div>
-          </div>
+          <NextAvailable nextFinish={nextFinish} />
         </>
       )}
     </div>

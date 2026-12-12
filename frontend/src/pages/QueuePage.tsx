@@ -58,6 +58,7 @@ import { DirectPrintUploadModal } from '../components/DirectPrintUploadModal';
 import { useToast } from '../contexts/ToastContext';
 import { useAuth } from '../contexts/AuthContext';
 import { QueueStatsBar } from '../components/QueueStatsBar';
+import { pickNextFinish } from '../utils/nextFinish';
 import { CompactHistoryRow } from '../components/CompactHistoryRow';
 import { QueueTimelineView } from '../components/QueueTimelineView';
 import { QueueJobLine, QueueOptionIcons } from '../components/queue/QueueJobLine';
@@ -1223,6 +1224,21 @@ export function QueuePage() {
       refetchInterval: 30000,
     })),
   });
+  // "Next available": the running printer that finishes soonest. Needs every
+  // active printer's status, not only those with queued jobs, so it shares the
+  // ['printerStatus', id] cache (the websocket keeps it fresh).
+  const activePrinters = useMemo(() => (printers ?? []).filter((printer) => printer.is_active !== false), [printers]);
+  const allStatusQueries = useQueries({
+    queries: activePrinters.map((printer) => ({
+      queryKey: ['printerStatus', printer.id],
+      queryFn: () => api.getPrinterStatus(printer.id),
+      refetchInterval: 30000,
+    })),
+  });
+  const nextFinish = pickNextFinish(
+    activePrinters.map((printer, index) => ({ name: printer.name, status: allStatusQueries[index]?.data })),
+  );
+
   const plateClearRows = useMemo(() => {
     const rows: Array<{ printer: PrinterRecord; status: PrinterStatus; nextJobName?: string }> = [];
     plateCandidates.forEach((printer, index) => {
@@ -1643,6 +1659,7 @@ export function QueuePage() {
         totalTime={totalQueueTime}
         totalWeight={totalWeight}
         historyCount={historyItems.length}
+        nextFinish={nextFinish}
         t={t}
         action={(
           <Button
