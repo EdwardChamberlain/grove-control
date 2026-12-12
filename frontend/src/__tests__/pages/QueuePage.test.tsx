@@ -192,13 +192,14 @@ describe('QueuePage', () => {
       });
     });
 
-    it('keeps Add Job in the queue summary row and opens direct upload', async () => {
+    it('keeps Add Job in the queue summary bar and opens direct upload', async () => {
       const user = userEvent.setup();
       render(<QueuePage />);
 
       const addJobButton = await screen.findByRole('button', { name: 'Add Job' });
-      const summaryRow = screen.getByTestId('queue-stat-history').parentElement;
-      expect(summaryRow).toContainElement(addJobButton);
+      // Add Job lives in the same summary bar as the stats.
+      const summaryBar = screen.getByTestId('queue-stats-bar');
+      expect(summaryBar).toContainElement(addJobButton);
 
       await user.click(addJobButton);
       expect(await screen.findByText('Drop one file here')).toBeInTheDocument();
