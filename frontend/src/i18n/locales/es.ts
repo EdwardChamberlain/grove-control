@@ -239,7 +239,7 @@ export default {
     },
     // Controls
     hideOffline: 'Ocultar desconectadas',
-    nextAvailable: 'Próxima disponible',
+    nextFinishing: 'Próxima en terminar',
     powerOn: 'Encender',
     offlinePrintersWithPlugs: 'Impresoras desconectadas con enchufes inteligentes',
     noPrintersConfigured: 'Aún no hay impresoras configuradas',

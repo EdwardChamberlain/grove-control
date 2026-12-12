@@ -226,7 +226,7 @@ export default {
       }
     },
     hideOffline: '오프라인 숨기기',
-    nextAvailable: '다음 가용',
+    nextFinishing: '다음 완료',
     powerOn: '전원 켜기',
     offlinePrintersWithPlugs: '스마트 플러그가 연결된 오프라인 프린터',
     noPrintersConfigured: '아직 설정된 프린터가 없습니다',
