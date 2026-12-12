@@ -2,11 +2,10 @@
 
 ## Unreleased
 
-- Queue: the summary bar no longer wraps untidily (#427). It is now two tiers:
-  the counts on top, and a footer with the next finishing printer on the left
-  and Add Job on the right. Dividers only appear between counts on very wide
-  screens, so none is left stranded at the start of a wrapped line, and Add Job
-  stays in the same place whether or not a printer is running.
+- Queue: the summary bar no longer wraps untidily (#427). It stays on one row
+  when everything fits and only wraps when it has to, dropping the next
+  finishing printer and Add Job to a second row together. The rows are the same
+  height, and no divider is ever left at the start of a wrapped line.
 - Security: the frontend now uses DOMPurify 3.5.1, which fixes two high
   severity `SAFE_FOR_TEMPLATES` sanitiser bypasses (#428). The i18next advisory
   from the same issue is not yet fixed.

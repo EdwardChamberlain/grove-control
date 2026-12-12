@@ -192,15 +192,14 @@ describe('QueuePage', () => {
       });
     });
 
-    it('keeps Add Job in the queue summary bar footer and opens direct upload', async () => {
+    it('keeps Add Job in the queue summary bar and opens direct upload', async () => {
       const user = userEvent.setup();
       render(<QueuePage />);
 
       const addJobButton = await screen.findByRole('button', { name: 'Add Job' });
-      // The summary bar is two tiers (#427): stats on top, Add Job in the footer.
+      // Add Job lives in the same summary bar as the stats.
       const summaryBar = screen.getByTestId('queue-stat-history').closest('div.rounded-xl');
-      expect(summaryBar).toContainElement(screen.getByTestId('queue-stats-footer'));
-      expect(screen.getByTestId('queue-stats-footer')).toContainElement(addJobButton);
+      expect(summaryBar).toContainElement(addJobButton);
 
       await user.click(addJobButton);
       expect(await screen.findByText('Drop one file here')).toBeInTheDocument();

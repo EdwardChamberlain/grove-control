@@ -53,7 +53,7 @@ describe('QueueStatsBar next finishing', () => {
     expect(screen.queryByTestId('next-finishing')).not.toBeInTheDocument();
   });
 
-  it('keeps the next finishing printer and the action together in the footer', () => {
+  it('renders the widget and the action in the same bar as the stats', () => {
     render(
       <QueueStatsBar
         {...props}
@@ -61,18 +61,14 @@ describe('QueueStatsBar next finishing', () => {
         action={<button>Add job</button>}
       />,
     );
-    const footer = screen.getByTestId('queue-stats-footer');
-    expect(footer).toContainElement(screen.getByTestId('next-finishing'));
-    expect(footer).toContainElement(screen.getByRole('button', { name: 'Add job' }));
+    const bar = screen.getByTestId('queue-stat-printing').closest('div.rounded-xl');
+    expect(bar).toContainElement(screen.getByTestId('next-finishing'));
+    expect(bar).toContainElement(screen.getByRole('button', { name: 'Add job' }));
   });
 
-  it('keeps the action in the footer when nothing is running, so it does not move', () => {
+  it('keeps the action when nothing is running', () => {
     render(<QueueStatsBar {...props} nextFinish={null} action={<button>Add job</button>} />);
-    expect(screen.getByTestId('queue-stats-footer')).toContainElement(screen.getByRole('button', { name: 'Add job' }));
-  });
-
-  it('renders no footer when there is neither a widget nor an action', () => {
-    render(<QueueStatsBar {...props} nextFinish={null} />);
-    expect(screen.queryByTestId('queue-stats-footer')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Add job' })).toBeInTheDocument();
+    expect(screen.queryByTestId('next-finishing')).not.toBeInTheDocument();
   });
 });
