@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Security: the frontend now uses DOMPurify 3.5.1, which fixes two high
+  severity `SAFE_FOR_TEMPLATES` sanitiser bypasses (#428). The i18next advisory
+  from the same issue is not yet fixed.
 - Queue: the Timeline tab now shows the queue of a printer that is waiting for
   a plate clear (#420). Its jobs used to disappear because nothing was anchoring
   them. They are now forecast from now, as if the printer were released at this
