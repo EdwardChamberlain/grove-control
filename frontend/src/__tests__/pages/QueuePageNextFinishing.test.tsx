@@ -24,7 +24,7 @@ const running = (remaining_time: number, progress: number, extra: object = {}) =
   ...extra,
 });
 
-describe('QueuePage next available', () => {
+describe('QueuePage next finishing', () => {
   let statuses: Record<number, object>;
 
   beforeEach(() => {
@@ -47,7 +47,7 @@ describe('QueuePage next available', () => {
   it('shows the running printer that finishes soonest, even with no queued jobs', async () => {
     render(<QueuePage />);
 
-    const widget = await screen.findByTestId('next-available');
+    const widget = await screen.findByTestId('next-finishing');
     expect(widget).toHaveTextContent('P1S - 2');
     expect(widget).toHaveTextContent('94%');
     expect(widget).toHaveTextContent('(3m)');
@@ -57,14 +57,14 @@ describe('QueuePage next available', () => {
     render(<QueuePage />);
 
     // A1 Spare is inactive with 1 minute left; it must not win.
-    expect(await screen.findByTestId('next-available')).not.toHaveTextContent('A1 Spare');
+    expect(await screen.findByTestId('next-finishing')).not.toHaveTextContent('A1 Spare');
   });
 
   it('ignores an offline printer holding a stale RUNNING state', async () => {
     statuses[2] = running(3, 94, { connected: false });
     render(<QueuePage />);
 
-    expect(await screen.findByTestId('next-available')).toHaveTextContent('X1C Workshop');
+    expect(await screen.findByTestId('next-finishing')).toHaveTextContent('X1C Workshop');
   });
 
   it('is hidden when nothing is running', async () => {
@@ -76,6 +76,6 @@ describe('QueuePage next available', () => {
     render(<QueuePage />);
 
     await screen.findByText('Print Queue');
-    await waitFor(() => expect(screen.queryByTestId('next-available')).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByTestId('next-finishing')).not.toBeInTheDocument());
   });
 });

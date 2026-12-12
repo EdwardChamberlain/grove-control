@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { Play, Clock, Timer, Weight, CheckCircle } from 'lucide-react';
 import { formatDuration } from '../utils/date';
-import { NextAvailable } from './NextAvailable';
+import { NextFinishing } from './NextFinishing';
 import type { NextFinish } from '../utils/nextFinish';
 
 function formatWeight(g: number): string {
@@ -51,7 +51,7 @@ export function QueueStatsBar({
       {nextFinish && (
         <div className="flex items-center gap-3 text-sm">
           <span className="hidden sm:block text-bambu-dark-tertiary">|</span>
-          <NextAvailable nextFinish={nextFinish} muted />
+          <NextFinishing nextFinish={nextFinish} muted />
         </div>
       )}
       {action && (

@@ -88,7 +88,7 @@ import { CameraWall } from '../components/CameraWall';
 import { CameraPlaceholder } from '../components/CameraPlaceholder';
 import { MQTTDebugModal } from '../components/MQTTDebugModal';
 import { HMSErrorModal, filterKnownHMSErrors } from '../components/HMSErrorModal';
-import { NextAvailable } from '../components/NextAvailable';
+import { NextFinishing } from '../components/NextFinishing';
 import { pickNextFinish } from '../utils/nextFinish';
 import { effectiveState, isPlateClearTracked, printerBucket } from '../utils/printerStatus';
 import { needsPlateClear as printerNeedsPlateClear } from '../utils/plateClear';
@@ -510,7 +510,7 @@ function StatusSummaryBar({ printers, requirePlateClear }: { printers: Printer[]
       {nextFinish && (
         <>
           <div className="w-px h-4 bg-bambu-dark-tertiary" />
-          <NextAvailable nextFinish={nextFinish} />
+          <NextFinishing nextFinish={nextFinish} />
         </>
       )}
     </div>

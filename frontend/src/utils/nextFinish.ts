@@ -13,7 +13,7 @@ interface RunningStatus {
 /**
  * The printer that will finish its print soonest, or null when none is
  * running with a known remaining time. Shared by the Printers and Queue pages
- * so both show the same "Next available" answer.
+ * so both show the same "Next finishing" answer.
  */
 export function pickNextFinish(
   entries: Array<{ name: string; status: RunningStatus | undefined }>,

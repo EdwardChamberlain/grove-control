@@ -239,7 +239,7 @@ export default {
     },
     // Controls
     hideOffline: 'Masquer hors ligne',
-    nextAvailable: 'Prochaine disponible',
+    nextFinishing: 'Prochaine à terminer',
     powerOn: 'Allumer',
     offlinePrintersWithPlugs: 'Imprimantes hors ligne avec prises connectées',
     noPrintersConfigured: 'Aucune imprimante configurée pour le moment',

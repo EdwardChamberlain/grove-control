@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { render, screen } from '@testing-library/react';
-import { NextAvailable } from '../../components/NextAvailable';
+import { NextFinishing } from '../../components/NextFinishing';
 import { pickNextFinish } from '../../utils/nextFinish';
 import { QueueStatsBar } from '../../components/QueueStatsBar';
 
@@ -31,25 +31,25 @@ describe('pickNextFinish', () => {
   });
 });
 
-describe('NextAvailable', () => {
+describe('NextFinishing', () => {
   it('shows the printer, progress and time remaining', () => {
-    render(<NextAvailable nextFinish={{ name: 'P1S - 2', remainingMin: 3, progress: 94 }} />);
+    render(<NextFinishing nextFinish={{ name: 'P1S - 2', remainingMin: 3, progress: 94 }} />);
     expect(screen.getByText('P1S - 2')).toBeInTheDocument();
     expect(screen.getByText('94%')).toBeInTheDocument();
     expect(screen.getByText('(3m)')).toBeInTheDocument();
   });
 });
 
-describe('QueueStatsBar next available', () => {
+describe('QueueStatsBar next finishing', () => {
   const props = { printingCount: 1, queuedCount: 2, totalTime: 60, totalWeight: 10, historyCount: 3, t: (k: string) => k };
 
   it('renders the widget when a printer is running', () => {
     render(<QueueStatsBar {...props} nextFinish={{ name: 'P1S - 2', remainingMin: 3, progress: 94 }} />);
-    expect(screen.getByTestId('next-available')).toBeInTheDocument();
+    expect(screen.getByTestId('next-finishing')).toBeInTheDocument();
   });
 
   it('hides it when nothing is running', () => {
     render(<QueueStatsBar {...props} nextFinish={null} />);
-    expect(screen.queryByTestId('next-available')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('next-finishing')).not.toBeInTheDocument();
   });
 });

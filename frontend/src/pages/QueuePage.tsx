@@ -1225,7 +1225,7 @@ export function QueuePage() {
       refetchInterval: 30000,
     })),
   });
-  // "Next available": the running printer that finishes soonest. Needs every
+  // "Next finishing": the running printer that finishes soonest. Needs every
   // active printer's status, not only those with queued jobs, so it shares the
   // ['printerStatus', id] cache (the websocket keeps it fresh).
   const activePrinters = useMemo(() => (printers ?? []).filter((printer) => printer.is_active !== false), [printers]);

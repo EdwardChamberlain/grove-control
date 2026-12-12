@@ -239,7 +239,7 @@ export default {
     },
     // Kontroller
     hideOffline: 'Çevrimdışı olanları gizle',
-    nextAvailable: 'Sıradaki müsait',
+    nextFinishing: 'Sıradaki biten',
     powerOn: 'Aç',
     offlinePrintersWithPlugs: 'Akıllı prizli çevrimdışı yazıcılar',
     noPrintersConfigured: 'Henüz yapılandırılmış yazıcı yok',

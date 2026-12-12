@@ -238,7 +238,7 @@ export default {
     },
     // Controls
     hideOffline: 'オフラインを非表示',
-    nextAvailable: '次に完了',
+    nextFinishing: '次に完了',
     powerOn: '電源オン',
     offlinePrintersWithPlugs: 'スマートプラグ付きオフラインプリンター',
     noPrintersConfigured: 'プリンターが設定されていません',

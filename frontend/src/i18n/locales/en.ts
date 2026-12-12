@@ -239,7 +239,7 @@ export default {
     },
     // Controls
     hideOffline: 'Hide offline',
-    nextAvailable: 'Next available',
+    nextFinishing: 'Next finishing',
     powerOn: 'Power On',
     offlinePrintersWithPlugs: 'Offline printers with smart plugs',
     noPrintersConfigured: 'No printers configured yet',

@@ -239,7 +239,7 @@ export default {
     },
     // Controls
     hideOffline: '隱藏離線',
-    nextAvailable: '下一個可用',
+    nextFinishing: '下一個完成',
     powerOn: '開機',
     offlinePrintersWithPlugs: '帶智慧插座的離線印表機',
     noPrintersConfigured: '尚未設定印表機',
