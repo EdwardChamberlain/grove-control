@@ -46,7 +46,7 @@ export function QueueStatsBar({
   return (
     <div className="bg-bambu-dark-secondary rounded-xl border border-bambu-dark-tertiary mb-6 overflow-hidden">
       <div className="-ml-px -mt-px flex flex-wrap items-stretch">
-        <div className="flex min-h-12 items-center overflow-hidden py-1.5">
+        <div className="flex min-h-[calc(3rem+1px)] items-center overflow-hidden py-1.5">
           <div className="-ml-px flex flex-wrap items-center gap-y-1">
             {stats.map((stat) => (
               <div
@@ -62,14 +62,14 @@ export function QueueStatsBar({
           </div>
         </div>
         {(nextFinish || action) && (
-          <div className="flex min-h-12 w-full flex-col items-stretch gap-2 border-t border-bambu-dark-tertiary py-2 sm:w-auto sm:flex-auto sm:flex-row sm:items-center sm:gap-0 sm:py-1.5">
+          <div className="flex min-h-12 w-full flex-col items-stretch border-t border-bambu-dark-tertiary sm:w-auto sm:flex-auto sm:flex-row sm:items-center sm:py-1.5">
             {nextFinish && (
-              <div className="flex min-h-9 items-center whitespace-nowrap border-l border-bambu-dark-tertiary px-4 text-sm">
+              <div className="flex min-h-9 w-full items-center whitespace-nowrap border-l border-bambu-dark-tertiary px-4 py-3 text-sm sm:w-auto sm:py-0 [&>*]:w-full sm:[&>*]:w-auto">
                 <NextFinishing nextFinish={nextFinish} muted />
               </div>
             )}
             {action && (
-              <div className="flex min-h-9 items-center px-4 sm:ml-auto [&>button]:w-full sm:[&>button]:w-auto">
+              <div className="flex min-h-9 items-center border-t border-bambu-dark-tertiary px-4 py-3 sm:ml-auto sm:border-t-0 sm:py-0 [&>button]:w-full sm:[&>button]:w-auto">
                 {action}
               </div>
             )}
