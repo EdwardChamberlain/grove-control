@@ -1102,14 +1102,6 @@ _filament_id_name_cache: dict[str, str] = {}
 _filament_id_name_cache_time: float = 0
 
 
-def cached_cloud_filament_names() -> dict[str, str]:
-    """Names of the user's cloud presets already fetched by ``/filament-id-map``.
-
-    Read-only and network-free, so callers on a hot path (printer status) can use it.
-    """
-    return dict(_filament_id_name_cache)
-
-
 @router.get("/filament-id-map")
 async def get_filament_id_map(
     db: AsyncSession = Depends(get_db),

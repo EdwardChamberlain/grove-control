@@ -9,7 +9,6 @@ from sqlalchemy import and_, func, literal, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from backend.app.api.routes.cloud import cached_cloud_filament_names
 from backend.app.core import database
 from backend.app.core.auth import (
     RequireCameraStreamTokenIfAuthEnabled,
@@ -702,7 +701,6 @@ async def get_printer_status(
         db,
         (t.tray_info_idx for t in all_trays),
         (t.tray_color for t in all_trays),
-        cached_cloud_filament_names(),
     )
     for tray in all_trays:
         tray.label = resolve_label(tray.tray_type, tray.tray_info_idx, tray.tray_color, lookups)

@@ -16,7 +16,6 @@ from pydantic import BaseModel
 from sqlalchemy import and_, case, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from backend.app.api.routes.cloud import cached_cloud_filament_names
 from backend.app.core.auth import (
     RequireCameraStreamTokenIfAuthEnabled,
     RequirePermissionIfAuthEnabled,
@@ -3979,7 +3978,7 @@ async def get_filament_requirements(
     except Exception as e:
         logger.warning("Failed to parse filament requirements from archive %s: %s", archive_id, e)
 
-    await add_labels_to_requirements(db, filaments, cached_cloud_filament_names())
+    await add_labels_to_requirements(db, filaments)
 
     return {
         "archive_id": archive_id,

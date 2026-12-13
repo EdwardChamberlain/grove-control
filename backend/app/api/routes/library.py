@@ -20,7 +20,7 @@ from sqlalchemy import distinct, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from backend.app.api.routes.cloud import cached_cloud_filament_names, resolve_api_key_cloud_owner
+from backend.app.api.routes.cloud import resolve_api_key_cloud_owner
 from backend.app.core import database
 from backend.app.core.auth import (
     RequireCameraStreamTokenIfAuthEnabled,
@@ -3253,7 +3253,7 @@ async def get_library_file_filament_requirements(
     except Exception as e:
         logger.warning("Failed to parse filament requirements from library file %s: %s", file_id, e)
 
-    await add_labels_to_requirements(db, filaments, cached_cloud_filament_names())
+    await add_labels_to_requirements(db, filaments)
 
     return {
         "file_id": file_id,
