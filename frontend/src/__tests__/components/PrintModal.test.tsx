@@ -1825,6 +1825,47 @@ describe('PrintModal', () => {
           expect(screen.getByRole('checkbox', { name: /location filter/i })).toBeChecked();
         });
 
+        it('does not bring the toggle back switched on after its row was hidden', async () => {
+          const user = userEvent.setup();
+          renderEdit(createMockQueueItem({ printer_id: null, target_model: 'X1C', target_location: null }));
+
+          await screen.findByRole('button', { name: /any x1c/i });
+          await openQueueOptions(user);
+          await user.click(screen.getByRole('checkbox', { name: /location filter/i }));
+          expect(screen.getByRole('combobox', { name: /^location/i })).toBeInTheDocument();
+
+          // A1M has no locations, so the row is hidden; X1C then shows it again.
+          await user.click(screen.getByRole('combobox', { name: /target model/i }));
+          await user.click(screen.getByRole('option', { name: 'A1M' }));
+          expect(screen.queryByRole('checkbox', { name: /location filter/i })).not.toBeInTheDocument();
+          await user.click(screen.getByRole('combobox', { name: /target model/i }));
+          await user.click(screen.getByRole('option', { name: 'X1C' }));
+
+          expect(await screen.findByRole('checkbox', { name: /location filter/i })).not.toBeChecked();
+          expect(screen.queryByRole('combobox', { name: /^location/i })).not.toBeInTheDocument();
+        });
+
+        it('drops a stale saved location even when the printer selector is not shown', async () => {
+          const captured = capturePatch();
+          const user = userEvent.setup();
+          // An item with several model variants hides the printer selector entirely.
+          renderEdit(createMockQueueItem({
+            printer_id: null,
+            target_model: 'X1C',
+            target_location: 'Garage',
+            variants: [
+              { library_file_id: 10, filename: 'a.3mf', target_model: 'X1C', position: 0 },
+              { library_file_id: 11, filename: 'b.3mf', target_model: 'P1S', position: 1 },
+            ],
+          }));
+
+          await screen.findByText('a.3mf');
+          expect(screen.queryByRole('button', { name: /any x1c/i })).not.toBeInTheDocument();
+          await user.click(screen.getByRole('button', { name: /save/i }));
+          await waitFor(() => expect(captured.body).not.toBeNull());
+          expect(captured.body).toMatchObject({ target_location: null });
+        });
+
         it('hides the toggle when the target model has no locations', async () => {
           const user = userEvent.setup();
           renderEdit(createMockQueueItem({ printer_id: null, target_model: 'A1M', target_location: null }));

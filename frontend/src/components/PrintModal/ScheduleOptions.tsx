@@ -80,6 +80,12 @@ export function ScheduleOptionsPanel({
   // still be switched off.
   const showLocationFilter = Boolean(onTargetLocationChange) && (locations.length > 0 || targetLocation !== null);
 
+  // Forget the toggle once its row is hidden (specific printer, or a model
+  // without locations) so it does not come back switched on.
+  useEffect(() => {
+    if (!showLocationFilter) setLocationFilterOn(false);
+  }, [showLocationFilter]);
+
   useEffect(() => {
     if (!options.postponePrint) {
       isInitializedRef.current = false;
