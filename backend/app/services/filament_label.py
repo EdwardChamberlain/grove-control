@@ -5,32 +5,19 @@ It is display only: matching compares the underlying fields and never the label.
 
 - family: the material type, trimmed and upper-cased, with PA-CF / PA12-CF / PAHT-CF
   collapsed into one family.
-- finish: a function of ``tray_info_idx`` alone. The preset name for the ID, minus its
-  vendor word and its material words. An ID the preset table does not know is shown
-  as itself; an empty ID leaves the finish out. ``tray_sub_brands`` and
-  ``filament_settings_id`` are deliberately not used: they can differ between the
-  printer and the 3MF for the same ID.
+- finish: a function of ``tray_info_idx`` alone, from the hand-written table
+  ``FILAMENT_FINISH`` (one entry per built-in preset ID). An ID not in the table, such
+  as a custom or cloud preset, is shown as itself; an empty ID leaves the finish out.
+  There are no local-profile or cloud lookups, so the label never depends on who asks
+  or on what has been imported. ``tray_sub_brands`` and ``filament_settings_id`` are
+  deliberately not used: they can differ between the printer and the 3MF for the same ID.
 - colour: the colour-catalogue name for the hex and finish, "Clear" for alpha 00, or
-  the ``#RRGGBB`` hex when the catalogue has no entry.
+  the ``#RRGGBB`` hex when the catalogue has no entry. Never guessed: a name is used
+  only for a row whose material is exactly "{family} {finish}", so an empty or unknown
+  ID, or a finish with no row, shows the hex.
 
-The brand is never part of the label.
-
-Colour is never guessed. A catalogue name is used only when the catalogue has a row for
-exactly this material ("{family} {finish}") and hex; anything else (empty or unknown ID,
-a finish with no row, a hex the catalogue lacks) shows the hex.
-
-Preset names come from the built-in table, then local slicer profiles (queried only for
-IDs the table does not know). Cloud presets are deliberately not a layer: the cloud name
-cache is process-wide and not per user, so using it could show one user's preset names to
-another. A cloud-only custom ID therefore shows as its raw ID, always, on both sides.
-
-Two deliberate deviations from the layer order in #437 (cloud presets, local profiles,
-built-in table): the cloud layer is dropped for the reason above, and the built-in table
-wins over a local profile with the same ID, so local profiles are only read for IDs the
-table lacks.
-
-``resolve_label`` is pure. The database layers (local presets, colour catalogue) are
-read up front by ``load_label_lookups`` and handed in as ``LabelLookups``.
+``resolve_label`` is pure. The colour catalogue is read up front by
+``load_label_lookups`` and handed in as ``LabelLookups``.
 """
 
 from __future__ import annotations
@@ -40,18 +27,12 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import NamedTuple
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.app.models.color_catalog import ColorCatalogEntry
-from backend.app.models.local_preset import LocalPreset
-from backend.app.utils.filament_ids import filament_id_to_setting_id
-from backend.app.utils.filament_types import canonical_filament_type, is_printer_type
-from backend.app.utils.preset_names import BUILTIN_FILAMENT_NAMES
-
-# The words that lead a name in the built-in table are its vendors ("Bambu PLA Matte",
-# "Generic PETG", "eSUN PLA+"). Derived from the table so there is no second list.
-_VENDOR_WORDS = frozenset(name.split()[0].lower() for name in BUILTIN_FILAMENT_NAMES.values() if " " in name)
+from backend.app.utils.filament_types import canonical_filament_type
+from backend.app.utils.preset_names import FILAMENT_FINISH
 
 CLEAR = "Clear"
 
@@ -67,9 +48,8 @@ class ColorCandidate(NamedTuple):
 
 @dataclass(frozen=True)
 class LabelLookups:
-    """The data ``resolve_label`` reads: preset names by ID, catalogue rows by hex."""
+    """The data ``resolve_label`` reads: catalogue rows by hex."""
 
-    preset_names: Mapping[str, str] = field(default_factory=dict)
     colors: Mapping[str, Sequence[ColorCandidate]] = field(default_factory=dict)
 
 
@@ -123,38 +103,12 @@ def exact_color_name(candidates: Sequence[ColorCandidate], material: str) -> str
     return choose_color_name(rows, material)
 
 
-_STOPWORDS = frozenset({"for", "and", "with", "ams"})
-
-
-def finish_from_preset_name(preset_name: str) -> str:
-    """The finish part of a preset name, or "" when there is no sensible one.
-
-    Drops a printer suffix ("@Bambu Lab ..."), the vendor word, and material words at
-    either end: "Bambu PLA Matte" -> "Matte", "Overture Matte PLA" -> "Matte",
-    "Bambu PAHT-CF" -> "". A result that starts or ends with a stopword is a name cut
-    in the wrong place ("Support For PLA" -> "Support For"), so it is dropped too.
-    """
-    words = preset_name.split(" @")[0].split()
-    if len(words) > 1 and words[0].lower() in _VENDOR_WORDS:
-        words = words[1:]
-    while words and is_printer_type(words[0]):
-        words = words[1:]
-    while words and is_printer_type(words[-1]):
-        words = words[:-1]
-    if not words or words[0].lower() in _STOPWORDS or words[-1].lower() in _STOPWORDS:
-        return ""
-    return " ".join(words)
-
-
-def resolve_finish(tray_info_idx: str | None, preset_names: Mapping[str, str]) -> str:
-    """Finish text for an ID: from its preset name, else the raw ID, else empty."""
+def resolve_finish(tray_info_idx: str | None) -> str:
+    """Finish text for an ID: from the table, else the raw ID, else empty."""
     idx = (tray_info_idx or "").strip()
     if not idx:
         return ""
-    name = preset_names.get(idx)
-    if not name:
-        return idx
-    return finish_from_preset_name(name)
+    return FILAMENT_FINISH.get(idx, idx)
 
 
 def resolve_family(family: str | None) -> str:
@@ -186,41 +140,12 @@ def resolve_label(family: str | None, tray_info_idx: str | None, color: str | No
     """
     fam = resolve_family(family)
     has_id = bool((tray_info_idx or "").strip())
-    finish = resolve_finish(tray_info_idx, lookups.preset_names)
+    finish = resolve_finish(tray_info_idx)
     if not fam and not has_id:
         return ""  # nothing is loaded (empty tray)
     material = f"{fam} {finish}".strip() if has_id else None
     colour = resolve_color(color, material, lookups.colors)
     return " ".join(part for part in (fam, finish, colour) if part)
-
-
-async def _local_preset_names(db: AsyncSession, ids: Sequence[str]) -> dict[str, str]:
-    """Names of local filament presets whose ``setting_id`` matches one of ``ids``."""
-    import json
-
-    if not ids:
-        return {}
-    wanted: dict[str, str] = {}
-    for fid in ids:
-        wanted[filament_id_to_setting_id(fid)] = fid
-        wanted[fid] = fid
-    # The substring test only narrows the rows read; the exact match is made on the parsed JSON.
-    rows = await db.execute(
-        select(LocalPreset.name, LocalPreset.setting).where(
-            LocalPreset.preset_type == "filament",
-            or_(*(LocalPreset.setting.contains(f'"{sid}"') for sid in wanted)),
-        )
-    )
-    names: dict[str, str] = {}
-    for name, setting in rows.all():
-        try:
-            data = json.loads(setting)
-        except (TypeError, ValueError):
-            continue
-        fid = wanted.get(data.get("setting_id", "")) if isinstance(data, dict) else None
-        if fid and name:
-            names.setdefault(fid, name)
-    return names
 
 
 async def load_color_candidates(db: AsyncSession, rgb_keys: Iterable[str]) -> dict[str, list[ColorCandidate]]:
@@ -244,29 +169,13 @@ async def load_color_candidates(db: AsyncSession, rgb_keys: Iterable[str]) -> di
     return out
 
 
-async def load_label_lookups(
-    db: AsyncSession,
-    tray_info_ids: Iterable[str | None],
-    colors: Iterable[str | None],
-) -> LabelLookups:
-    """Read everything ``resolve_label`` needs for a batch of filaments.
-
-    Preset names: the built-in table, then local slicer profiles for the IDs it does not
-    know (no query when there are none). At most two queries per batch.
-    """
-    ids = sorted({i.strip() for i in tray_info_ids if i and i.strip()})
-    preset_names = {i: BUILTIN_FILAMENT_NAMES[i] for i in ids if i in BUILTIN_FILAMENT_NAMES}
-    preset_names.update(await _local_preset_names(db, [i for i in ids if i not in preset_names]))
-    candidates = await load_color_candidates(db, (normalize_hex(c)[0] for c in colors))
-    return LabelLookups(preset_names=preset_names, colors=candidates)
+async def load_label_lookups(db: AsyncSession, colors: Iterable[str | None]) -> LabelLookups:
+    """Read the colour catalogue rows ``resolve_label`` needs for a batch of colours (one query)."""
+    return LabelLookups(colors=await load_color_candidates(db, (normalize_hex(c)[0] for c in colors)))
 
 
 async def add_labels_to_requirements(db: AsyncSession, filaments: list[dict]) -> None:
     """Set ``label`` on each 3MF filament requirement dict, in place."""
-    lookups = await load_label_lookups(
-        db,
-        (f.get("tray_info_idx") for f in filaments),
-        (f.get("color") for f in filaments),
-    )
+    lookups = await load_label_lookups(db, (f.get("color") for f in filaments))
     for f in filaments:
         f["label"] = resolve_label(f.get("type"), f.get("tray_info_idx"), f.get("color"), lookups)

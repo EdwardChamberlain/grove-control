@@ -230,15 +230,6 @@ def printer_filament_type(material: str | None) -> str:
     return text
 
 
-def is_printer_type(value: str | None) -> bool:
-    """Whether ``value`` is itself a material type ("PLA", "PA6-CF", "PLA+"), not a product word."""
-    text = (value or "").strip()
-    if not text:
-        return False
-    reduced = printer_filament_type(text).upper()
-    return reduced in _PRINTER_TYPE_SET and reduced != ""
-
-
 def nozzle_temp_range(material: str | None, tray_type: str | None) -> tuple[int, int]:
     """The nozzle range to send with a slot, given a spool's material and the
     type the slot will carry.

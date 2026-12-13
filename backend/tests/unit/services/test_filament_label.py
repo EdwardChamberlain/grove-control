@@ -4,16 +4,15 @@ import pytest
 
 from backend.app.core.catalog_defaults import DEFAULT_COLOR_CATALOG
 from backend.app.models.color_catalog import ColorCatalogEntry
-from backend.app.models.local_preset import LocalPreset
 from backend.app.services.filament_label import (
     ColorCandidate,
     LabelLookups,
     add_labels_to_requirements,
-    finish_from_preset_name,
     load_label_lookups,
     resolve_label,
 )
-from backend.app.utils.preset_names import BUILTIN_FILAMENT_NAMES
+from backend.app.utils.filament_types import canonical_filament_type, printer_filament_type
+from backend.app.utils.preset_names import BUILTIN_FILAMENT_NAMES, FILAMENT_FINISH
 
 _COLORS = {
     "ffffff": [
@@ -23,7 +22,7 @@ _COLORS = {
     ],
     "f4a925": [ColorCandidate("Gold", "Bambu Lab", "PLA Silk", True)],
 }
-_LOOKUPS = LabelLookups(preset_names=BUILTIN_FILAMENT_NAMES, colors=_COLORS)
+_LOOKUPS = LabelLookups(colors=_COLORS)
 
 
 @pytest.mark.parametrize(
@@ -59,8 +58,8 @@ _LOOKUPS = LabelLookups(preset_names=BUILTIN_FILAMENT_NAMES, colors=_COLORS)
         ("PLA", "GFA01", "", "PLA Matte"),
         # PA-CF, PA12-CF and PAHT-CF are one family.
         ("PA12-CF", "GFN03", "#F4A925", "PA-CF #F4A925"),
-        ("PAHT-CF", "GFN04", "#F4A925", "PA-CF #F4A925"),
-        ("PA-CF", "GFN98", "#F4A925", "PA-CF #F4A925"),
+        ("PAHT-CF", "GFN04", "#F4A925", "PA-CF PAHT #F4A925"),
+        ("PA-CF", "GFN98", "#F4A925", "PA-CF Generic #F4A925"),
         # Nothing loaded.
         ("", "", "00000000", ""),
         (None, None, None, ""),
@@ -70,62 +69,71 @@ def test_resolve_label(family, idx, color, expected):
     assert resolve_label(family, idx, color, _LOOKUPS) == expected
 
 
-def test_label_never_contains_a_vendor():
-    for idx in BUILTIN_FILAMENT_NAMES:
-        label = resolve_label("PLA", idx, "#FFFFFF", _LOOKUPS)
-        for vendor in ("Bambu", "Generic", "PolyLite", "PolyTerra", "eSUN", "Overture", "Fiberon"):
-            assert vendor.lower() not in label.lower(), (idx, label)
-
-
+# Awkward finishes: the readable text chosen for presets whose name does not reduce to one word.
 @pytest.mark.parametrize(
-    ("preset", "finish"),
+    ("family", "idx", "expected"),
     [
-        ("Bambu PLA Matte", "Matte"),
-        ("Bambu PLA Silk+", "Silk+"),
-        ("Bambu PLA Basic", "Basic"),
-        ("Overture Matte PLA", "Matte"),
-        ("Generic PLA High Speed", "High Speed"),
-        ("Bambu PLA-CF", ""),
-        ("Bambu PETG HF", "HF"),
-        ("Bambu Support For PA/PET", ""),
-        ("Bambu Support for ABS", ""),
-        ("Bambu TPU for AMS", ""),
-        ("Generic PE", ""),
-        ("Bambu PAHT-CF", ""),
-        ("Bambu Support W", "Support W"),
-        ("Bambu PLA Matte @Bambu Lab H2D 0.4 nozzle", "Matte"),
+        ("TPU", "GFU02", "TPU for AMS #000000"),
+        ("TPU", "GFU98", "TPU Generic for AMS #000000"),
+        ("TPU", "GFU01", "TPU 95A #000000"),
+        ("PLA", "GFS02", "PLA Support for PLA #000000"),
+        ("PE", "GFP99", "PE #000000"),
+        ("PAHT-CF", "GFN04", "PA-CF PAHT #000000"),
+        ("PA12-CF", "GFL52", "PA-CF PA12 #000000"),
+        ("PA6-CF", "GFN05", "PA6-CF #000000"),
+        ("PLA", "GFL95", "PLA High Speed #000000"),
+        ("PLA", "GFA06", "PLA Silk+ #000000"),
+        ("PLA", "P4d64437", "PLA P4d64437 #000000"),
     ],
 )
-def test_finish_from_preset_name(preset, finish):
-    assert finish_from_preset_name(preset) == finish
+def test_awkward_labels(family, idx, expected):
+    assert resolve_label(family, idx, "#000000", _LOOKUPS) == expected
+
+
+def test_every_builtin_id_has_a_finish_and_no_stray_entries():
+    assert set(FILAMENT_FINISH) == set(BUILTIN_FILAMENT_NAMES)
+
+
+# Families the generic type reducer cannot read out of a preset name.
+_FAMILY_OVERRIDES = {
+    "GFL53": "PA612-CF",
+    "GFS00": "SUPPORT",
+    "GFS01": "SUPPORT",
+    "GFS02": "SUPPORT",
+    "GFS03": "SUPPORT",
+    "GFS05": "SUPPORT",
+    "GFS06": "SUPPORT",
+}
+
+
+def test_no_two_builtin_ids_read_the_same():
+    seen: dict[tuple[str, str], str] = {}
+    for idx, name in BUILTIN_FILAMENT_NAMES.items():
+        family = _FAMILY_OVERRIDES.get(idx) or canonical_filament_type(printer_filament_type(name))
+        key = (family, FILAMENT_FINISH[idx].lower())
+        assert key not in seen, f"{idx} ({name}) reads the same as {seen[key]}: {key}"
+        seen[key] = idx
+
+
+def test_finish_never_starts_or_ends_with_a_dangling_word():
+    for idx, finish in FILAMENT_FINISH.items():
+        words = finish.split()
+        assert finish == finish.strip(), idx
+        if words:
+            assert words[-1].lower() not in {"for", "and", "with"}, (idx, finish)
 
 
 @pytest.mark.asyncio
-async def test_lookup_layers_and_same_label_for_tray_and_slot(db_session):
+async def test_colour_lookup_and_same_label_for_tray_and_slot(db_session):
     for manufacturer, name, hex_color, material in DEFAULT_COLOR_CATALOG:
         db_session.add(
             ColorCatalogEntry(
                 manufacturer=manufacturer, color_name=name, hex_color=hex_color, material=material, is_default=True
             )
         )
-    db_session.add(
-        LocalPreset(
-            name="Bambu PLA Matte @Bambu Lab X1C",
-            preset_type="filament",
-            setting='{"setting_id": "GFSA99"}',
-        )
-    )
     await db_session.commit()
 
-    lookups = await load_label_lookups(
-        db_session,
-        ["GFA01", "GFA99", ""],
-        ["#FFFFFF", "FFFFFFFF"],
-    )
-    assert lookups.preset_names["GFA01"] == "Bambu PLA Matte"  # built-in
-    assert lookups.preset_names["GFA99"] == "Bambu PLA Matte @Bambu Lab X1C"  # local, found by setting id
-
-    lookups = await load_label_lookups(db_session, ["GFA01"], ["#FFFFFF", "FFFFFFFF"])
+    lookups = await load_label_lookups(db_session, ["#FFFFFF", "FFFFFFFF", None])
     tray = resolve_label("PLA", "GFA01", "FFFFFFFF", lookups)
     slot = resolve_label("PLA", "GFA01", "#FFFFFF", lookups)
     assert tray == slot == "PLA Matte Ivory White"
@@ -133,60 +141,3 @@ async def test_lookup_layers_and_same_label_for_tray_and_slot(db_session):
     reqs = [{"slot_id": 1, "type": "PLA", "color": "#FFFFFF", "tray_info_idx": "GFA00"}]
     await add_labels_to_requirements(db_session, reqs)
     assert reqs[0]["label"] == "PLA Basic Jade White"
-
-
-# Labels for the built-in IDs whose finish is awkward (family collapse, support
-# materials, bare materials). Family is the tray_type a printer reports for them.
-_AWKWARD = [
-    ("PE", "GFP99", "PE #000000"),
-    ("PP", "GFP97", "PP #000000"),
-    ("PPS", "GFT97", "PPS #000000"),
-    ("EVA", "GFR99", "EVA #000000"),
-    ("PHA", "GFR98", "PHA #000000"),
-    ("PAHT-CF", "GFN04", "PA-CF #000000"),
-    ("PA6-CF", "GFN05", "PA6-CF #000000"),
-    ("PA12-CF", "GFL52", "PA-CF #000000"),
-    ("PLA", "GFS02", "PLA #000000"),
-    ("ABS", "GFS06", "ABS #000000"),
-    ("TPU", "GFU02", "TPU #000000"),
-    ("TPU", "GFU01", "TPU 95A #000000"),
-    ("PLA", "GFA06", "PLA Silk+ #000000"),
-    ("PLA", "GFL95", "PLA High Speed #000000"),
-]
-
-
-@pytest.mark.parametrize(("family", "idx", "expected"), _AWKWARD)
-def test_awkward_builtin_labels(family, idx, expected):
-    assert resolve_label(family, idx, "#000000", _LOOKUPS) == expected
-
-
-def test_every_builtin_finish_is_sensible():
-    from backend.app.utils.filament_types import canonical_filament_type, printer_filament_type
-
-    for idx, name in BUILTIN_FILAMENT_NAMES.items():
-        finish = finish_from_preset_name(name)
-        family = canonical_filament_type(printer_filament_type(name))
-        assert finish == finish.strip(), (idx, finish)
-        assert finish.upper() != family, (idx, finish)
-        for word in (finish.split()[:1] + finish.split()[-1:]) if finish else []:
-            assert word.lower() not in {"for", "and", "with", "ams"}, (idx, finish)
-        label = resolve_label(printer_filament_type(name), idx, "#000000", _LOOKUPS)
-        assert label.count(family) == 1, (idx, label)
-
-
-@pytest.mark.asyncio
-async def test_local_preset_query_is_skipped_and_matches_exactly(db_session):
-    from unittest.mock import AsyncMock, patch
-
-    # Built-in IDs never reach the local layer.
-    with patch("backend.app.services.filament_label._local_preset_names", AsyncMock(return_value={})) as local:
-        await load_label_lookups(db_session, ["GFA00", "GFA01"], [])
-    local.assert_awaited_once_with(db_session, [])
-
-    # "_" is a LIKE wildcard, so the SQL filter also reads the "PX1" row; the exact JSON
-    # match afterwards is what keeps it out of the result.
-    db_session.add(LocalPreset(name="Mine", preset_type="filament", setting='{"setting_id": "P_1"}'))
-    db_session.add(LocalPreset(name="Other", preset_type="filament", setting='{"setting_id": "PX1"}'))
-    await db_session.commit()
-    lookups = await load_label_lookups(db_session, ["P_1"], [])
-    assert lookups.preset_names == {"P_1": "Mine"}
