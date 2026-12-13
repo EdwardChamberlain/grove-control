@@ -446,7 +446,7 @@ async def fit_reason(db: AsyncSession, entries: list[tuple[JobSlot, bool]]) -> s
     entries = sorted(entries, key=lambda e: e[0].slot_id)
     finish = [s.tray_info_idx if s.match_finish else None for s, _ in entries]
     colour = [s.color if s.match_colour else None for s, _ in entries]
-    lookups = await load_label_lookups(db, finish, colour)
+    lookups = await load_label_lookups(db, colour)
     labels: list[str] = []
     for (slot, show_nozzle), idx, color in zip(entries, finish, colour, strict=True):
         label = resolve_label(slot.type, idx, color, lookups) or f"Slot {slot.slot_id}"

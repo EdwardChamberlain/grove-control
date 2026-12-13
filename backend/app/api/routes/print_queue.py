@@ -1493,7 +1493,7 @@ async def preview_filament_match(
         raise HTTPException(409, "Printer status is not available")
 
     trays = [m.tray for m in matches if m.tray is not None]
-    lookups = await load_label_lookups(db, [t["tray_info_idx"] for t in trays], [t["color"] for t in trays])
+    lookups = await load_label_lookups(db, [t["color"] for t in trays])
     results = [
         FilamentMatchSlotResult(
             slot_id=m.slot.slot_id,
