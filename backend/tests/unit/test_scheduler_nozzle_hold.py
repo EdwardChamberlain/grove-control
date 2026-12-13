@@ -310,12 +310,64 @@ async def test_backstop_keeps_pinned_item_on_its_printer(test_engine):
 
 
 @pytest.mark.asyncio
-async def test_backstop_after_heat_soak_is_a_plain_hold(test_engine):
+@pytest.mark.parametrize("target_model", [None, "H2D"])
+async def test_nozzle_hold_after_heat_soak_is_a_plain_hold_end_to_end(test_engine, target_model):
+    """The finalizer must switch the heaters off but not stop or error the job."""
     session_maker = async_sessionmaker(test_engine, expire_on_commit=False)
-    item = await _defer(session_maker, target_model=None, status="dispatching", heat_soak_complete=True)
+    scheduler = PrintScheduler()
+    async with session_maker() as db:
+        db.add(Printer(id=3, name="Bench", serial_number="S3", ip_address="10.0.0.3", access_code="x", model="H2D"))
+        await db.flush()
+        archive = PrintArchive(
+            printer_id=3,
+            filename="a.3mf",
+            file_path="archives/a.3mf",
+            file_size=1,
+            nozzle_diameter=0.4,
+            status="completed",
+        )
+        db.add(archive)
+        await db.flush()
+        db.add(
+            PrintQueueItem(
+                id=1,
+                printer_id=3,
+                target_model=target_model,
+                archive_id=archive.id,
+                position=1,
+                status="dispatching",
+                chamber_heat_soak=True,
+                force_color_match=False,
+                preheat_owner=scheduler._heat_soak.owner,
+            )
+        )
+        await db.commit()
+
+    client = MagicMock()
+    with (
+        patch("backend.app.services.print_scheduler.async_session", session_maker),
+        patch("backend.app.services.print_scheduler.printer_manager.is_connected", return_value=True),
+        patch("backend.app.services.print_scheduler.printer_manager.get_status", return_value=_status("0.2")),
+        patch("backend.app.services.chamber_heat_soak.printer_manager.get_client", return_value=client),
+        patch("backend.app.services.chamber_heat_soak.printer_manager.is_connected", return_value=True),
+        patch.object(scheduler, "_power_off_if_needed", AsyncMock()),
+    ):
+        await scheduler._dispatch_after_heat_soak(1)
+
+    item = await _load(session_maker, 1)
+    assert item.status == "pending"
     assert item.waiting_reason == "Nozzle not available: 0.4 mm"
     assert item.manual_start is False
     assert item.error_message is None
+    assert item.completed_at is None
+    async with session_maker() as db:
+        assert (await db.get(Printer, 3)).heat_soak_shutdown_pending is True
+    client.set_bed_temperature.assert_called_once_with(0)
+
+    # A model-wide item is returned to the pool by the next queue pass.
+    if target_model:
+        await _check_queue(session_maker, _status("0.2"))
+        assert (await _load(session_maker, 1)).printer_id is None
 
 
 @pytest.mark.asyncio

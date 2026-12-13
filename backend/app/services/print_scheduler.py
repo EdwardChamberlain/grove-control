@@ -219,9 +219,11 @@ async def _defer_incompatible_dispatch(
 
     if owns_handoff:
         current.waiting_reason = reason
-        if nozzle_hold and current.target_model:
+        if nozzle_hold and current.target_model and not heat_soak_complete:
             # A nozzle hold is about this printer, not the job: give a
             # model-wide item back so the next pass can pick another printer.
+            # After a heat soak the abort below still needs the printer; the
+            # queue stage returns the item to the pool on the next pass.
             current.printer_id = None
         if heat_soak_complete and not nozzle_hold:
             # The heat-soak finalizer returns this item to pending and turns
@@ -924,8 +926,12 @@ class PrintScheduler:
                         printer_manager.get_status(item.printer_id),
                     )
                     if waiting_reason:
-                        if item.waiting_reason != waiting_reason:
+                        if item.waiting_reason != waiting_reason or item.target_model:
                             item.waiting_reason = waiting_reason
+                            # A model-wide item goes back to the pool so another
+                            # printer of the model can take it.
+                            if item.target_model:
+                                item.printer_id = None
                             await db.commit()
                         skip_reasons["nozzle_not_available"] = skip_reasons.get("nozzle_not_available", 0) + 1
                         continue
@@ -3564,6 +3570,7 @@ class PrintScheduler:
                         item,
                         item.error_message or "Heat-soak dispatch interrupted; retry required",
                         status="cancelled" if item.status == "cancelled" else "pending",
+                        hold=bool(item.waiting_reason and item.waiting_reason.startswith(NOZZLE_HOLD_PREFIX)),
                     )
 
     async def _start_print(self, db: AsyncSession, item: PrintQueueItem, *, heat_soak_complete: bool = False):
@@ -3917,7 +3924,7 @@ class PrintScheduler:
             printer,
             _sliced_for_model(archive, library_file),
             heat_soak_complete=heat_soak_complete,
-            sliced_nozzle=_sliced_nozzle_diameter(archive, None),
+            sliced_nozzle=_sliced_nozzle_diameter(archive, library_file),
             remote_path=remote_path,
             ftp_timeout=ftp_timeout,
             transient_library_paths=cleanup_disk_paths,

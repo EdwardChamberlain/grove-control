@@ -82,8 +82,14 @@ def _heaters_off(printer: Printer) -> None:
             logger.exception("Heat-soak heater shutdown failed for printer %s", printer.id)
 
 
-async def abort_heat_soak(db: AsyncSession, item: PrintQueueItem, reason: str, *, status: str = "pending") -> None:
-    """Caller holds the queue write lock. Persist cleanup even if the item is deleted."""
+async def abort_heat_soak(
+    db: AsyncSession, item: PrintQueueItem, reason: str | None, *, status: str = "pending", hold: bool = False
+) -> None:
+    """Caller holds the queue write lock. Persist cleanup even if the item is deleted.
+
+    ``hold`` returns the item to the queue as a plain hold (no error, no manual
+    start) for a job that releases itself once its waiting reason clears.
+    """
     printer = await db.get(Printer, item.printer_id)
     if printer:
         printer.heat_soak_shutdown_pending = True
@@ -91,13 +97,13 @@ async def abort_heat_soak(db: AsyncSession, item: PrintQueueItem, reason: str, *
         _heaters_off(printer)
     _show_preheating(item.printer_id, False)
     item.status = status
-    item.error_message = reason
-    item.completed_at = utcnow()
+    item.error_message = None if hold else reason
+    item.completed_at = None if hold else utcnow()
     item.preheat_owner = None
     item.preheat_started_at = None
     item.preheat_checked_at = None
     # An explicit retry must repeat the complete soak.
-    item.manual_start = True
+    item.manual_start = not hold
     await db.commit()
 
 
