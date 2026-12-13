@@ -49,7 +49,6 @@ def _fake_variant(*, vid, position, model, attempts=0, trashed=False, file_missi
             file_metadata={"sliced_for_model": model},
             deleted_at="2026-01-01" if trashed else None,
         ),
-        required_filament_types=None,
         filament_overrides=None,
         library_file_id=vid,
         plate_id=None,
@@ -65,7 +64,6 @@ def _fake_item(variants):
         library_file=None,
         library_file_id=None,
         plate_id=None,
-        required_filament_types=None,
         filament_overrides=None,
     )
 
@@ -81,14 +79,13 @@ def test_no_variants_yields_the_items_own_columns():
         library_file_id=7,
         library_file=SimpleNamespace(file_metadata={"sliced_for_model": "H2D"}),
         plate_id=None,
-        required_filament_types='["PLA"]',
         filament_overrides=None,
     )
     candidates = _candidates_for(item)
     assert len(candidates) == 1
     assert candidates[0].target_model == "H2D"
     assert candidates[0].sliced_for == "H2D"
-    assert candidates[0].required_filament_types == '["PLA"]'
+    assert candidates[0].filament_overrides is None
     assert candidates[0].variant is None
 
 
@@ -304,9 +301,8 @@ async def _run_check_queue(ctx, scheduler, finder, waiting_notification=None):
         ),
         patch.object(scheduler, "_find_idle_printer_for_model", finder),
         patch.object(scheduler, "_check_auto_drying", AsyncMock()),
-        # Selection is what's under test — keep AMS recomputation and the
+        # Selection is what's under test — keep the
         # filament-deficit probe out of the way, and never actually dispatch.
-        patch.object(scheduler, "_ensure_ams_mapping", AsyncMock()),
         patch.object(scheduler, "_block_on_filament_deficit", AsyncMock(return_value=False)),
         patch.object(scheduler, "_launch_uploads", MagicMock()),
     ]
@@ -357,7 +353,7 @@ async def test_first_matching_variant_wins_and_is_folded_onto_the_row(queue_db):
     assert item.printer_id == 2, "assigned to the H2C"
     assert item.target_model == "H2C"
     assert item.plate_id == 3
-    assert item.ams_mapping == "[4, 5]"
+    assert item.ams_mapping is None, "the queue never stores a tray assignment; dispatch picks the trays"
     assert item.nozzle_mapping == "[0, 1]"
     assert item.print_time_seconds == 1200, "the estimate now describes what will actually run"
     assert item.waiting_reason is None

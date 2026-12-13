@@ -23,8 +23,6 @@ from backend.app.models.printer import Printer
 from backend.app.models.scheduled_drying import ScheduledDrying
 from backend.app.models.settings import Settings
 from backend.app.models.smart_plug import SmartPlug
-from backend.app.models.spool_assignment import SpoolAssignment
-from backend.app.models.spoolman_slot_assignment import SpoolmanSlotAssignment
 from backend.app.services import drying_preflight
 from backend.app.services.bambu_ftp import (
     UploadCancelled,
@@ -37,9 +35,15 @@ from backend.app.services.bambu_ftp import (
 )
 from backend.app.services.chamber_heat_soak import ChamberHeatSoak, abort_heat_soak, lock_queue_item
 from backend.app.services.filament_deficit import compute_deficit_for_queue_item
-from backend.app.services.filament_label import load_label_lookups, resolve_label
-from backend.app.services.filament_matcher import PIN_UNUSABLE, JobSlot, SlotMatch, build_ams_mapping, match_slots
-from backend.app.services.filament_requirements import canonical_filament_type
+from backend.app.services.filament_match_service import (
+    assign_trays,
+    check_fit,
+    fit_reason,
+    is_fit_reason,
+    job_slots,
+    unmatched_slots,
+)
+from backend.app.services.filament_matcher import JobSlot
 from backend.app.services.ha_sensor_manager import ha_sensor_manager
 from backend.app.services.notification_service import notification_service
 from backend.app.services.printer_manager import (
@@ -63,18 +67,6 @@ from backend.app.utils.local_time import utcnow_naive
 from backend.app.utils.printer_models import is_gcode_compatible, normalize_printer_model
 
 logger = logging.getLogger(__name__)
-
-# Hold message for a job whose slots have no tray on the printer; see _material_unavailable_reason.
-MATERIAL_UNAVAILABLE_PREFIX = "Material not available:"
-
-
-@dataclass(slots=True)
-class ItemMatch:
-    """What matching a queue item on a printer produced: the AMS mapping, or why it must wait."""
-
-    mapping: list[int] | None = None
-    reason: str | None = None
-
 
 # Bambu firmware states that mean the project_file has actually been accepted
 # and the printer is now processing / running / paused mid-print. Used by the
@@ -159,7 +151,6 @@ class _ModelCandidate:
 
     target_model: str | None
     sliced_for: str | None
-    required_filament_types: str | None
     filament_overrides: str | None
     variant: "PrintQueueVariant | None" = None
     # Where the 3MF for this candidate comes from, so its slots can be read.
@@ -199,7 +190,36 @@ async def _defer_incompatible_dispatch(
     reason = _incompatible_sliced_model_reason(sliced_for_model, printer)
     if not reason:
         return False
+    return await _defer_dispatch(
+        db,
+        item,
+        printer,
+        reason,
+        heat_soak_complete=heat_soak_complete,
+        stop_retry=heat_soak_complete,
+        remote_path=remote_path,
+        ftp_timeout=ftp_timeout,
+        transient_library_paths=transient_library_paths,
+    )
 
+
+async def _defer_dispatch(
+    db: AsyncSession,
+    item: PrintQueueItem,
+    printer,
+    reason: str,
+    *,
+    heat_soak_complete: bool = False,
+    stop_retry: bool = False,
+    remote_path: str | None = None,
+    ftp_timeout: int | None = None,
+    transient_library_paths: list[Path] | None = None,
+) -> bool:
+    """Return a job to the queue, pending and held with ``reason``, and clean up an uploaded file.
+
+    ``stop_retry`` also sets ``manual_start`` and ``error_message`` so a heat-soak handoff does not
+    immediately try the same bad target. Always returns True so callers can ``return`` on it.
+    """
     current = await lock_queue_item(db, item.id)
     if heat_soak_complete:
         owns_handoff = bool(
@@ -213,7 +233,7 @@ async def _defer_incompatible_dispatch(
 
     if owns_handoff:
         current.waiting_reason = reason
-        if heat_soak_complete:
+        if stop_retry:
             # The heat-soak finalizer returns this item to pending and turns
             # its heaters off. It must not immediately try the same bad target.
             current.manual_start = True
@@ -292,7 +312,6 @@ def _candidates_for(item: PrintQueueItem) -> list[_ModelCandidate]:
             _ModelCandidate(
                 target_model=item.target_model,
                 sliced_for=_sliced_for_model(getattr(item, "archive", None), getattr(item, "library_file", None)),
-                required_filament_types=item.required_filament_types,
                 filament_overrides=item.filament_overrides,
                 archive_id=item.archive_id,
                 library_file_id=item.library_file_id,
@@ -312,7 +331,6 @@ def _candidates_for(item: PrintQueueItem) -> list[_ModelCandidate]:
         _ModelCandidate(
             target_model=v.target_model,
             sliced_for=_sliced_for_model(None, v.library_file),
-            required_filament_types=v.required_filament_types,
             filament_overrides=v.filament_overrides,
             variant=v,
             library_file_id=v.library_file_id,
@@ -367,25 +385,6 @@ def _candidate_model_label(candidates: list[_ModelCandidate]) -> str | None:
     if not models:
         return None
     return " or ".join(models)
-
-
-def _mapping_is_all_unresolved(mapping: list | None) -> bool:
-    """True if ``mapping`` is a non-empty list whose every entry is the
-    unresolved sentinel (-1 / None) — i.e. no required slot ever matched a tray.
-
-    Such a mapping is a bug artifact: a frontend status-load race can serialize
-    ``[-1]`` before the printer's AMS trays are known (#2589). It must be
-    recomputed from live status at dispatch rather than trusted, otherwise it
-    reaches the print command and is silently downgraded to external-spool mode.
-
-    A partially-resolved mapping (``[-1, -1, 5]`` where slot 3 matched, or a
-    padding ``-1`` for a slot this plate does not print) is NOT unresolved. An
-    explicit external selection (``>= 254``) is NOT unresolved either — those
-    keep their meaning.
-    """
-    if not isinstance(mapping, list) or not mapping:
-        return False
-    return all(t is None or (isinstance(t, int) and t < 0) for t in mapping)
 
 
 def _nozzle_info_by_id(status) -> dict[int, dict]:
@@ -891,28 +890,6 @@ class PrintScheduler:
                     skip_reasons["manual_start"] = skip_reasons.get("manual_start", 0) + 1
                     continue
 
-                # A safe-default job without readable per-slot metadata cannot
-                # prove material/colour compatibility. Keep it pending rather
-                # than silently degrading to the legacy type-only mapper.
-                match_preference = getattr(item, "force_color_match", None)
-                has_source_row = bool(getattr(item, "archive", None) or getattr(item, "library_file", None))
-                metadata_required = match_preference is True or (
-                    match_preference is False
-                    and bool(getattr(item, "archive_id", None) or getattr(item, "library_file_id", None))
-                    and not has_source_row
-                )
-                if (
-                    type(match_preference) is bool
-                    and not getattr(item, "variants", None)
-                    and metadata_required
-                    and not self._has_verifiable_filament_metadata(item)
-                ):
-                    waiting_reason = "Material/colour metadata unavailable; cannot verify a safe filament match"
-                    if item.waiting_reason != waiting_reason:
-                        item.waiting_reason = waiting_reason
-                        await db.commit()
-                    continue
-
                 if item.printer_id:
                     sliced_for_model = _sliced_for_model(item.archive, item.library_file)
                     waiting_reason = _incompatible_sliced_model_reason(sliced_for_model, item.printer)
@@ -1019,10 +996,10 @@ class PrintScheduler:
                             )
                             continue
 
-                    # Printer-targeted jobs run the same matcher as model-assigned
+                    # Printer-targeted jobs get the same fit check as model-assigned
                     # jobs: every slot needs a tray that passes its checks, or the
                     # job waits with a message naming what is missing.
-                    if not await self._hold_or_map(db, item, item.printer_id):
+                    if not await self._apply_fit(db, item, item.printer_id):
                         continue
 
                     # Filament-deficit pre-dispatch check (#1496). If the
@@ -1089,22 +1066,13 @@ class PrintScheduler:
                         )
 
                     for candidate in candidates:
-                        # Parse required filament types if present
-                        required_types = None
-                        if candidate.required_filament_types:
-                            try:
-                                required_types = json.loads(candidate.required_filament_types)
-                            except json.JSONDecodeError:
-                                pass  # Ignore malformed filament types; treat as no constraint
-
-                        # The candidate's slots: its 3MF with the queue item's overrides applied
-                        job_slots = await self._job_slots(
+                        # The candidate's slots: its 3MF with the queue item's per-slot settings
+                        candidate_slots = await job_slots(
                             db,
                             archive_id=candidate.archive_id,
                             library_file_id=candidate.library_file_id,
                             plate_id=candidate.plate_id,
                             filament_overrides=candidate.filament_overrides,
-                            queue_default=getattr(item, "force_color_match", True) is not False,
                         )
 
                         # Cross-model safety gate (#2578): never hand a 3MF sliced
@@ -1127,9 +1095,8 @@ class PrintScheduler:
                             db,
                             candidate.target_model,
                             busy_printers | set(interlocked),
-                            required_types,
                             item.target_location,
-                            job_slots=job_slots,
+                            job_slots=candidate_slots,
                             require_plate_clear=require_plate_clear,
                         )
                         if match_id:
@@ -1216,8 +1183,8 @@ class PrintScheduler:
                             db=db,
                         )
 
-                        # Re-run the matcher on the chosen printer for the final mapping.
-                        if not await self._hold_or_map(db, item, printer_id):
+                        # Re-check the fit on the chosen printer.
+                        if not await self._apply_fit(db, item, printer_id):
                             continue
 
                         # Filament-deficit pre-dispatch check (#1496).
@@ -1276,26 +1243,21 @@ class PrintScheduler:
             # but deferred by a full pool.
             return bool(dispatch_ids) or bool(self._inflight)
 
-    async def _hold_or_map(self, db: AsyncSession, item: PrintQueueItem, printer_id: int) -> bool:
-        """Match the item's slots on the printer. False (and held) when a slot has no tray.
+    async def _apply_fit(self, db: AsyncSession, item: PrintQueueItem, printer_id: int) -> bool:
+        """Check that the printer can give every slot a tray. False (and held) when it cannot.
 
-        On success the item carries the AMS mapping and an earlier material hold is cleared.
+        Compatibility only: nothing is assigned here, dispatch picks the trays. A fit hold is set
+        or cleared; any other waiting reason (drying, nozzle, busy) belongs to its own gate.
         """
-        match = await self._match_item(db, printer_id, item)
-        if match.reason:
-            if item.waiting_reason != match.reason:
-                item.waiting_reason = match.reason
+        reason = await check_fit(db, printer_id, await self._item_slots(db, item))
+        if reason:
+            if item.waiting_reason != reason:
+                item.waiting_reason = reason
                 await db.commit()
-            logger.info("Queue item %s waits on printer %s: %s", item.id, printer_id, match.reason)
+            logger.info("Queue item %s waits on printer %s: %s", item.id, printer_id, reason)
             return False
-        if item.waiting_reason and item.waiting_reason.startswith(MATERIAL_UNAVAILABLE_PREFIX):
-            # Only our own hold; drying, nozzle and other reasons belong to their own gates.
+        if is_fit_reason(item.waiting_reason):
             item.waiting_reason = None
-            await db.commit()
-        mapping = json.dumps(match.mapping) if match.mapping else None
-        if mapping and item.ams_mapping != mapping:
-            item.ams_mapping = mapping
-            logger.info("Queue item %s: AMS mapping for printer %s: %s", item.id, printer_id, match.mapping)
             await db.commit()
         return True
 
@@ -1422,7 +1384,6 @@ class PrintScheduler:
         db: AsyncSession,
         model: str,
         exclude_ids: set[int],
-        required_filament_types: list[str] | None = None,
         target_location: str | None = None,
         job_slots: list[JobSlot] | None = None,
         require_plate_clear: bool = True,
@@ -1433,12 +1394,10 @@ class PrintScheduler:
             db: Database session
             model: Printer model to match (e.g., "X1C", "P1S")
             exclude_ids: Printer IDs to exclude (already busy)
-            required_filament_types: Optional list of filament types needed (e.g., ["PLA", "PETG"]).
-                                     Only used when ``job_slots`` is empty: a printer must then have
-                                     every type loaded.
             target_location: Optional location filter. If provided, only printers in this location are considered.
             job_slots: The job's filament slots with their per-slot checks. A printer is only
-                       eligible when ``match_slots`` finds a tray for every slot.
+                       eligible when every slot can be given a tray; without slots there is no
+                       material constraint.
 
         Returns:
             Tuple of (printer_id, waiting_reason):
@@ -1467,11 +1426,10 @@ class PrintScheduler:
         # Track reasons for skipping printers
         printers_busy = []
         printers_offline = []
-        printers_missing_filament: list[tuple[str, list[str]]] = []  # required types only
         missing_slots: dict[int, tuple[JobSlot, bool]] = {}  # slot_id -> (slot, show nozzle side)
 
         def lacks_slots(printer_id: int) -> bool:
-            unmatched = self._unmatched_slots(printer_id, job_slots)
+            unmatched = unmatched_slots(printer_id, job_slots)
             missing_slots.update({slot.slot_id: (slot, show_nozzle) for slot, show_nozzle in unmatched})
             return bool(unmatched)
 
@@ -1501,12 +1459,6 @@ class PrintScheduler:
                 if lacks_slots(printer.id):
                     logger.debug("Skipping printer %s (%s) - no tray for every slot", printer.id, printer.name)
                     continue
-            elif required_filament_types:
-                missing = self._get_missing_filament_types(printer.id, required_filament_types)
-                if missing:
-                    printers_missing_filament.append((printer.name, missing))
-                    logger.debug("Skipping printer %s (%s) - missing filaments: %s", printer.id, printer.name, missing)
-                    continue
 
             return printer.id, None
 
@@ -1517,10 +1469,7 @@ class PrintScheduler:
             # so say "Busy" rather than naming a filament that is already loaded somewhere.
             reasons.append(f"{BUSY_PREFIX} {', '.join(printers_busy)}")
         elif missing_slots:
-            reasons.append(await self._material_unavailable_reason(db, list(missing_slots.values())))
-        if printers_missing_filament:
-            names_and_missing = [f"{name} (needs {', '.join(missing)})" for name, missing in printers_missing_filament]
-            reasons.append(f"Waiting for filament: {'; '.join(names_and_missing)}")
+            reasons.append(await fit_reason(db, list(missing_slots.values())))
         if printers_offline:
             reasons.append(f"Offline: {', '.join(printers_offline)}")
 
@@ -1536,112 +1485,6 @@ class PrintScheduler:
         """
         parts = [p.strip() for p in waiting_reason.split(" | ")]
         return all(p.startswith(BUSY_PREFIX) for p in parts)
-
-    @staticmethod
-    def _has_verifiable_filament_metadata(item: PrintQueueItem) -> bool:
-        """Return whether a safe-default job has usable per-slot requirements."""
-        if not item.filament_overrides:
-            return False
-        try:
-            overrides = json.loads(item.filament_overrides)
-        except (json.JSONDecodeError, TypeError):
-            return False
-        return (
-            bool(overrides)
-            and isinstance(overrides, list)
-            and all(
-                isinstance(override, dict)
-                and isinstance(override.get("slot_id"), int)
-                and bool(override.get("type"))
-                and bool(override.get("color"))
-                for override in overrides
-            )
-        )
-
-    @staticmethod
-    def _get_filament_overrides(item: PrintQueueItem) -> list[dict]:
-        """Parse valid per-slot filament requirements persisted on a queue item."""
-        return PrintScheduler._parse_filament_overrides(
-            item.filament_overrides, getattr(item, "force_color_match", True) is not False
-        )
-
-    @staticmethod
-    def _parse_filament_overrides(raw: str | None, queue_default: bool) -> list[dict]:
-        """Parse persisted per-slot overrides, resolving both match flags on every slot.
-
-        A slot's colour flag is its own ``force_color_match``, else ``queue_default``. Its finish
-        flag is its own ``force_finish_match``, else the slot's colour flag, so rows written before
-        the finish flag existed keep the colour state they had.
-        """
-        if not raw:
-            return []
-        try:
-            overrides = json.loads(raw)
-        except (json.JSONDecodeError, TypeError):
-            return []
-        if not isinstance(overrides, list):
-            return []
-        normalized = []
-        for override in overrides:
-            if not isinstance(override, dict):
-                continue
-            # Legacy or externally-written rows may contain null/string/int
-            # values. Only a literal boolean is authoritative; malformed
-            # values fall back to the default.
-            color_flag = override.get("force_color_match")
-            if type(color_flag) is not bool:
-                color_flag = queue_default
-            finish_flag = override.get("force_finish_match")
-            if type(finish_flag) is not bool:
-                finish_flag = color_flag
-            normalized.append({**override, "force_color_match": color_flag, "force_finish_match": finish_flag})
-        return normalized
-
-    @classmethod
-    def _get_force_color_overrides(cls, item: PrintQueueItem) -> list[dict]:
-        """Parse the exact-colour requirements persisted on a queue item."""
-        return [override for override in cls._get_filament_overrides(item) if override.get("force_color_match")]
-
-    def _get_missing_filament_types(self, printer_id: int, required_types: list[str]) -> list[str]:
-        """Get the list of required filament types that are not loaded on the printer.
-
-        Args:
-            printer_id: The printer ID
-            required_types: List of filament types needed (e.g., ["PLA", "PETG"])
-
-        Returns:
-            List of missing filament types (empty if all are loaded)
-        """
-        status = printer_manager.get_status(printer_id)
-        if not status:
-            return required_types  # Can't determine, assume all missing
-
-        # Collect all filament types loaded on this printer (AMS units + external spool)
-        # Use canonical types so equivalence groups (e.g. PA-CF/PA12-CF/PAHT-CF) match.
-        loaded_types: set[str] = set()
-
-        # Check AMS units (stored in raw_data["ams"])
-        ams_data = status.raw_data.get("ams", [])
-        if ams_data:
-            for ams_unit in ams_data:
-                for tray in ams_unit.get("tray", []):
-                    tray_type = tray.get("tray_type")
-                    if tray_type:
-                        loaded_types.add(canonical_filament_type(tray_type))
-
-        # Check external spool(s) (virtual tray, stored in raw_data["vt_tray"] as list)
-        for vt in status.raw_data.get("vt_tray") or []:
-            vt_type = vt.get("tray_type")
-            if vt_type:
-                loaded_types.add(canonical_filament_type(vt_type))
-
-        # Find which required types are missing (using canonical type for equivalence)
-        missing = []
-        for req_type in required_types:
-            if canonical_filament_type(req_type) not in loaded_types:
-                missing.append(req_type)
-
-        return missing
 
     def _resolve_variant(self, item: PrintQueueItem, candidate: _ModelCandidate) -> None:
         """Fold the winning candidate's file and settings onto the queue row (#671).
@@ -1673,543 +1516,22 @@ class PrintScheduler:
 
         item.target_model = variant.target_model
         item.plate_id = variant.plate_id
-        item.ams_mapping = variant.ams_mapping
         item.nozzle_mapping = variant.nozzle_mapping
         item.filament_overrides = variant.filament_overrides
-        item.required_filament_types = variant.required_filament_types
         if variant.print_time_seconds is not None:
             # The row carried the shortest candidate's estimate so the Timeline had
             # something before a printer was known; now that one is chosen, record what is
             # actually going to run so history and the ETA agree with reality.
             item.print_time_seconds = variant.print_time_seconds
 
-    async def _ensure_ams_mapping(self, db: AsyncSession, printer_id: int, item: PrintQueueItem) -> None:
-        """Ensure the queue item carries a usable AMS mapping before dispatch.
-
-        Recomputes from live printer status when the stored mapping is missing OR
-        unresolved (all -1). A stored all-[-1] mapping is a bug artifact — a
-        frontend status-load race can serialize [-1] before the printer's AMS
-        trays are known (#2589) — and must not be trusted: downstream it would be
-        silently downgraded to external-spool mode and print against an empty
-        feed. A resolved mapping (including manual overrides, or a partially
-        padded one) is left untouched.
-
-        When recompute cannot resolve it either (no compatible tray loaded), the
-        bogus [-1] is cleared to None so it is not later mistaken for an explicit
-        external selection; the print command then keeps use_ams=True and the
-        firmware surfaces a clear AMS-mapping error instead of silently printing
-        to the empty external feed.
-        """
-        stored_mapping: list | None = None
-        if item.ams_mapping:
-            try:
-                stored_mapping = json.loads(item.ams_mapping)
-            except (json.JSONDecodeError, TypeError):
-                stored_mapping = None
-
-        # Already resolved (present and not all-unresolved) — keep as-is so a
-        # user's manual mapping is never overwritten.
-        if item.ams_mapping and not _mapping_is_all_unresolved(stored_mapping):
-            return
-
-        computed_mapping = (await self._match_item(db, printer_id, item)).mapping
-        if computed_mapping and not _mapping_is_all_unresolved(computed_mapping):
-            item.ams_mapping = json.dumps(computed_mapping)
-            logger.info(
-                "Queue item %s: Computed AMS mapping for printer %s: %s",
-                item.id,
-                printer_id,
-                computed_mapping,
-            )
-            await db.commit()
-        elif _mapping_is_all_unresolved(stored_mapping):
-            logger.warning(
-                "Queue item %s: stored ams_mapping %s is unresolved and could not be recomputed "
-                "from live status on printer %s; clearing it so dispatch does not treat it as external",
-                item.id,
-                stored_mapping,
-                printer_id,
-            )
-            item.ams_mapping = None
-            await db.commit()
-
-    @staticmethod
-    def _fts_installed(status) -> bool:
-        # Filament Track Switch (FTS): when installed it routes any AMS slot to either
-        # extruder, so the matcher's nozzle position check must not apply. Otherwise a
-        # print on one nozzle can't use a spool loaded in an AMS on the *other* nozzle
-        # (the H2C + FTS wrong-filament bug, #2186).
-        return bool(getattr(getattr(status, "fila_switch", None), "installed", False))
-
-    def _unmatched_slots(self, printer_id: int, job_slots: list[JobSlot] | None) -> list[tuple[JobSlot, bool]]:
-        """Slots with no tray on the printer, each with whether to name its nozzle side.
-
-        The pure eligibility test for choosing a printer: no pins and no tie-break, since neither
-        changes whether every slot can be given a tray.
-        """
-        if not job_slots:
-            return []
-        status = printer_manager.get_status(printer_id)
-        fts_installed = self._fts_installed(status) if status else False
-        trays = self._build_loaded_filaments(status) if status else []
-        matches = match_slots(job_slots, trays, fts_installed=fts_installed)
-        return [(m.slot, m.slot.nozzle_id is not None and not fts_installed) for m in matches if m.tray is None]
-
-    async def _material_unavailable_reason(self, db: AsyncSession, entries: list[tuple[JobSlot, bool]]) -> str:
-        """``Material not available: {label}, ...`` for slots that have no tray.
-
-        The label leaves out the finish and the colour when that check is off for the slot, and
-        the nozzle side (extruder 1 is the left nozzle, 0 the right) is added on dual-nozzle jobs.
-        It does not say which check failed.
-        """
-        entries = sorted(entries, key=lambda e: e[0].slot_id)
-        finish = [s.tray_info_idx if s.match_finish else None for s, _ in entries]
-        colour = [s.color if s.match_colour else None for s, _ in entries]
-        lookups = await load_label_lookups(db, finish, colour)
-        labels: list[str] = []
-        for (slot, show_nozzle), idx, color in zip(entries, finish, colour, strict=True):
-            label = resolve_label(slot.type, idx, color, lookups) or f"Slot {slot.slot_id}"
-            if show_nozzle:
-                label += " (Left Nozzle)" if slot.nozzle_id == 1 else " (Right Nozzle)"
-            if label not in labels:
-                labels.append(label)
-        return f"{MATERIAL_UNAVAILABLE_PREFIX} {', '.join(labels)}"
-
-    async def _prefer_lowest_key(self, db: AsyncSession, printer_id: int, status, trays: list[dict]):
-        """Tie-break key for the "Prefer Lowest Remaining Filament" setting, or None when it is off."""
-        prefer_lowest = await self._get_bool_setting(db, "prefer_lowest_filament")
-
-        # Gate prefer_lowest on the printer's AMS Filament Backup state (#1766).
-        # Without backup, the printer will not switch to a second spool when the
-        # picked one runs out — so sorting toward the lowest leaves the print
-        # at risk of running dry mid-job. None (unknown / A1 family) preserves
-        # today's behaviour intentionally.
-        if prefer_lowest and status.ams_filament_backup is False:
-            logger.info("[prefer-lowest] skipped (AMS Backup OFF on printer %s)", printer_id)
-            prefer_lowest = False
-        if not prefer_lowest:
-            return None
-
-        # Surface Grove Control's inventory-side remaining for each slot that's bound to a
-        # tracked spool, so the sort beats the MQTT-only blind spot (#1508).
-        inventory_remain_overrides = await self._build_inventory_remain_overrides(db, printer_id, trays)
-        return lambda tray: self._prefer_lowest_sort_key(tray, inventory_remain_overrides)
-
-    async def match_filaments(
-        self,
-        db: AsyncSession,
-        printer_id: int,
-        job_slots: list[JobSlot],
-        pins: dict[int, int] | None = None,
-    ) -> list[SlotMatch] | None:
-        """Match the job's slots to the trays loaded on a printer: the one matcher call.
-
-        Used for the final AMS mapping at dispatch and by the preview endpoint. ``None`` when
-        the printer's status is unavailable.
-        """
-        status = printer_manager.get_status(printer_id)
-        if not status:
-            logger.warning("Cannot match filaments: printer %s status unavailable", printer_id)
-            return None
-        trays = self._build_loaded_filaments(status)
-        prefer_key = await self._prefer_lowest_key(db, printer_id, status, trays)
-        return match_slots(
-            job_slots,
-            trays,
-            pins=pins,
-            fts_installed=self._fts_installed(status),
-            prefer_key=prefer_key,
-        )
-
-    async def _job_slots(
-        self,
-        db: AsyncSession,
-        *,
-        archive_id: int | None,
-        library_file_id: int | None,
-        plate_id: int | None,
-        filament_overrides: str | None,
-        queue_default: bool,
-    ) -> list[JobSlot]:
-        """The job's slots: the 3MF's own filaments, with the queue item's overrides and flags applied.
-
-        An override replaces a slot's type and colour. The finish and nozzle always come from the
-        3MF. Without a readable 3MF the persisted overrides alone describe the slots.
-        """
-        requirements = await self._get_filament_requirements(
-            db, archive_id=archive_id, library_file_id=library_file_id, plate_id=plate_id
-        )
-        overrides = {
-            o["slot_id"]: o
-            for o in self._parse_filament_overrides(filament_overrides, queue_default)
-            if isinstance(o.get("slot_id"), int)
-        }
-        by_slot = {r["slot_id"]: r for r in requirements or []}
-        slots = []
-        for slot_id in sorted(set(by_slot) | set(overrides)):
-            req = by_slot.get(slot_id, {})
-            override = overrides.get(slot_id, {})
-            slots.append(
-                JobSlot(
-                    slot_id=slot_id,
-                    type=override.get("type") or req.get("type") or "",
-                    tray_info_idx=req.get("tray_info_idx") or "",
-                    color=override.get("color") or req.get("color") or "",
-                    nozzle_id=req.get("nozzle_id"),
-                    match_finish=override.get("force_finish_match", queue_default),
-                    match_colour=override.get("force_color_match", queue_default),
-                )
-            )
-        return slots
-
-    async def preview_match(
-        self,
-        db: AsyncSession,
-        printer_id: int,
-        *,
-        archive_id: int | None,
-        library_file_id: int | None,
-        plate_id: int | None,
-        slot_flags: list[dict],
-        pins: dict[int, int],
-    ) -> list[SlotMatch] | None:
-        """What the matcher would pick for a file on a printer, for the print dialog.
-
-        ``slot_flags`` are per-slot ``force_color_match`` / ``force_finish_match`` dicts; a slot
-        without an entry has both checks on. The result is exactly what the scheduler would use.
-        """
-        slots = await self._job_slots(
-            db,
-            archive_id=archive_id,
-            library_file_id=library_file_id,
-            plate_id=plate_id,
-            filament_overrides=json.dumps(slot_flags),
-            queue_default=True,
-        )
-        return await self._match_with_pins(db, printer_id, slots, pins)
-
-    async def _match_with_pins(
-        self, db: AsyncSession, printer_id: int, slots: list[JobSlot], pins: dict[int, int]
-    ) -> list[SlotMatch] | None:
-        """Match with manual picks, shared by dispatch and the preview so they always agree.
-
-        A pin is honoured only for a slot whose finish and colour checks are both off. A pin that
-        no longer fits its slot is dropped and the slot is matched normally.
-        """
-        manual = {s.slot_id for s in slots if not (s.match_finish or s.match_colour)}
-        pins = {k: v for k, v in pins.items() if k in manual}
-        matches = await self.match_filaments(db, printer_id, slots, pins)
-        unusable = {m.slot.slot_id for m in matches or [] if m.reason == PIN_UNUSABLE}
-        if unusable:
-            matches = await self.match_filaments(
-                db, printer_id, slots, {k: v for k, v in pins.items() if k not in unusable}
-            )
-        return matches
-
     async def _item_slots(self, db: AsyncSession, item: PrintQueueItem) -> list[JobSlot]:
-        return await self._job_slots(
+        return await job_slots(
             db,
             archive_id=item.archive_id,
             library_file_id=item.library_file_id,
             plate_id=item.plate_id,
             filament_overrides=item.filament_overrides,
-            queue_default=getattr(item, "force_color_match", True) is not False,
         )
-
-    async def _match_item(self, db: AsyncSession, printer_id: int, item: PrintQueueItem) -> "ItemMatch":
-        """Match a queue item's slots on a printer and return the AMS mapping or the hold reason.
-
-        A tray the user stored in ``ams_mapping`` is kept (as a pin) for a slot whose finish and
-        colour checks are both off; every other slot is matched afresh. A stored tray that no
-        longer fits its slot is dropped so the slot is matched normally.
-        """
-        slots = await self._item_slots(db, item)
-        if not slots:
-            logger.debug("No filament requirements found for queue item %s", item.id)
-            return ItemMatch()
-
-        stored: list = []
-        if item.ams_mapping:
-            try:
-                stored = json.loads(item.ams_mapping)
-            except (json.JSONDecodeError, TypeError):
-                stored = []
-        pins = {
-            s.slot_id: stored[s.slot_id - 1]
-            for s in slots
-            if isinstance(stored, list)
-            and 0 < s.slot_id <= len(stored)
-            and type(stored[s.slot_id - 1]) is int
-            and stored[s.slot_id - 1] >= 0
-        }
-        matches = await self._match_with_pins(db, printer_id, slots, pins)
-        if matches is None:
-            return ItemMatch()
-
-        fts_installed = self._fts_installed(printer_manager.get_status(printer_id))
-        unmatched = [(m.slot, m.slot.nozzle_id is not None and not fts_installed) for m in matches if m.tray is None]
-        reason = await self._material_unavailable_reason(db, unmatched) if unmatched else None
-        return ItemMatch(mapping=build_ams_mapping(matches), reason=reason)
-
-    async def _get_filament_requirements(
-        self,
-        db: AsyncSession,
-        *,
-        archive_id: int | None,
-        library_file_id: int | None,
-        plate_id: int | None,
-    ) -> list[dict] | None:
-        """Resolve the 3MF behind a queue item or candidate and parse the per-slot
-        filament requirements out of it. Thin DB-resolver wrapper around
-        ``filament_requirements.extract_filament_requirements`` so the VP
-        queue-mode write path (#1188) can reuse the same parser at upload
-        time.
-        """
-        from backend.app.services.filament_requirements import extract_filament_requirements
-
-        file_path: Path | None = None
-        if archive_id:
-            result = await db.execute(select(PrintArchive).where(PrintArchive.id == archive_id))
-            archive = result.scalar_one_or_none()
-            if archive:
-                file_path = settings.base_dir / archive.file_path
-        elif library_file_id:
-            result = await db.execute(LibraryFile.active().where(LibraryFile.id == library_file_id))
-            library_file = result.scalar_one_or_none()
-            if library_file:
-                lib_path = Path(library_file.file_path)
-                file_path = lib_path if lib_path.is_absolute() else settings.base_dir / library_file.file_path
-
-        if not file_path or not file_path.exists():
-            return None
-
-        filaments = extract_filament_requirements(file_path, plate_id=plate_id)
-        return filaments if filaments else None
-
-    def _build_loaded_filaments(self, status) -> list[dict]:
-        """Build list of loaded filaments from printer status.
-
-        Args:
-            status: PrinterState from printer_manager
-
-        Returns:
-            List of loaded filament dicts with type, color, ams_id, tray_id, global_tray_id
-        """
-        filaments = []
-
-        # Get ams_extruder_map for dual-nozzle printers (H2D, H2D Pro)
-        ams_extruder_map = status.raw_data.get("ams_extruder_map", {})
-
-        # Parse AMS units from raw_data
-        ams_data = status.raw_data.get("ams", [])
-        for ams_unit in ams_data:
-            ams_id = int(ams_unit.get("id", 0))
-            trays = ams_unit.get("tray", [])
-            is_ht = len(trays) == 1  # AMS-HT has single tray
-
-            for tray in trays:
-                tray_type = tray.get("tray_type")
-                if tray_type:
-                    tray_id = int(tray.get("id", 0))
-                    tray_color = tray.get("tray_color", "")
-                    # tray_info_idx identifies the specific spool (e.g., "GFA00", "P4d64437")
-                    tray_info_idx = tray.get("tray_info_idx", "")
-                    # Normalize color: add hash, keep the alpha byte
-                    color = self._normalize_color(tray_color)
-                    # Calculate global tray ID
-                    # AMS-HT units have IDs starting at 128 with a single tray
-                    global_tray_id = ams_id if ams_id >= 128 else ams_id * 4 + tray_id
-
-                    filaments.append(
-                        {
-                            "type": tray_type,
-                            "color": color,
-                            "tray_info_idx": tray_info_idx,
-                            "ams_id": ams_id,
-                            "tray_id": tray_id,
-                            "is_ht": is_ht,
-                            "is_external": False,
-                            "global_tray_id": global_tray_id,
-                            "extruder_id": ams_extruder_map.get(str(ams_id)),
-                            "remain": tray.get("remain", -1),
-                        }
-                    )
-
-        # Check external spool(s) (vt_tray is a list)
-        for idx, vt in enumerate(status.raw_data.get("vt_tray") or []):
-            if vt.get("tray_type"):
-                color = self._normalize_color(vt.get("tray_color", ""))
-                tray_id = int(vt.get("id", 254))
-                filaments.append(
-                    {
-                        "type": vt["tray_type"],
-                        "color": color,
-                        "tray_info_idx": vt.get("tray_info_idx", ""),
-                        "ams_id": -1,
-                        "tray_id": idx,
-                        "is_ht": False,
-                        "is_external": True,
-                        "global_tray_id": tray_id,
-                        "extruder_id": (255 - tray_id) if ams_extruder_map else None,
-                        "remain": vt.get("remain", -1),
-                    }
-                )
-
-        return filaments
-
-    def _normalize_color(self, color: str | None) -> str:
-        """Normalize color to #RRGGBB, or #RRGGBBAA when the printer reports an alpha byte.
-
-        The alpha byte matters: a clear spool (alpha 00) is not the same as a black one.
-        """
-        if not color:
-            return "#808080"
-        hex_color = color.replace("#", "")[:8]
-        return f"#{hex_color}"
-
-    async def _build_inventory_remain_overrides(
-        self, db: AsyncSession, printer_id: int, loaded: list[dict]
-    ) -> dict[int, float]:
-        """Return ``{global_tray_id: remaining_grams}`` for AMS slots the user
-        has bound to an inventory spool — Grove Control-side or Spoolman-side.
-
-        The MQTT ``remain`` field on a tray is the printer firmware's
-        RFID-decremented value, which has two limitations the "Prefer Lowest
-        Remaining Filament" feature has been ignoring (#1508):
-
-        - it's only meaningful for Bambu RFID spools; everything else reports
-          ``-1`` (then clamped to a sentinel), so multiple non-RFID trays
-          compare equal and the sort collapses to AMS-slot order — the user
-          who's curating inventory weights gets the lower-slot pick instead
-          of the lower-remaining pick;
-        - even when set, it's the *printer's* counter, not Grove Control's
-          ``label_weight - weight_used`` (internal mode) or Spoolman's
-          ``remaining_weight`` (Spoolman mode) — the two diverge any time the
-          user re-spools, swaps cardboard, or runs a print outside Grove Control.
-
-        When the user has bound a spool to a slot, their own inventory
-        tracking is authoritative; this helper surfaces that value so the
-        sort can prefer it. Slots without a binding are absent from the
-        returned map — the caller then falls back to MQTT ``remain`` for
-        those, preserving the pre-#1508 behaviour for un-tracked spools.
-
-        Returns an empty map on any failure (no inventory bindings, DB
-        error, Spoolman unreachable). A best-effort lookup; "Prefer Lowest"
-        is a preference, not a guarantee.
-        """
-        if not loaded:
-            return {}
-        # External / virtual-tray slots are tracked separately from AMS — skip
-        # them so a VT-loaded spool doesn't accidentally inherit a tracked
-        # AMS binding (the tables use ams_id 254/255 for VT, but the cross
-        # match is fiddly and out of scope for this fix).
-        tracked_slots = [(f["ams_id"], f["tray_id"], f["global_tray_id"]) for f in loaded if not f.get("is_external")]
-        if not tracked_slots:
-            return {}
-
-        is_spoolman = await self._is_spoolman_mode(db)
-        overrides: dict[int, float] = {}
-
-        if is_spoolman:
-            result = await db.execute(
-                select(SpoolmanSlotAssignment).where(SpoolmanSlotAssignment.printer_id == printer_id)
-            )
-            assignments = list(result.scalars().all())
-            by_slot = {(a.ams_id, a.tray_id): a.spoolman_spool_id for a in assignments}
-            from backend.app.services.filament_deficit import _spoolman_remaining_grams
-
-            for ams_id, tray_id, gtid in tracked_slots:
-                spoolman_id = by_slot.get((ams_id, tray_id))
-                if spoolman_id is None:
-                    continue
-                grams = await _spoolman_remaining_grams(spoolman_id)
-                if grams is not None:
-                    overrides[gtid] = grams
-            return overrides
-
-        # Internal inventory mode (default). selectinload matches the pattern
-        # used elsewhere (inventory.py, spoolman.py routes) — a single query
-        # plus an eager-loaded relationship rather than an explicit join, so
-        # the row-attribute shape is exactly what those routes already rely on.
-        result = await db.execute(
-            select(SpoolAssignment)
-            .options(selectinload(SpoolAssignment.spool))
-            .where(SpoolAssignment.printer_id == printer_id)
-        )
-        assignments = list(result.scalars().all())
-        by_slot = {(a.ams_id, a.tray_id): a.spool for a in assignments}
-        for ams_id, tray_id, gtid in tracked_slots:
-            spool = by_slot.get((ams_id, tray_id))
-            if spool is None:
-                continue
-            label = float(spool.label_weight or 0)
-            used = float(spool.weight_used or 0)
-            overrides[gtid] = max(0.0, label - used)
-        return overrides
-
-    @staticmethod
-    async def _is_spoolman_mode(db: AsyncSession) -> bool:
-        """Mirror of ``filament_deficit._is_spoolman_mode`` — kept private
-        here to avoid making this module import-dependent on that private
-        helper's signature."""
-        try:
-            from backend.app.api.routes.settings import get_setting
-
-            v = await get_setting(db, "spoolman_enabled")
-            return bool(v) and v.lower() == "true"
-        except Exception:
-            return False
-
-    @staticmethod
-    def _slot_priority(ams_id: int | None, tray_id: int | None) -> int:
-        """Deterministic slot-position tie-breaker for the prefer-lowest sort.
-
-        Three bands, matched to the emission order in ``_build_loaded_filaments``
-        so a tied sort produces the same physical-position order the pre-#1508
-        stable sort did (preserves the regression-free baseline):
-
-        - Regular AMS (``ams_id`` 0..7): ``ams_id * 4 + tray_id`` → 0..31
-        - AMS-HT (``ams_id`` >= 128, single tray): ``1000 + (ams_id - 128) * 4``
-        - External / VT (``ams_id`` < 0, or ``None``): ``10_000``
-
-        Banding ensures regular AMS < AMS-HT < external on ties, regardless of
-        what the raw ``ams_id`` happens to be (in particular, ``ams_id = -1``
-        for VT must NOT sort to a negative number or it would beat AMS slot 0).
-        """
-        if ams_id is None or ams_id < 0:
-            return 10_000
-        if ams_id >= 128:
-            return 1_000 + (ams_id - 128) * 4 + (tray_id or 0)
-        return ams_id * 4 + (tray_id or 0)
-
-    @staticmethod
-    def _prefer_lowest_sort_key(f: dict, overrides: dict[int, float] | None) -> tuple[int, float, int]:
-        """Sort key for the "Prefer Lowest Remaining Filament" preference.
-
-        Two-tier ordering: inventory-tracked spools always sort BEFORE
-        non-tracked spools (the user has told us they care about these
-        specifically), then ascending by remaining within each tier, then
-        ascending by AMS slot position as the deterministic tie-breaker.
-
-        Tiers are flagged by the first tuple element (0 = inventory-tracked,
-        1 = MQTT-only / unknown). Cross-tier value comparisons never run
-        because the tier flag dominates — which is what lets us mix grams
-        (inventory) and percent (MQTT) without a unit conversion.
-
-        Within the MQTT tier ``remain = -1`` (unknown) is mapped to 101 so
-        spools the printer DOES know something about sort ahead of those
-        it knows nothing about — preserves pre-#1508 behaviour for the
-        no-inventory-binding case.
-
-        Slot tie-breaker via ``_slot_priority`` so regular AMS < AMS-HT <
-        external on ties, matching the legacy emission-order stable sort.
-        """
-        gtid = f.get("global_tray_id")
-        slot_order = PrintScheduler._slot_priority(f.get("ams_id"), f.get("tray_id"))
-        if overrides and gtid in overrides:
-            return (0, overrides[gtid], slot_order)
-        remain = f.get("remain", -1)
-        return (1, float(remain) if remain is not None and remain >= 0 else 101.0, slot_order)
 
     def _is_printer_idle(self, printer_id: int, require_plate_clear: bool = True) -> bool:
         """Check if a printer is connected and idle."""
@@ -3068,7 +2390,10 @@ class PrintScheduler:
             return False
 
         try:
-            deficit = await compute_deficit_for_queue_item(db, item)
+            # The queue stores no tray assignment; the deficit is checked against the trays
+            # dispatch would pick right now.
+            mapping, _ = await assign_trays(db, item.printer_id, await self._item_slots(db, item))
+            deficit = await compute_deficit_for_queue_item(db, item, mapping=mapping or [])
         except Exception as e:
             # Never let a flaky deficit check wedge the queue — log and let
             # dispatch proceed. The PrintModal-side check still runs on the
@@ -3198,6 +2523,14 @@ class PrintScheduler:
             await db.commit()
             logger.error("Queue item %s: Printer %s not connected", item.id, item.printer_id)
             await self._power_off_if_needed(db, item)
+            return
+
+        # Dispatch assigns the trays, from what is loaded right now. The queue only checked that
+        # they fit. If a slot has no tray any more (a spool was swapped meanwhile), the job goes
+        # back to the queue held with the usual material text: not a failed print.
+        ams_mapping, unfit_reason = await assign_trays(db, item.printer_id, await self._item_slots(db, item))
+        if unfit_reason:
+            await _defer_dispatch(db, item, printer, unfit_reason, heat_soak_complete=heat_soak_complete)
             return
 
         # Determine source: archive or library file
@@ -3539,14 +2872,6 @@ class PrintScheduler:
             transient_library_paths=cleanup_disk_paths,
         ):
             return
-
-        # Parse AMS mapping if stored
-        ams_mapping = None
-        if item.ams_mapping:
-            try:
-                ams_mapping = json.loads(item.ams_mapping)
-            except json.JSONDecodeError:
-                logger.warning("Queue item %s: Invalid AMS mapping JSON, ignoring", item.id)
 
         # Re-check at the final dispatch boundary. Drying may have started
         # after the scheduler selected this printer or while the FTP upload

@@ -1,4 +1,4 @@
-"""Tests for the inventory-remain override builder in print_scheduler (#1508).
+"""Tests for the inventory-remain override builder in filament_match_service (#1508).
 
 The MQTT ``remain`` field on an AMS tray is the printer firmware's
 RFID-tracked value, which is ``-1`` for non-Bambu spools (and even when
@@ -16,12 +16,8 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from backend.app.services.print_scheduler import PrintScheduler
-
-
-@pytest.fixture
-def scheduler():
-    return PrintScheduler()
+from backend.app.services import filament_match_service
+from backend.app.services.filament_match_service import build_inventory_remain_overrides
 
 
 def _make_async_session_returning(rows: list):
@@ -39,7 +35,7 @@ def _make_async_session_returning(rows: list):
 
 class TestInternalInventoryOverrides:
     @pytest.mark.asyncio
-    async def test_returns_remaining_grams_for_bound_slots(self, scheduler):
+    async def test_returns_remaining_grams_for_bound_slots(self):
         """Two slots bound; both come back keyed by global_tray_id with the
         correct ``label_weight - weight_used`` in grams. This is the
         reporter scenario in #1508: slot 1 has a 950 g clone, slot 4 has
@@ -61,12 +57,12 @@ class TestInternalInventoryOverrides:
             {"ams_id": 0, "tray_id": 3, "global_tray_id": 3, "is_external": False},
         ]
         db = _make_async_session_returning(rows)
-        with patch.object(PrintScheduler, "_is_spoolman_mode", new=AsyncMock(return_value=False)):
-            out = await scheduler._build_inventory_remain_overrides(db, printer_id=1, loaded=loaded)
+        with patch.object(filament_match_service, "_is_spoolman_mode", new=AsyncMock(return_value=False)):
+            out = await build_inventory_remain_overrides(db, printer_id=1, loaded=loaded)
         assert out == {0: 950.0, 3: 50.0}
 
     @pytest.mark.asyncio
-    async def test_skips_external_slots(self, scheduler):
+    async def test_skips_external_slots(self):
         """VT / external slots are tracked separately from AMS inventory
         bindings — the override builder must not assign them an inventory
         remaining value even if (somehow) an assignment row exists.
@@ -75,25 +71,25 @@ class TestInternalInventoryOverrides:
             {"ams_id": -1, "tray_id": 0, "global_tray_id": 254, "is_external": True},
         ]
         db = _make_async_session_returning([])
-        with patch.object(PrintScheduler, "_is_spoolman_mode", new=AsyncMock(return_value=False)):
-            out = await scheduler._build_inventory_remain_overrides(db, printer_id=1, loaded=loaded)
+        with patch.object(filament_match_service, "_is_spoolman_mode", new=AsyncMock(return_value=False)):
+            out = await build_inventory_remain_overrides(db, printer_id=1, loaded=loaded)
         # DB shouldn't even be queried — nothing AMS-side to look up.
         db.execute.assert_not_called()
         assert out == {}
 
     @pytest.mark.asyncio
-    async def test_empty_loaded_returns_empty(self, scheduler):
+    async def test_empty_loaded_returns_empty(self):
         """No loaded filaments → no overrides. The scheduler short-circuits
         before this is called in practice, but the function must be
         defensive — it's used in any prefer_lowest dispatch path."""
         db = _make_async_session_returning([])
-        with patch.object(PrintScheduler, "_is_spoolman_mode", new=AsyncMock(return_value=False)):
-            out = await scheduler._build_inventory_remain_overrides(db, printer_id=1, loaded=[])
+        with patch.object(filament_match_service, "_is_spoolman_mode", new=AsyncMock(return_value=False)):
+            out = await build_inventory_remain_overrides(db, printer_id=1, loaded=[])
         assert out == {}
         db.execute.assert_not_called()
 
     @pytest.mark.asyncio
-    async def test_negative_remaining_clamped_to_zero(self, scheduler):
+    async def test_negative_remaining_clamped_to_zero(self):
         """An over-consumed spool (weight_used > label_weight) shouldn't
         produce a negative grams value — clamped to 0 so the sort treats
         it as fully empty rather than "more empty than zero."
@@ -104,12 +100,12 @@ class TestInternalInventoryOverrides:
         ]
         loaded = [{"ams_id": 0, "tray_id": 0, "global_tray_id": 0, "is_external": False}]
         db = _make_async_session_returning(rows)
-        with patch.object(PrintScheduler, "_is_spoolman_mode", new=AsyncMock(return_value=False)):
-            out = await scheduler._build_inventory_remain_overrides(db, printer_id=1, loaded=loaded)
+        with patch.object(filament_match_service, "_is_spoolman_mode", new=AsyncMock(return_value=False)):
+            out = await build_inventory_remain_overrides(db, printer_id=1, loaded=loaded)
         assert out == {0: 0.0}
 
     @pytest.mark.asyncio
-    async def test_slot_without_binding_absent_from_overrides(self, scheduler):
+    async def test_slot_without_binding_absent_from_overrides(self):
         """A slot that has loaded filament but no inventory binding must
         not appear in the override map — the sort then falls back to MQTT
         ``remain`` for that one slot, preserving pre-#1508 behaviour.
@@ -126,15 +122,15 @@ class TestInternalInventoryOverrides:
             {"ams_id": 0, "tray_id": 1, "global_tray_id": 1, "is_external": False},
         ]
         db = _make_async_session_returning(rows)
-        with patch.object(PrintScheduler, "_is_spoolman_mode", new=AsyncMock(return_value=False)):
-            out = await scheduler._build_inventory_remain_overrides(db, printer_id=1, loaded=loaded)
+        with patch.object(filament_match_service, "_is_spoolman_mode", new=AsyncMock(return_value=False)):
+            out = await build_inventory_remain_overrides(db, printer_id=1, loaded=loaded)
         assert out == {0: 900.0}
         assert 1 not in out
 
 
 class TestSpoolmanModeOverrides:
     @pytest.mark.asyncio
-    async def test_spoolman_remaining_grams_used_when_available(self, scheduler):
+    async def test_spoolman_remaining_grams_used_when_available(self):
         """Spoolman mode: each bound slot's spoolman_spool_id is fetched
         through ``_spoolman_remaining_grams``; the result is the same
         global-tray-id-keyed grams map. Parity rule with internal mode
@@ -154,17 +150,17 @@ class TestSpoolmanModeOverrides:
             return {42: 720.0, 99: 80.0}[spool_id]
 
         with (
-            patch.object(PrintScheduler, "_is_spoolman_mode", new=AsyncMock(return_value=True)),
+            patch.object(filament_match_service, "_is_spoolman_mode", new=AsyncMock(return_value=True)),
             patch(
                 "backend.app.services.filament_deficit._spoolman_remaining_grams",
                 new=AsyncMock(side_effect=_fake_grams),
             ),
         ):
-            out = await scheduler._build_inventory_remain_overrides(db, printer_id=1, loaded=loaded)
+            out = await build_inventory_remain_overrides(db, printer_id=1, loaded=loaded)
         assert out == {0: 720.0, 2: 80.0}
 
     @pytest.mark.asyncio
-    async def test_spoolman_unreachable_skips_silently(self, scheduler):
+    async def test_spoolman_unreachable_skips_silently(self):
         """If Spoolman is unreachable for one spool, ``_spoolman_remaining_grams``
         returns None and that slot is omitted from the override map —
         sorting then falls back to MQTT remain for that slot only.
@@ -183,12 +179,12 @@ class TestSpoolmanModeOverrides:
             return 500.0 if spool_id == 42 else None
 
         with (
-            patch.object(PrintScheduler, "_is_spoolman_mode", new=AsyncMock(return_value=True)),
+            patch.object(filament_match_service, "_is_spoolman_mode", new=AsyncMock(return_value=True)),
             patch(
                 "backend.app.services.filament_deficit._spoolman_remaining_grams",
                 new=AsyncMock(side_effect=_fake_grams),
             ),
         ):
-            out = await scheduler._build_inventory_remain_overrides(db, printer_id=1, loaded=loaded)
+            out = await build_inventory_remain_overrides(db, printer_id=1, loaded=loaded)
         assert out == {0: 500.0}
         assert 1 not in out

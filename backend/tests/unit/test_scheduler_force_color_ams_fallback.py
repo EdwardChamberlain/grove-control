@@ -1,6 +1,6 @@
 """Tests for the AMS mapping built from persisted overrides when the 3MF cannot be read.
 
-Covers ``_match_item`` when ``_get_filament_requirements`` returns nothing (for
+Covers ``assign_trays`` when ``job_requirements`` returns nothing (for
 example a modern BambuStudio 3MF whose slice_info is missing or unreadable) but
 persisted filament overrides are present. The overrides carry no ``tray_info_idx``,
 so a slot only matches there when its finish check is off.
@@ -12,22 +12,16 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from backend.app.services.print_scheduler import PrintScheduler
+from backend.app.services import filament_match_service
+from backend.app.services.filament_match_service import assign_trays, job_slots
 
 
-@pytest.fixture
-def scheduler():
-    return PrintScheduler()
-
-
-def _item(overrides_json: str | None, force_color_match: bool = True) -> MagicMock:
+def _item(overrides_json: str | None) -> MagicMock:
     item = MagicMock()
     item.archive_id = 141
     item.library_file_id = None
     item.plate_id = None
     item.filament_overrides = overrides_json
-    item.force_color_match = force_color_match
-    item.ams_mapping = None
     item.printer_id = 5
     return item
 
@@ -43,90 +37,84 @@ def _tray(tray_id: int, tray_type: str, color: str) -> dict:
     return {"id": tray_id, "tray_type": tray_type, "tray_color": color}
 
 
-async def _match(scheduler, status, item):
+async def _match(status, item):
+    """What dispatch would assign: ``(ams_mapping, hold reason)``."""
     with (
-        patch("backend.app.services.print_scheduler.printer_manager") as pm,
-        patch.object(scheduler, "_get_filament_requirements", new=AsyncMock(return_value=None)),
-        patch.object(scheduler, "_get_bool_setting", new=AsyncMock(return_value=False)),
+        patch.object(filament_match_service, "printer_manager") as pm,
+        patch.object(filament_match_service, "job_requirements", new=AsyncMock(return_value=None)),
+        patch.object(filament_match_service, "_prefer_lowest_enabled", new=AsyncMock(return_value=False)),
+        patch.object(filament_match_service, "fit_reason", new=AsyncMock(return_value="held")),
     ):
         pm.get_status.return_value = status
-        return await scheduler._match_item(AsyncMock(), 5, item)
+        slots = await job_slots(
+            AsyncMock(),
+            archive_id=item.archive_id,
+            library_file_id=item.library_file_id,
+            plate_id=item.plate_id,
+            filament_overrides=item.filament_overrides,
+        )
+        return await assign_trays(AsyncMock(), 5, slots)
 
 
-async def test_override_with_colour_check_matches_the_ams_tray(scheduler):
+async def test_override_with_colour_check_matches_the_ams_tray():
     status = _status([{"id": 0, "tray": [_tray(0, "PLA", "CBC6B8FF")]}])
     item = _item(
         '[{"slot_id": 1, "type": "PLA", "color": "#CBC6B8", "force_color_match": true, "force_finish_match": false}]'
     )
 
-    result = await _match(scheduler, status, item)
-
-    assert result.mapping == [0]
-    assert result.reason is None
+    assert await _match(status, item) == ([0], None)
 
 
-async def test_colour_that_is_not_loaded_gives_no_tray(scheduler):
+async def test_colour_that_is_not_loaded_gives_no_tray():
     status = _status([{"id": 0, "tray": [_tray(0, "PLA", "FF0000FF")]}])
     item = _item(
         '[{"slot_id": 1, "type": "PLA", "color": "#CBC6B8", "force_color_match": true, "force_finish_match": false}]'
     )
 
-    with patch.object(scheduler, "_material_unavailable_reason", new=AsyncMock(return_value="held")):
-        result = await _match(scheduler, status, item)
-
-    assert result.mapping == [-1]
-    assert result.reason == "held"
+    assert await _match(status, item) == (None, "held")
 
 
-async def test_several_overrides_map_several_slots(scheduler):
+async def test_several_overrides_map_several_slots():
     status = _status([{"id": 0, "tray": [_tray(0, "PLA", "CBC6B8FF"), _tray(1, "PETG", "000000FF")]}])
     item = _item(
         '[{"slot_id": 1, "type": "PLA", "color": "#CBC6B8", "force_finish_match": false},'
         ' {"slot_id": 2, "type": "PETG", "color": "#000000", "force_finish_match": false}]'
     )
 
-    assert (await _match(scheduler, status, item)).mapping == [0, 1]
+    assert await _match(status, item) == ([0, 1], None)
 
 
-async def test_external_spool_is_matched(scheduler):
+async def test_external_spool_is_matched():
     status = _status([], vt_tray=[_tray(254, "TPU", "CBC6B8FF")])
     item = _item('[{"slot_id": 1, "type": "TPU", "color": "#CBC6B8", "force_finish_match": false}]')
 
-    assert (await _match(scheduler, status, item)).mapping == [254]
+    assert await _match(status, item) == ([254], None)
 
 
-async def test_finish_check_cannot_pass_without_a_tray_info_idx(scheduler):
+async def test_finish_check_cannot_pass_without_a_tray_info_idx():
     """Neither side may be empty for the finish check, and these overrides carry no idx."""
     status = _status([{"id": 0, "tray": [{**_tray(0, "PLA", "CBC6B8FF"), "tray_info_idx": "GFA00"}]}])
     item = _item('[{"slot_id": 1, "type": "PLA", "color": "#CBC6B8", "force_color_match": true}]')
 
-    with patch.object(scheduler, "_material_unavailable_reason", new=AsyncMock(return_value="held")):
-        result = await _match(scheduler, status, item)
-
-    assert result.mapping == [-1]
-    assert result.reason == "held"
+    assert await _match(status, item) == (None, "held")
 
 
-async def test_unforced_override_keeps_the_material_and_ignores_colour(scheduler):
+async def test_unforced_override_keeps_the_material_and_ignores_colour():
     status = _status([{"id": 0, "tray": [_tray(0, "PLA", "CBC6B8FF")]}])
-    item = _item('[{"slot_id": 1, "type": "PLA", "color": "#000000", "force_color_match": false}]')
+    item = _item(
+        '[{"slot_id": 1, "type": "PLA", "color": "#000000", "force_color_match": false, "force_finish_match": false}]'
+    )
 
-    assert (await _match(scheduler, status, item)).mapping == [0]
+    assert await _match(status, item) == ([0], None)
 
 
-async def test_no_overrides_and_no_3mf_means_nothing_to_match(scheduler):
+async def test_no_overrides_and_no_3mf_means_nothing_to_match():
     status = _status([{"id": 0, "tray": [_tray(0, "PLA", "CBC6B8FF")]}])
 
-    result = await _match(scheduler, status, _item(None))
-
-    assert result.mapping is None
-    assert result.reason is None
+    assert await _match(status, _item(None)) == (None, None)
 
 
-async def test_unavailable_printer_status_gives_no_mapping(scheduler):
+async def test_unavailable_printer_status_gives_no_mapping():
     item = _item('[{"slot_id": 1, "type": "PLA", "color": "#CBC6B8"}]')
 
-    result = await _match(scheduler, None, item)
-
-    assert result.mapping is None
-    assert result.reason is None
+    assert await _match(None, item) == (None, None)

@@ -8,7 +8,7 @@ import pytest
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from backend.app.models.print_queue import PrintQueueItem
-from backend.app.services.print_scheduler import ItemMatch, PrintScheduler
+from backend.app.services.print_scheduler import PrintScheduler
 
 pytestmark = pytest.mark.integration
 
@@ -44,7 +44,7 @@ class Env:
         return row
 
     async def item(self, *, with_file=True, **kwargs):
-        defaults = {"status": "pending", "position": 1, "force_color_match": False}
+        defaults = {"status": "pending", "position": 1}
         if kwargs.get("target_model") and with_file and "library_file_id" not in kwargs:
             from backend.app.models.library import LibraryFile
 
@@ -81,6 +81,7 @@ async def env(test_engine):
     with (
         patch("backend.app.services.print_scheduler.async_session", session),
         patch("backend.app.services.print_scheduler.printer_manager", e.manager()),
+        patch("backend.app.services.filament_match_service.printer_manager", e.manager()),
         patch("backend.app.services.print_scheduler.notification_service", e.notifications),
         patch("backend.app.services.print_scheduler.smart_plug_manager", e.plugs),
         patch("backend.app.services.print_scheduler.ha_sensor_manager", ha),
@@ -88,7 +89,7 @@ async def env(test_engine):
         patch.object(scheduler, "_check_heat_soaks", AsyncMock(return_value=set())),
         patch.object(scheduler, "_check_scheduled_dryings", AsyncMock()),
         patch.object(scheduler, "_check_auto_drying", AsyncMock()),
-        patch.object(scheduler, "_match_item", AsyncMock(return_value=ItemMatch(mapping=[0]))),
+        patch.object(scheduler, "_apply_fit", AsyncMock(return_value=True)),
         patch.object(scheduler, "_block_on_filament_deficit", AsyncMock(return_value=False)),
         patch.object(scheduler, "_prepare_drying_for_dispatch", AsyncMock(return_value=True)),
     ):

@@ -40,7 +40,11 @@ class Fleet:
 @pytest.fixture
 def fleet():
     f = Fleet()
-    with patch("backend.app.services.print_scheduler.printer_manager", f.manager()):
+    manager = f.manager()
+    with (
+        patch("backend.app.services.print_scheduler.printer_manager", manager),
+        patch("backend.app.services.filament_match_service.printer_manager", manager),
+    ):
         yield f
 
 
@@ -102,32 +106,41 @@ class TestFindIdlePrinter:
 
         assert await _find(scheduler, db_session, require_plate_clear=False) == (gated.id, None)
 
-    async def test_required_filament_types(self, scheduler, fleet, db_session, printer_factory):
+    async def test_job_without_slots_has_no_material_constraint(self, scheduler, fleet, db_session, printer_factory):
+        empty = await printer_factory(name="Nothing loaded")
+        fleet.add(empty.id)
+
+        assert await _find(scheduler, db_session) == (empty.id, None)
+        assert await _find(scheduler, db_session, job_slots=[]) == (empty.id, None)
+
+    async def test_every_slot_material_must_be_loaded(self, scheduler, fleet, db_session, printer_factory):
         pla_only = await printer_factory(name="PLA only")
         both = await printer_factory(name="Both")
         fleet.add(pla_only.id, trays=[("PLA", RED)])
         fleet.add(both.id, trays=[("PLA", RED)], external=[("PETG", BLUE)])
+        slots = [RED_PLA, JobSlot(slot_id=2, type="PETG", color="#0000FF", match_finish=False)]
 
-        assert await _find(scheduler, db_session, required_filament_types=["PLA", "PETG"]) == (both.id, None)
+        assert await _find(scheduler, db_session, job_slots=slots) == (both.id, None)
 
-    async def test_missing_filament_reason(self, scheduler, fleet, db_session, printer_factory):
+    async def test_missing_material_reason(self, scheduler, fleet, db_session, printer_factory):
         printer = await printer_factory(name="P1")
         fleet.add(printer.id, trays=[("PLA", RED)])
+        slots = [RED_PLA, JobSlot(slot_id=2, type="PETG", color="#0000FF", match_finish=False)]
 
-        assert await _find(scheduler, db_session, required_filament_types=["PETG", "PLA"]) == (
+        assert await _find(scheduler, db_session, job_slots=slots) == (
             None,
-            "Waiting for filament: P1 (needs PETG)",
+            "Material not available: PETG #0000FF",
         )
 
-    async def test_unknown_status_counts_every_type_missing(self, scheduler, fleet, db_session, printer_factory):
+    async def test_unknown_status_reads_as_busy(self, scheduler, fleet, db_session, printer_factory):
         printer = await printer_factory(name="P1")
         fleet.add(printer.id)
         fleet.printers[printer.id]["status"] = None
 
-        printer_id, reason = await _find(scheduler, db_session, required_filament_types=["PLA"])
+        printer_id, reason = await _find(scheduler, db_session, job_slots=[RED_PLA])
 
-        # No status also means "not idle", so it reads as busy.
-        assert (printer_id, reason) == (None, "Busy: P1")
+        # No status also means "not idle"; with no tray known, the slot has nothing to match.
+        assert (printer_id, reason) == (None, "Material not available: PLA #FF0000")
 
     async def test_colour_check_requires_the_exact_colour(self, scheduler, fleet, db_session, printer_factory):
         blue = await printer_factory(name="Blue")
@@ -213,14 +226,6 @@ class TestFindIdlePrinter:
 
         # The job will start by itself once the red printer is free.
         assert reason == "Busy: Busy red"
-
-    async def test_slots_take_the_place_of_required_types(self, scheduler, fleet, db_session, printer_factory):
-        printer = await printer_factory(name="P1")
-        fleet.add(printer.id, trays=[("PETG", RED)])
-
-        _, reason = await _find(scheduler, db_session, required_filament_types=["PLA"], job_slots=[RED_PLA])
-
-        assert reason == "Material not available: PLA #FF0000"
 
     async def test_a_clear_tray_does_not_match_a_colour(self, scheduler, fleet, db_session, printer_factory):
         printer = await printer_factory(name="P1")

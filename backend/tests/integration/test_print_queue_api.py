@@ -251,6 +251,28 @@ class TestPrintQueueAPI:
 
     @pytest.mark.asyncio
     @pytest.mark.integration
+    async def test_manual_tray_pick_is_stored_per_slot_and_must_be_an_integer(
+        self, async_client: AsyncClient, printer_factory, archive_factory, tmp_path
+    ):
+        printer = await printer_factory()
+        source = tmp_path / "pinned.3mf"
+        _write_queue_3mf(source)
+        archive = await archive_factory(file_path=str(source))
+
+        def body(pin):
+            override = {"slot_id": 1, "type": "PLA", "color": "#FF0000", "pinned_tray_id": pin}
+            return {"printer_id": printer.id, "archive_id": archive.id, "filament_overrides": [override]}
+
+        response = await async_client.post("/api/v1/queue/", json=body(4))
+        assert response.status_code == 200
+        assert response.json()["filament_overrides"][0]["pinned_tray_id"] == 4
+
+        for bad in ("4", True, -1):
+            rejected = await async_client.post("/api/v1/queue/", json=body(bad))
+            assert rejected.status_code == 400, bad
+
+    @pytest.mark.asyncio
+    @pytest.mark.integration
     async def test_printer_targeted_job_rejects_cross_material_override(
         self, async_client: AsyncClient, printer_factory, archive_factory, tmp_path
     ):

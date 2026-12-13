@@ -256,6 +256,20 @@ class TestBuildQueueFilamentOverrides:
         with pytest.raises(ValueError, match="force_finish_match must be a boolean"):
             build_queue_filament_overrides(self.requirements, overrides)
 
+    def test_pinned_tray_is_persisted_for_the_slot_only(self):
+        overrides = [{"slot_id": 1, "type": "PLA", "color": "#FF0000", "pinned_tray_id": 4}]
+        result = build_queue_filament_overrides(self.requirements, overrides)
+
+        assert [o.get("pinned_tray_id") for o in result] == [4, None]
+        assert "pinned_tray_id" not in result[1]
+
+    @pytest.mark.parametrize("invalid_value", [True, False, "4", 1.5, -1, [], {}])
+    def test_rejects_a_pinned_tray_that_is_not_a_non_negative_integer(self, invalid_value):
+        overrides = [{"slot_id": 1, "type": "PLA", "color": "#FF0000", "pinned_tray_id": invalid_value}]
+
+        with pytest.raises(ValueError, match="pinned_tray_id must be a non-negative integer"):
+            build_queue_filament_overrides(self.requirements, overrides)
+
     def test_rejects_cross_material_override(self):
         overrides = [{"slot_id": 1, "type": "ABS", "color": "#FFFFFF"}]
 

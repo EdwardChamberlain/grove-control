@@ -55,6 +55,7 @@ class JobSlot:
     nozzle_id: int | None = None
     match_finish: bool = True
     match_colour: bool = True
+    pinned_tray_id: int | None = None  # a tray picked by hand: only the material family is checked
 
 
 @dataclass(frozen=True)

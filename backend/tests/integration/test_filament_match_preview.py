@@ -100,7 +100,7 @@ async def test_slot_without_a_tray_is_null_and_flags_relax_the_checks(async_clie
 
 @pytest.mark.asyncio
 @pytest.mark.integration
-async def test_a_pinned_tray_only_needs_the_same_family_when_both_checks_are_off(async_client, printer, source):
+async def test_a_pinned_tray_is_always_honoured_and_only_needs_the_same_family(async_client, printer, source):
     status = _status(
         [
             _tray(0, "PLA", "0000FFFF", "GFA00"),
@@ -108,22 +108,17 @@ async def test_a_pinned_tray_only_needs_the_same_family_when_both_checks_are_off
             _tray(2, "PETG", "0000FFFF", "GFG00"),
         ]
     )
-    off = {"force_color_match": False, "force_finish_match": False}
 
-    pinned = (
-        await _post(async_client, printer, source, status, slots=[{"slot_id": 1, "pinned_tray_id": 1, **off}])
-    ).json()
-    assert pinned["slots"][0]["tray"]["global_tray_id"] == 1
+    async def pick(tray_id, **flags):
+        slots = [{"slot_id": 1, "pinned_tray_id": tray_id, **flags}]
+        return (await _post(async_client, printer, source, status, slots=slots)).json()["slots"][0]["tray"]
 
-    # A pin of the wrong family is dropped and the slot is matched normally.
-    wrong_family = (
-        await _post(async_client, printer, source, status, slots=[{"slot_id": 1, "pinned_tray_id": 2, **off}])
-    ).json()
-    assert wrong_family["slots"][0]["tray"]["global_tray_id"] == 0
-
-    # With a check on the pin is ignored, exactly as the scheduler ignores it (no red tray, no match).
-    ignored = (await _post(async_client, printer, source, status, slots=[{"slot_id": 1, "pinned_tray_id": 1}])).json()
-    assert ignored["slots"][0]["tray"] is None  # the job is red and no tray is
+    # The job is red and no tray is, yet the pin wins with both checks on and with them off.
+    assert (await pick(1))["global_tray_id"] == 1
+    assert (await pick(1, force_color_match=False, force_finish_match=False))["global_tray_id"] == 1
+    # A pin of the wrong family, or to a tray that is not loaded, leaves the slot without a tray.
+    assert await pick(2) is None
+    assert await pick(7) is None
 
 
 @pytest.mark.asyncio

@@ -42,19 +42,28 @@ ranked by how close it is, and a tray is never used for two slots.
   turned off per slot.
 
 When several trays pass, "Prefer lowest remaining filament" decides if it is
-on, then the lowest tray ID. A tray picked by hand only has to be the same
-material, and is honoured only for a slot whose Match Finish and Match Colour
-are both off; otherwise the pick is ignored. The print dialog preview applies
+on, then the lowest tray ID.
+
+**A tray picked by hand** is stored on the slot as `pinned_tray_id` (a global
+tray ID) in the queue item's `filament_overrides`. It is always honoured when
+present, whatever the slot's Match Finish and Match Colour say. It only has to
+exist, be the same material and not be used by another slot. If it is gone or
+no longer fits, the slot has no tray: the job waits and is never silently
+matched to another tray. The print dialog preview uses the same function and
 the same rule.
 
-A job with a slot that has no tray waits with `Material not available:
-<material finish colour>` (plus `(Left Nozzle)` or `(Right Nozzle)` on
-dual-nozzle printers). A check that is turned off for that slot is left out of
-the name. The message does not say which check failed.
+**The queue checks compatibility; dispatch assigns.** Each scheduler pass asks
+one question: can this printer give every slot a tray? If not, the job waits
+with `Material not available: <material finish colour>` (plus `(Left Nozzle)`
+or `(Right Nozzle)` on dual-nozzle printers). A check that is turned off for
+that slot is left out of the name. The message does not say which check
+failed. The queue never stores a tray assignment. When the job is dispatched,
+the trays are chosen from what is loaded at that moment. If a slot no longer
+has a tray (a spool was swapped meanwhile) the job goes back to the queue,
+pending and held with the same message; it is not a failed print.
 
-Queue items created before Match Finish existed take the same value for it as
-their Match Colour setting, so a job that matched colour now also waits for the
-exact finish.
+A missing per-slot flag means the check is on. A job whose file cannot be read
+and that has no per-slot settings has no slots, so it has no material check.
 
 **Known limitation:** vendor and brand are not compared. The printer does not
 report a vendor and the sliced file only carries the preset's vendor, so Grove

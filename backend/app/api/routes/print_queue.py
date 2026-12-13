@@ -1444,11 +1444,11 @@ async def preview_filament_match(
 ):
     """Preview which loaded tray each filament slot of a file would use on a printer.
 
-    Runs the scheduler's own matcher on the scheduler's own view of the loaded trays, so the
-    print dialog shows what the queue would do. Nothing is stored.
+    Runs the same assignment function dispatch uses, on the printer's live trays, so the print
+    dialog shows what dispatch would do. Nothing is stored.
     """
     from backend.app.services.filament_label import load_label_lookups, resolve_label
-    from backend.app.services.print_scheduler import scheduler
+    from backend.app.services.filament_match_service import preview_match
 
     actor = current_user or api_key_owner
     if data.archive_id is not None:
@@ -1473,21 +1473,21 @@ async def preview_filament_match(
     if not (await db.execute(select(Printer.id).where(Printer.id == data.printer_id))).scalar_one_or_none():
         raise HTTPException(404, "Printer not found")
 
-    matches = await scheduler.preview_match(
+    matches = await preview_match(
         db,
         data.printer_id,
         archive_id=data.archive_id,
         library_file_id=data.library_file_id,
         plate_id=data.plate_id,
-        slot_flags=[
+        slot_settings=[
             {
                 "slot_id": s.slot_id,
                 "force_color_match": s.force_color_match,
                 "force_finish_match": s.force_finish_match,
+                "pinned_tray_id": s.pinned_tray_id,
             }
             for s in data.slots
         ],
-        pins={s.slot_id: s.pinned_tray_id for s in data.slots if s.pinned_tray_id is not None},
     )
     if matches is None:
         raise HTTPException(409, "Printer status is not available")

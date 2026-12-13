@@ -7,13 +7,17 @@
   PAHT-CF are one family), the nozzle side on dual-nozzle printers, the
   filament preset (Match Finish) and the exact colour (Match Colour) are yes or
   no checks; near colours, type-only fallbacks and ranking by closeness are
-  gone, and a clear spool is no longer taken for a black one. Each queue
-  item's per-slot overrides gain `force_finish_match`, which follows the slot's
-  Match Colour setting when not set, so older jobs that matched colour now also
-  wait for the exact finish. A job with no usable tray waits with
-  "Material not available: PLA Matte Ivory White (Left Nozzle)". New
-  `POST /api/v1/queue/filament-match` previews the result for a file and printer.
-  Vendor and brand are still not compared.
+  gone, and a clear spool is no longer taken for a black one. Each slot's
+  `filament_overrides` entry gains `force_finish_match` and `pinned_tray_id`
+  (a tray picked by hand, always honoured). A missing flag means the check is
+  on, and a job whose file cannot be read has no material check. The queue only
+  checks that every slot has a tray; the trays are chosen when the job is
+  dispatched, from what is loaded then, and a job whose spool was swapped in
+  the meantime returns to the queue held instead of failing. The queue no
+  longer stores an AMS mapping for the job. A job with no usable tray waits
+  with "Material not available: PLA Matte Ivory White (Left Nozzle)". New
+  `POST /api/v1/queue/filament-match` previews the result for a file and
+  printer. Vendor and brand are still not compared.
 - API: AMS trays in the printer status response and the filament requirements
   of archives and library files now carry a `label` such as "PLA Matte Ivory
   White" (#437). It is the same for a loaded tray and a 3MF slot, and a preset

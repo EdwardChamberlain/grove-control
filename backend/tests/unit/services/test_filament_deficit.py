@@ -143,6 +143,26 @@ class TestFilamentDeficit:
         assert deficit[0].filament_type == "PLA"
 
     @pytest.mark.asyncio
+    async def test_explicit_mapping_is_used_instead_of_the_stored_one(self, db_session, printer_factory, tmp_path):
+        """The scheduler passes the trays dispatch would pick; the queue stores none."""
+        printer = await printer_factory()
+        archive = await _setup_archive_3mf(
+            db_session,
+            tmp_path,
+            [{"id": "1", "type": "PLA", "color": "#FFFFFF", "used_g": "100.0"}],
+        )
+        light = await _spool(db_session, label_weight=1000, weight_used=970.0)  # 30g left
+        await _assign(db_session, printer_id=printer.id, spool_id=light.id, ams_id=0, tray_id=1)
+        item = await _queue_item(db_session, printer_id=printer.id, archive=archive, ams_mapping=None)
+
+        with patch("backend.app.services.filament_deficit.app_settings.base_dir", Path("/")):
+            deficit = await compute_deficit_for_queue_item(db_session, item, mapping=[1])
+            nothing = await compute_deficit_for_queue_item(db_session, item, mapping=[])
+
+        assert [d.tray_id for d in deficit] == [1]
+        assert nothing == []
+
+    @pytest.mark.asyncio
     async def test_returns_empty_when_spool_has_enough(self, db_session, printer_factory, tmp_path):
         printer = await printer_factory()
         archive = await _setup_archive_3mf(

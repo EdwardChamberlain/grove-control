@@ -36,6 +36,9 @@ class FilamentOverride(BaseModel):
     # Same policy as ``force_color_match``. When absent it takes the slot's
     # effective ``force_color_match`` (its own, else the queue-level one).
     force_finish_match: Any = None
+    # A tray picked by hand (global tray ID). Always honoured when present; validated as a strict
+    # integer by ``build_queue_filament_overrides``.
+    pinned_tray_id: Any = None
 
 
 class FilamentMatchSlot(BaseModel):
@@ -44,7 +47,7 @@ class FilamentMatchSlot(BaseModel):
     slot_id: int = Field(gt=0)
     force_color_match: bool = True
     force_finish_match: bool = True
-    pinned_tray_id: int | None = None  # Global tray ID picked by hand; only the material family is checked
+    pinned_tray_id: int | None = None  # Global tray ID picked by hand; always honoured, same material family only
 
 
 class FilamentMatchRequest(BaseModel):
