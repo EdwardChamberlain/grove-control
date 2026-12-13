@@ -125,8 +125,8 @@ def build_queue_filament_overrides(
     with ``force_color_match=False`` or per slot by explicitly providing
     ``force_color_match: false``. Explicit per-slot values always win.
 
-    ``force_finish_match`` follows the slot's effective colour flag unless the
-    client sets it for the slot, so both flags are always persisted.
+    ``force_finish_match`` is its own flag and is on unless the client turns it off for the
+    slot, so both flags are always persisted.
     """
     provided_by_slot = {
         override.get("slot_id"): override
@@ -167,7 +167,7 @@ def build_queue_filament_overrides(
         provided_force_color_match = provided.get("force_color_match", force_color_match)
         if type(provided_force_color_match) is not bool:
             raise ValueError(f"Filament slot {slot_id} force_color_match must be a boolean")
-        provided_force_finish_match = provided.get("force_finish_match", provided_force_color_match)
+        provided_force_finish_match = provided.get("force_finish_match", True)
         if type(provided_force_finish_match) is not bool:
             raise ValueError(f"Filament slot {slot_id} force_finish_match must be a boolean")
 

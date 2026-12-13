@@ -35,7 +35,7 @@ from typing import Any
 from backend.app.services.filament_label import normalize_hex
 from backend.app.utils.filament_types import canonical_filament_type
 
-# A loaded tray as built by the scheduler's ``_build_loaded_filaments``. The keys read
+# A loaded tray as built by the matching service's ``build_loaded_trays``. The keys read
 # here are ``global_tray_id``, ``type``, ``tray_info_idx``, ``color`` (``#RRGGBB`` or
 # ``#RRGGBBAA``) and ``extruder_id``; the ``prefer_key`` callback may read others.
 Tray = Mapping[str, Any]

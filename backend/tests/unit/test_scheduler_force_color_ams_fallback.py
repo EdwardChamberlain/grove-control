@@ -117,4 +117,4 @@ async def test_no_overrides_and_no_3mf_is_held_as_unverifiable():
 async def test_unavailable_printer_status_gives_no_mapping():
     item = _item('[{"slot_id": 1, "type": "PLA", "color": "#CBC6B8"}]')
 
-    assert await _match(None, item) == (None, None)
+    assert await _match(None, item) == (None, "Printer status unavailable")

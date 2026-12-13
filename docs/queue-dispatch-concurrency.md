@@ -62,11 +62,16 @@ the trays are chosen from what is loaded at that moment. If a slot no longer
 has a tray (a spool was swapped meanwhile) the job goes back to the queue,
 pending and held with the same message; it is not a failed print.
 
-A missing per-slot flag means the check is on. A job whose slots cannot be
-determined at all (the file cannot be read and no per-slot settings are stored)
-is never dispatched unverified: it waits with `Filament requirements
-unavailable`, and dispatch returns it to the queue the same way as a material
-miss. The hold clears by itself once the slots can be read. A job whose files
+A missing per-slot flag means the check is on, and a new queue item's missing
+`force_finish_match` is on whatever the colour flag says. A job without
+material information is never valid and is never dispatched unverified: when
+its file cannot be read and no per-slot settings are stored it waits with
+`Filament requirements unavailable`, and when the file is readable but declares
+no filament (a template with no slice info) it waits with `Filament requirements
+unavailable: no filament information in file`. Dispatch returns it to the queue
+the same way as a material miss, and so it does when the printer's status is
+missing at that moment (`Printer status unavailable`). Each hold clears by
+itself once the slots or the status can be read. A job whose files
 were deliberately deleted keeps its own, separate hold ("Every file for this job
 has been deleted").
 

@@ -36,12 +36,12 @@ from backend.app.services.bambu_ftp import (
 from backend.app.services.chamber_heat_soak import ChamberHeatSoak, abort_heat_soak, lock_queue_item
 from backend.app.services.filament_deficit import compute_deficit_for_queue_item
 from backend.app.services.filament_match_service import (
-    REQUIREMENTS_UNAVAILABLE,
     assign_trays,
     check_fit,
     fit_reason,
     is_fit_reason,
     job_slots,
+    no_slots_reason,
     unmatched_slots,
 )
 from backend.app.services.filament_matcher import JobSlot
@@ -1095,7 +1095,7 @@ class PrintScheduler:
                         # No slots means the file cannot be read and nothing is stored: never
                         # hand such a job to a printer unverified.
                         if not candidate_slots:
-                            per_model_reasons.append((candidate.target_model, REQUIREMENTS_UNAVAILABLE))
+                            per_model_reasons.append((candidate.target_model, no_slots_reason(candidate_slots)))
                             continue
 
                         match_id, match_reason = await self._find_idle_printer_for_model(

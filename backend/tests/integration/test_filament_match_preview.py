@@ -129,3 +129,17 @@ async def test_unknown_sources_and_unavailable_status(async_client, printer, sou
     assert (await _post(async_client, printer, source, None)).status_code == 409
     response = await async_client.post("/api/v1/queue/filament-match", json={"printer_id": printer.id})
     assert response.status_code == 422
+
+
+@pytest.mark.asyncio
+@pytest.mark.integration
+@pytest.mark.parametrize("bad", ["4", True, -1, 1.5])
+async def test_pinned_tray_id_must_be_a_non_negative_integer(async_client, printer, source, bad):
+    response = await _post(
+        async_client,
+        printer,
+        source,
+        _status([_tray(0, "PLA", "FF0000FF")]),
+        slots=[{"slot_id": 1, "pinned_tray_id": bad}],
+    )
+    assert response.status_code == 422

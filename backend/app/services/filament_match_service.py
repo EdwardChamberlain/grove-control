@@ -43,9 +43,13 @@ MATERIAL_UNAVAILABLE_PREFIX = "Material not available:"
 # Hold text for a job whose slots cannot be determined at all: the 3MF cannot be read and there
 # are no stored per-slot settings. Such a job is never dispatched unverified.
 REQUIREMENTS_UNAVAILABLE = "Filament requirements unavailable"
+# The same hold when the file is readable but declares no filament at all.
+NO_FILAMENT_INFO = f"{REQUIREMENTS_UNAVAILABLE}: no filament information in file"
+# Dispatch could not read the printer's status. Cleared by the next fit check.
+PRINTER_STATUS_UNAVAILABLE = "Printer status unavailable"
 # Every waiting reason this module writes. The queue clears only these on a successful fit, so
 # drying, nozzle, busy and other holds are left to the gates that own them.
-_FIT_REASON_PREFIXES = (MATERIAL_UNAVAILABLE_PREFIX, REQUIREMENTS_UNAVAILABLE)
+_FIT_REASON_PREFIXES = (MATERIAL_UNAVAILABLE_PREFIX, REQUIREMENTS_UNAVAILABLE, PRINTER_STATUS_UNAVAILABLE)
 
 
 def is_fit_reason(reason: str | None) -> bool:
@@ -147,7 +151,7 @@ def build_loaded_trays(status) -> list[dict]:
 def slot_priority(ams_id: int | None, tray_id: int | None) -> int:
     """Deterministic slot-position tie-breaker for the prefer-lowest sort.
 
-    Three bands, matched to the emission order in ``_build_loaded_filaments``
+    Three bands, matched to the emission order in ``build_loaded_trays``
     so a tied sort produces the same physical-position order the pre-#1508
     stable sort did (preserves the regression-free baseline):
 
@@ -184,7 +188,7 @@ def prefer_lowest_sort_key(f: dict, overrides: dict[int, float] | None) -> tuple
     it knows nothing about — preserves pre-#1508 behaviour for the
     no-inventory-binding case.
 
-    Slot tie-breaker via ``_slot_priority`` so regular AMS < AMS-HT <
+    Slot tie-breaker via ``slot_priority`` so regular AMS < AMS-HT <
     external on ties, matching the legacy emission-order stable sort.
     """
     gtid = f.get("global_tray_id")
@@ -293,7 +297,8 @@ async def job_requirements(
     plate_id: int | None,
 ) -> list[dict] | None:
     """Resolve the 3MF behind a queue item or candidate and parse the per-slot
-    filament requirements out of it. Thin DB-resolver wrapper around
+    filament requirements out of it. ``None`` when there is no file to read, ``[]`` when the file
+    declares no filament. Thin DB-resolver wrapper around
     ``filament_requirements.extract_filament_requirements`` so the VP
     queue-mode write path (#1188) can reuse the same parser at upload
     time.
@@ -317,7 +322,7 @@ async def job_requirements(
         return None
 
     filaments = extract_filament_requirements(file_path, plate_id=plate_id)
-    return filaments if filaments else None
+    return filaments
 
 
 async def _prefer_lowest_enabled(db: AsyncSession) -> bool:
@@ -345,6 +350,17 @@ async def prefer_lowest_key(db: AsyncSession, printer_id: int, status, trays: li
     # tracked spool, so the sort beats the MQTT-only blind spot (#1508).
     inventory_remain_overrides = await build_inventory_remain_overrides(db, printer_id, trays)
     return lambda tray: prefer_lowest_sort_key(tray, inventory_remain_overrides)
+
+
+class JobSlots(list):
+    """The job's slots. When empty, ``empty_reason`` says why the job cannot be verified."""
+
+    empty_reason: str = REQUIREMENTS_UNAVAILABLE
+
+
+def no_slots_reason(slots: list[JobSlot]) -> str:
+    """The hold text for a job with no slots."""
+    return getattr(slots, "empty_reason", REQUIREMENTS_UNAVAILABLE)
 
 
 def parse_filament_overrides(raw: str | None) -> list[dict]:
@@ -393,7 +409,9 @@ async def job_slots(
     requirements = await job_requirements(db, archive_id=archive_id, library_file_id=library_file_id, plate_id=plate_id)
     overrides = {o["slot_id"]: o for o in parse_filament_overrides(filament_overrides)}
     by_slot = {r["slot_id"]: r for r in requirements or []}
-    slots = []
+    slots = JobSlots()
+    if requirements == []:
+        slots.empty_reason = NO_FILAMENT_INFO
     for slot_id in sorted(set(by_slot) | set(overrides)):
         req = by_slot.get(slot_id, {})
         override = overrides.get(slot_id, {})
@@ -466,7 +484,7 @@ async def check_fit(db: AsyncSession, printer_id: int, slots: list[JobSlot]) -> 
     Without printer status there is nothing to judge, so the job is not held.
     """
     if not slots:
-        return REQUIREMENTS_UNAVAILABLE
+        return no_slots_reason(slots)
     if not printer_manager.get_status(printer_id):
         return None
     unmatched = unmatched_slots(printer_id, slots)
@@ -496,14 +514,14 @@ async def match_job(db: AsyncSession, printer_id: int, slots: list[JobSlot]) -> 
 async def assign_trays(db: AsyncSession, printer_id: int, slots: list[JobSlot]) -> tuple[list[int] | None, str | None]:
     """Dispatch's tray assignment: ``(ams_mapping, None)``, or ``(None, hold reason)`` when a slot has none.
 
-    ``(None, None)`` when the printer's status is unavailable. A job with no slots is held with
-    ``REQUIREMENTS_UNAVAILABLE``: dispatch never prints a job it could not verify.
+    A job with no slots is held (``no_slots_reason``) and a missing printer status is held with
+    ``PRINTER_STATUS_UNAVAILABLE``: dispatch never prints a job it could not verify.
     """
     if not slots:
-        return None, REQUIREMENTS_UNAVAILABLE
+        return None, no_slots_reason(slots)
     matches = await match_job(db, printer_id, slots)
     if matches is None:
-        return None, None
+        return None, PRINTER_STATUS_UNAVAILABLE
     unmatched = _unmatched(matches, fts_installed(printer_manager.get_status(printer_id)))
     if unmatched:
         return None, await fit_reason(db, unmatched)

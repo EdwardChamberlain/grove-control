@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, BeforeValidator, Field, PlainSerializer, model_validator
+from pydantic import BaseModel, BeforeValidator, Field, PlainSerializer, StrictInt, model_validator
 
 
 # Custom serializer to ensure UTC datetimes have Z suffix
@@ -33,8 +33,8 @@ class FilamentOverride(BaseModel):
     # coercing ``0``/``"false"`` to bool).  ``build_queue_filament_overrides``
     # is the single validation point for this policy field.
     force_color_match: Any = None
-    # Same policy as ``force_color_match``. When absent it takes the slot's
-    # effective ``force_color_match`` (its own, else the queue-level one).
+    # Same policy as ``force_color_match``. When absent it defaults to on,
+    # independently of the colour flag.
     force_finish_match: Any = None
     # A tray picked by hand (global tray ID). Always honoured when present; validated as a strict
     # integer by ``build_queue_filament_overrides``.
@@ -47,7 +47,9 @@ class FilamentMatchSlot(BaseModel):
     slot_id: int = Field(gt=0)
     force_color_match: bool = True
     force_finish_match: bool = True
-    pinned_tray_id: int | None = None  # Global tray ID picked by hand; always honoured, same material family only
+    # Global tray ID picked by hand; always honoured, same material family only. Strict like the
+    # queue writes: a string, a bool or a negative number is a 422, not a silently different pick.
+    pinned_tray_id: StrictInt | None = Field(default=None, ge=0)
 
 
 class FilamentMatchRequest(BaseModel):

@@ -235,14 +235,41 @@ async def test_a_slot_with_no_tray_returns_the_job_to_the_queue_held(dispatch_ca
     ctx.start_print.assert_not_called()
 
 
-async def test_a_job_with_unreadable_requirements_is_deferred_not_dispatched(dispatch_case):
-    """No readable 3MF and no per-slot settings: held like a material miss, never printed unverified."""
+async def test_a_job_with_no_filament_information_is_deferred_not_dispatched(dispatch_case):
+    """A file that declares no filament and has no per-slot settings: held, never printed unverified."""
     ctx = await dispatch_case([])
 
     item = await _run_start_print(ctx, _status(_tray(0)))
 
     assert item.status == "pending"
+    assert item.waiting_reason == "Filament requirements unavailable: no filament information in file"
+    assert item.error_message is None
+    assert item.manual_start is False
+    ctx.upload.assert_not_called()
+    ctx.start_print.assert_not_called()
+
+
+async def test_a_job_whose_file_is_missing_is_deferred_not_dispatched(dispatch_case):
+    ctx = await dispatch_case([])
+    (ctx.base_dir / "archives" / "job.3mf").unlink()
+
+    item = await _run_start_print(ctx, _status(_tray(0)))
+
+    assert item.status == "pending"
     assert item.waiting_reason == "Filament requirements unavailable"
+    assert item.error_message is None
+    assert item.manual_start is False
+    ctx.upload.assert_not_called()
+    ctx.start_print.assert_not_called()
+
+
+async def test_missing_printer_status_defers_dispatch_with_a_plain_hold(dispatch_case):
+    ctx = await dispatch_case([RED_PLA])
+
+    item = await _run_start_print(ctx, None)
+
+    assert item.status == "pending"
+    assert item.waiting_reason == "Printer status unavailable"
     assert item.error_message is None
     assert item.manual_start is False
     ctx.upload.assert_not_called()

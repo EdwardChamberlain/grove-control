@@ -12,6 +12,8 @@ import pytest
 from backend.app.services import filament_match_service as svc
 from backend.app.services.filament_match_service import (
     MATERIAL_UNAVAILABLE_PREFIX,
+    NO_FILAMENT_INFO,
+    PRINTER_STATUS_UNAVAILABLE,
     REQUIREMENTS_UNAVAILABLE,
     assign_trays,
     check_fit,
@@ -146,7 +148,7 @@ class TestAssignTrays:
 
     async def test_no_status_means_nothing_to_map(self, printer, db_session):
         printer.status = None
-        assert await assign_trays(db_session, 1, [_slot()]) == (None, None)
+        assert await assign_trays(db_session, 1, [_slot()]) == (None, PRINTER_STATUS_UNAVAILABLE)
 
 
 class TestPreviewParity:
@@ -186,3 +188,30 @@ class TestPreviewParity:
         assert [m.tray and m.tray["global_tray_id"] for m in preview] == [
             m.tray and m.tray["global_tray_id"] for m in dispatched
         ]
+
+
+class TestNoSlotsReasons:
+    """A job without material information is never valid: the hold text says which kind."""
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        ("requirements", "expected"),
+        [(None, REQUIREMENTS_UNAVAILABLE), ([], NO_FILAMENT_INFO)],
+    )
+    async def test_empty_slots_carry_their_reason(self, db_session, requirements, expected):
+        async def _requirements(*_args, **_kwargs):
+            return requirements
+
+        with patch.object(svc, "job_requirements", _requirements):
+            slots = await job_slots(
+                db_session, archive_id=None, library_file_id=None, plate_id=None, filament_overrides=None
+            )
+
+        assert slots == []
+        assert await check_fit(db_session, 1, slots) == expected
+        assert await assign_trays(db_session, 1, slots) == (None, expected)
+
+    def test_every_hold_text_is_a_fit_reason(self):
+        assert is_fit_reason(NO_FILAMENT_INFO)
+        assert is_fit_reason(REQUIREMENTS_UNAVAILABLE)
+        assert is_fit_reason(PRINTER_STATUS_UNAVAILABLE)

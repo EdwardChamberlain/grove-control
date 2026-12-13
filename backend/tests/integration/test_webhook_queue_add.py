@@ -90,7 +90,7 @@ async def test_webhook_queue_allows_explicit_color_opt_out(async_client: AsyncCl
     assert item is not None
     assert item.force_color_match is False
     assert json.loads(item.filament_overrides) == [
-        {"slot_id": 1, "type": "PLA", "color": "#00FF00", "force_color_match": False, "force_finish_match": False}
+        {"slot_id": 1, "type": "PLA", "color": "#00FF00", "force_color_match": False, "force_finish_match": True}
     ]
 
 

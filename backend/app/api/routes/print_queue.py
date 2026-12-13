@@ -42,6 +42,7 @@ from backend.app.schemas.print_queue import (
 )
 from backend.app.services.chamber_heat_soak import abort_heat_soak, lock_queue_item, skip_heat_soak
 from backend.app.services.filament_deficit import compute_deficit_for_queue_item
+from backend.app.services.filament_match_service import assign_trays, job_slots
 from backend.app.services.filament_matcher import build_ams_mapping
 from backend.app.services.filament_requirements import (
     build_queue_filament_overrides,
@@ -1806,7 +1807,19 @@ async def start_queue_item(
     # spool swap between scheduler flagging and the user clicking ▶ clears
     # the block automatically.
     if not skip_filament_check:
-        deficit = await compute_deficit_for_queue_item(db, item)
+        # The deficit follows the trays the matcher would pick right now, the same ones dispatch
+        # assigns, so it is computed against the live mapping rather than the stored column.
+        mapping = None
+        if item.printer_id is not None:
+            slots = await job_slots(
+                db,
+                archive_id=item.archive_id,
+                library_file_id=item.library_file_id,
+                plate_id=item.plate_id,
+                filament_overrides=item.filament_overrides,
+            )
+            mapping, _reason = await assign_trays(db, item.printer_id, slots)
+        deficit = await compute_deficit_for_queue_item(db, item, mapping=mapping or [])
         if deficit:
             raise HTTPException(
                 status_code=409,
