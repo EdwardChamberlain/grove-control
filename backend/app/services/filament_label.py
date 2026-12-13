@@ -5,8 +5,9 @@ It is display only: matching compares the underlying fields and never the label.
 
 - family: the material type, trimmed and upper-cased, with PA-CF / PA12-CF / PAHT-CF
   collapsed into one family.
-- finish: a function of ``tray_info_idx`` alone, from the hand-written table
-  ``FILAMENT_FINISH`` (one entry per built-in preset ID). An ID not in the table, such
+- finish: a function of ``tray_info_idx`` and the family: from the hand-written table
+  ``FILAMENT_FINISH`` (one entry per built-in preset ID), left out when it is a word of
+  the family name already ("PLA-CF" + "CF" is just "PLA-CF"). An ID not in the table, such
   as a custom or cloud preset, is shown as itself; an empty ID leaves the finish out.
   There are no local-profile or cloud lookups, so the label never depends on who asks
   or on what has been imported. ``tray_sub_brands`` and ``filament_settings_id`` are
@@ -100,13 +101,27 @@ def exact_color_name(candidates: Sequence[ColorCandidate], material: str) -> str
     """Catalogue name for a row whose material is exactly ``material``, else None.
 
     Bambu names each of its colours uniquely, so Bambu Lab rows win when there are any.
-    Otherwise (third-party and Generic IDs) any manufacturer's matching rows are used,
-    with ``choose_color_name`` ordering by default entries.
+    Otherwise (third-party and Generic IDs) any manufacturer's matching rows are used.
+    Among the rows left, ``choose_color_name`` takes Bambu Lab rows first, then default
+    entries, then the first one listed.
     """
     wanted = material.strip().lower()
     rows = [c for c in candidates if c.name and (c.material or "").strip().lower() == wanted]
     bambu = [c for c in rows if (c.manufacturer or "").strip().lower() == "bambu lab"]
     return choose_color_name(bambu or rows, material)
+
+
+def visible_finish(family: str, finish: str) -> str:
+    """The finish to show and to look colours up by.
+
+    A finish that is already a word of the family name ("CF" in PLA-CF, "GF" in ABS-GF,
+    "Aero" in ASA-AERO) adds nothing, and the catalogue's material for those is just the
+    family ("PLA-CF"), so it is dropped. The table keeps the full finish, which is what
+    keeps IDs of one family distinct whichever type a printer reports.
+    """
+    if finish.lower() in {token.lower() for token in family.split("-")}:
+        return ""
+    return finish
 
 
 def resolve_finish(tray_info_idx: str | None) -> str:
@@ -146,7 +161,7 @@ def resolve_label(family: str | None, tray_info_idx: str | None, color: str | No
     """
     fam = resolve_family(family)
     has_id = bool((tray_info_idx or "").strip())
-    finish = resolve_finish(tray_info_idx)
+    finish = visible_finish(fam, resolve_finish(tray_info_idx))
     if not fam and not has_id:
         return ""  # nothing is loaded (empty tray)
     material = f"{fam} {finish}".strip() if has_id else None

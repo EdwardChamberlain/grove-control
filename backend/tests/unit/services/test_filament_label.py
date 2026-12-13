@@ -57,7 +57,7 @@ _LOOKUPS = LabelLookups(colors=_COLORS)
         # No colour given.
         ("PLA", "GFA01", "", "PLA Matte"),
         # PA-CF, PA12-CF and PAHT-CF are one family.
-        ("PA12-CF", "GFN03", "#F4A925", "PA-CF CF #F4A925"),
+        ("PA12-CF", "GFN03", "#F4A925", "PA-CF #F4A925"),
         ("PAHT-CF", "GFN04", "#F4A925", "PA-CF PAHT #F4A925"),
         ("PA-CF", "GFN98", "#F4A925", "PA-CF Generic #F4A925"),
         # Nothing loaded.
@@ -150,21 +150,21 @@ _EXPECTED = [
     ("PLA", "GFL04", "PLA Overture"), ("PLA", "GFL05", "PLA Overture Matte"),
     ("PLA", "GFL95", "PLA High Speed"), ("PLA", "GFL96", "PLA Generic Silk"),
     ("PLA-CF", "GFL98", "PLA-CF Generic"),
-    ("PLA-CF", "GFA50", "PLA-CF CF"), ("ASA-CF", "GFB51", "ASA-CF CF"), ("PETG-CF", "GFG50", "PETG-CF CF"),
+    ("PLA-CF", "GFA50", "PLA-CF"), ("ASA-CF", "GFB51", "ASA-CF"), ("PETG-CF", "GFG50", "PETG-CF"),
     ("PA6-CF", "GFL50", "PA6-CF Fiberon CF"), ("PA6-GF", "GFL51", "PA6-GF Fiberon GF"),
-    ("PA-CF", "GFN03", "PA-CF CF"), ("PA6-CF", "GFN05", "PA6-CF PA6 CF"), ("PA6-GF", "GFN08", "PA6-GF PA6 GF"),
-    ("PPA-CF", "GFN06", "PPA-CF CF"), ("PPA-GF", "GFN96", "PPA-GF GF"),
-    ("PP-GF", "GFP95", "PP-GF GF"), ("PP-CF", "GFP96", "PP-CF CF"), ("PE-CF", "GFP98", "PE-CF CF"),
-    ("PPS-CF", "GFT02", "PPS-CF CF"),
+    ("PA-CF", "GFN03", "PA-CF"), ("PA6-CF", "GFN05", "PA6-CF PA6 CF"), ("PA6-GF", "GFN08", "PA6-GF PA6 GF"),
+    ("PPA-CF", "GFN06", "PPA-CF"), ("PPA-GF", "GFN96", "PPA-GF"),
+    ("PP-GF", "GFP95", "PP-GF"), ("PP-CF", "GFP96", "PP-CF"), ("PE-CF", "GFP98", "PE-CF"),
+    ("PPS-CF", "GFT02", "PPS-CF"),
     ("ABS", "GFB99", "ABS Generic"), ("ASA", "GFB98", "ASA Generic"),
     ("ABS", "GFB60", "ABS PolyLite"), ("ASA", "GFB61", "ASA PolyLite"),
-    ("ASA-AERO", "GFB02", "ASA-AERO Aero"), ("ABS-GF", "GFB50", "ABS-GF GF"),
+    ("ASA-AERO", "GFB02", "ASA-AERO"), ("ABS-GF", "GFB50", "ABS-GF"),
     ("PC", "GFC01", "PC FR"), ("PC", "GFC99", "PC Generic"),
     ("PETG", "GFG00", "PETG Basic"), ("PETG", "GFG01", "PETG Translucent"), ("PETG", "GFG02", "PETG HF"),
     ("PETG", "GFG60", "PETG PolyLite"), ("PETG", "GFG96", "PETG Generic HF"),
     ("PETG-CF", "GFG98", "PETG-CF Generic CF"), ("PCTG", "GFG97", "PCTG Generic"),
     ("PETG", "GFL06", "PETG ESD"), ("PETG", "GFL55", "PETG rCF"),
-    ("PET-CF", "GFL54", "PET-CF Fiberon"), ("PA612-CF", "GFL53", "PA612-CF PA612"),
+    ("PET-CF", "GFL54", "PET-CF Fiberon"), ("PA612-CF", "GFL53", "PA612-CF"),
     ("PA12-CF", "GFL52", "PA-CF PA12"), ("PAHT-CF", "GFN04", "PA-CF PAHT"), ("PA-CF", "GFN98", "PA-CF Generic"),
     ("PPA-CF", "GFN97", "PPA-CF Generic"), ("PPS-CF", "GFT98", "PPS-CF Generic"), ("PVA", "GFS99", "PVA Generic"),
     ("PLA", "GFS00", "PLA Support W"), ("PLA", "GFS01", "PLA Support G"),
@@ -217,3 +217,30 @@ async def test_colour_lookup_and_same_label_for_tray_and_slot(db_session):
     reqs = [{"slot_id": 1, "type": "PLA", "color": "#FFFFFF", "tray_info_idx": "GFA00"}]
     await add_labels_to_requirements(db_session, reqs)
     assert reqs[0]["label"] == "PLA Basic Jade White"
+
+
+# Real Bambu Lab catalogue colours for the filled variants: the finish "CF" is part of the
+# family "PLA-CF", so it must not stand between the family and the catalogue row.
+@pytest.mark.parametrize(
+    ("family", "idx", "hex_color", "expected"),
+    [
+        ("PLA-CF", "GFA50", "#951E23", "PLA-CF Burgundy Red"),
+        ("PLA-CF", "GFA50", "951E23FF", "PLA-CF Burgundy Red"),
+        ("PETG-CF", "GFG50", "#16B08E", "PETG-CF Malachite Green"),
+        ("PETG-CF", "GFG50", "#000000", "PETG-CF Black"),
+        # The family the printer reports leads: "PLA" + "CF" keeps the finish and finds no row.
+        ("PLA", "GFA50", "#951E23", "PLA CF #951E23"),
+        # No catalogue rows for ASA-CF, so the hex shows.
+        ("ASA-CF", "GFB51", "#000000", "ASA-CF #000000"),
+        # The catalogue calls this material PAHT-CF, which the canonical family PA-CF plus
+        # the finish PAHT cannot reach, so the hex shows.
+        ("PAHT-CF", "GFN04", "#1A1A1A", "PA-CF PAHT #1A1A1A"),
+    ],
+)
+def test_real_bambu_colours_for_filled_variants(family, idx, hex_color, expected):
+    from collections import defaultdict
+
+    colors: dict[str, list[ColorCandidate]] = defaultdict(list)
+    for manufacturer, name, hex_value, material in DEFAULT_COLOR_CATALOG:
+        colors[hex_value.lstrip("#").lower()].append(ColorCandidate(name, manufacturer, material, True))
+    assert resolve_label(family, idx, hex_color, LabelLookups(colors=colors)) == expected
