@@ -13,7 +13,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 from backend.app.services import filament_match_service
-from backend.app.services.filament_match_service import assign_trays, job_slots
+from backend.app.services.filament_match_service import REQUIREMENTS_UNAVAILABLE, assign_trays, job_slots
 
 
 def _item(overrides_json: str | None) -> MagicMock:
@@ -108,10 +108,10 @@ async def test_unforced_override_keeps_the_material_and_ignores_colour():
     assert await _match(status, item) == ([0], None)
 
 
-async def test_no_overrides_and_no_3mf_means_nothing_to_match():
+async def test_no_overrides_and_no_3mf_is_held_as_unverifiable():
     status = _status([{"id": 0, "tray": [_tray(0, "PLA", "CBC6B8FF")]}])
 
-    assert await _match(status, _item(None)) == (None, None)
+    assert await _match(status, _item(None)) == (None, REQUIREMENTS_UNAVAILABLE)
 
 
 async def test_unavailable_printer_status_gives_no_mapping():

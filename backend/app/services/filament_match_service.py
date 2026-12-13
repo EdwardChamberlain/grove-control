@@ -14,7 +14,8 @@ This is the one place that turns a sliced job and a printer's live status into a
 
 A pin is always honoured when present: it must exist, be the slot's material family and not be used
 by another slot, otherwise the slot has no tray and the job is held with the normal hold text.
-A job with no readable slots has no material constraint.
+A job whose slots cannot be determined (no readable 3MF and no stored per-slot settings) is held
+with ``REQUIREMENTS_UNAVAILABLE`` rather than dispatched unverified.
 """
 
 import json
@@ -39,9 +40,12 @@ logger = logging.getLogger(__name__)
 
 # Hold text for a job whose slots have no tray on the printer; see ``fit_reason``.
 MATERIAL_UNAVAILABLE_PREFIX = "Material not available:"
+# Hold text for a job whose slots cannot be determined at all: the 3MF cannot be read and there
+# are no stored per-slot settings. Such a job is never dispatched unverified.
+REQUIREMENTS_UNAVAILABLE = "Filament requirements unavailable"
 # Every waiting reason this module writes. The queue clears only these on a successful fit, so
 # drying, nozzle, busy and other holds are left to the gates that own them.
-_FIT_REASON_PREFIXES = (MATERIAL_UNAVAILABLE_PREFIX,)
+_FIT_REASON_PREFIXES = (MATERIAL_UNAVAILABLE_PREFIX, REQUIREMENTS_UNAVAILABLE)
 
 
 def is_fit_reason(reason: str | None) -> bool:
@@ -384,7 +388,7 @@ async def job_slots(
 
     An override replaces a slot's type and colour. The finish and nozzle always come from the
     3MF. Without a readable 3MF the persisted overrides alone describe the slots, and a job with
-    neither has no slots and so no material constraint.
+    neither has no slots; callers hold such a job with ``REQUIREMENTS_UNAVAILABLE``.
     """
     requirements = await job_requirements(db, archive_id=archive_id, library_file_id=library_file_id, plate_id=plate_id)
     overrides = {o["slot_id"]: o for o in parse_filament_overrides(filament_overrides)}
@@ -458,8 +462,11 @@ async def check_fit(db: AsyncSession, printer_id: int, slots: list[JobSlot]) -> 
 
     Compatibility only: nothing is assigned or stored, dispatch picks the trays. Checks run in
     order and the first failure is the reason; a nozzle check slots in before the material check.
+    A job with no slots (its requirements cannot be read) is held, never passed unverified.
     Without printer status there is nothing to judge, so the job is not held.
     """
+    if not slots:
+        return REQUIREMENTS_UNAVAILABLE
     if not printer_manager.get_status(printer_id):
         return None
     unmatched = unmatched_slots(printer_id, slots)
@@ -489,10 +496,11 @@ async def match_job(db: AsyncSession, printer_id: int, slots: list[JobSlot]) -> 
 async def assign_trays(db: AsyncSession, printer_id: int, slots: list[JobSlot]) -> tuple[list[int] | None, str | None]:
     """Dispatch's tray assignment: ``(ams_mapping, None)``, or ``(None, hold reason)`` when a slot has none.
 
-    ``(None, None)`` when there is nothing to map or the printer's status is unavailable.
+    ``(None, None)`` when the printer's status is unavailable. A job with no slots is held with
+    ``REQUIREMENTS_UNAVAILABLE``: dispatch never prints a job it could not verify.
     """
     if not slots:
-        return None, None
+        return None, REQUIREMENTS_UNAVAILABLE
     matches = await match_job(db, printer_id, slots)
     if matches is None:
         return None, None

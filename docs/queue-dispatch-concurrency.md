@@ -62,8 +62,13 @@ the trays are chosen from what is loaded at that moment. If a slot no longer
 has a tray (a spool was swapped meanwhile) the job goes back to the queue,
 pending and held with the same message; it is not a failed print.
 
-A missing per-slot flag means the check is on. A job whose file cannot be read
-and that has no per-slot settings has no slots, so it has no material check.
+A missing per-slot flag means the check is on. A job whose slots cannot be
+determined at all (the file cannot be read and no per-slot settings are stored)
+is never dispatched unverified: it waits with `Filament requirements
+unavailable`, and dispatch returns it to the queue the same way as a material
+miss. The hold clears by itself once the slots can be read. A job whose files
+were deliberately deleted keeps its own, separate hold ("Every file for this job
+has been deleted").
 
 **Known limitation:** vendor and brand are not compared. The printer does not
 report a vendor and the sliced file only carries the preset's vendor, so Grove

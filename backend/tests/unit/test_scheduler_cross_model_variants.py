@@ -25,6 +25,7 @@ from backend.app.core.database import Base
 from backend.app.models.library import LibraryFile
 from backend.app.models.print_queue import PrintQueueItem, PrintQueueVariant
 from backend.app.models.printer import Printer
+from backend.app.services.filament_matcher import JobSlot
 from backend.app.services.print_scheduler import (
     PrintScheduler,
     _candidate_model_label,
@@ -300,6 +301,9 @@ async def _run_check_queue(ctx, scheduler, finder, waiting_notification=None):
             AsyncMock(),
         ),
         patch.object(scheduler, "_find_idle_printer_for_model", finder),
+        patch(
+            "backend.app.services.print_scheduler.job_slots", AsyncMock(return_value=[JobSlot(slot_id=1, type="PLA")])
+        ),
         patch.object(scheduler, "_check_auto_drying", AsyncMock()),
         # Selection is what's under test — keep the
         # filament-deficit probe out of the way, and never actually dispatch.

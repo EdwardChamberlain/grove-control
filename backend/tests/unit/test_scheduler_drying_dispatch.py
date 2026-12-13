@@ -5,6 +5,7 @@ from unittest.mock import AsyncMock, MagicMock, call, patch
 
 import pytest
 
+from backend.app.services.filament_matcher import JobSlot
 from backend.app.services.print_scheduler import PrintScheduler
 
 
@@ -178,7 +179,10 @@ async def test_model_selected_route_applies_drying_gate_after_assignment_before_
         patch.object(scheduler, "_recover_stale_dispatches", new=AsyncMock()),
         patch.object(scheduler, "_check_heat_soaks", new=AsyncMock(return_value=set())),
         patch.object(scheduler, "_get_bool_setting", new=AsyncMock(return_value=False)),
-        patch("backend.app.services.print_scheduler.job_slots", new=AsyncMock(return_value=[])),
+        patch(
+            "backend.app.services.print_scheduler.job_slots",
+            new=AsyncMock(return_value=[JobSlot(slot_id=1, type="PLA")]),
+        ),
         patch.object(
             scheduler,
             "_find_idle_printer_for_model",

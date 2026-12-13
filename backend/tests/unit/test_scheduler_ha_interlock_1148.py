@@ -23,6 +23,7 @@ from backend.app.core.database import Base
 from backend.app.models.library import LibraryFile
 from backend.app.models.print_queue import PrintQueueItem
 from backend.app.models.printer import Printer
+from backend.app.services.filament_matcher import JobSlot
 from backend.app.services.print_scheduler import PrintScheduler
 
 
@@ -105,6 +106,9 @@ async def _run(ctx, scheduler, blocked, launched, finder=None, idle=True, drying
         patch.object(scheduler, "_is_printer_idle", MagicMock(return_value=idle)),
         patch.object(scheduler, "_check_auto_drying", drying or AsyncMock()),
         patch.object(scheduler, "_apply_fit", AsyncMock(return_value=True)),
+        patch(
+            "backend.app.services.print_scheduler.job_slots", AsyncMock(return_value=[JobSlot(slot_id=1, type="PLA")])
+        ),
         patch.object(scheduler, "_block_on_filament_deficit", AsyncMock(return_value=False)),
         patch.object(scheduler, "_prepare_drying_for_dispatch", AsyncMock(return_value=True)),
         patch.object(scheduler, "_launch_uploads", launched),

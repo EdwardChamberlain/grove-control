@@ -35,6 +35,7 @@ def _item(waiting_reason=None):
     ("reason", "cleared"),
     [
         ("Material not available: PLA", True),
+        ("Filament requirements unavailable", True),
         ("Waiting for AMS drying to complete", False),
         ("Nozzle not available: 0.6 mm", False),
         ("Waiting for printer reservation on P1", False),
@@ -234,14 +235,18 @@ async def test_a_slot_with_no_tray_returns_the_job_to_the_queue_held(dispatch_ca
     ctx.start_print.assert_not_called()
 
 
-async def test_a_job_with_no_slots_dispatches_without_a_mapping(dispatch_case):
+async def test_a_job_with_unreadable_requirements_is_deferred_not_dispatched(dispatch_case):
+    """No readable 3MF and no per-slot settings: held like a material miss, never printed unverified."""
     ctx = await dispatch_case([])
 
     item = await _run_start_print(ctx, _status(_tray(0)))
 
-    ctx.start_print.assert_called_once()
-    assert ctx.start_print.call_args.kwargs["ams_mapping"] is None
-    assert item.status != "failed"
+    assert item.status == "pending"
+    assert item.waiting_reason == "Filament requirements unavailable"
+    assert item.error_message is None
+    assert item.manual_start is False
+    ctx.upload.assert_not_called()
+    ctx.start_print.assert_not_called()
 
 
 async def test_a_heat_soak_dispatch_that_no_longer_fits_stays_held_without_a_retry_block(dispatch_case):

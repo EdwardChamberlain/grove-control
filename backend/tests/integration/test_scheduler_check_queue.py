@@ -17,6 +17,8 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from backend.app.models.print_queue import PrintQueueItem
 from backend.app.models.settings import Settings
 from backend.app.models.smart_plug import SmartPlug
+from backend.app.services.filament_match_service import job_slots as _real_job_slots
+from backend.app.services.filament_matcher import JobSlot
 from backend.app.services.print_scheduler import PrintScheduler
 
 pytestmark = pytest.mark.integration
@@ -82,6 +84,10 @@ class Env:
         return [i for call in self.scheduler._launch_uploads.call_args_list for i in call.args[0]]
 
 
+async def _slots_or_placeholder(*args, **kwargs):
+    return await _real_job_slots(*args, **kwargs) or [JobSlot(slot_id=1, type="PLA")]
+
+
 @pytest.fixture
 async def env(test_engine):
     session = async_sessionmaker(test_engine, class_=AsyncSession, expire_on_commit=False)
@@ -100,6 +106,10 @@ async def env(test_engine):
         patch.object(scheduler, "_check_scheduled_dryings", AsyncMock()),
         patch.object(scheduler, "_check_auto_drying", AsyncMock()),
         patch.object(scheduler, "_apply_fit", AsyncMock(return_value=True)),
+        # A job whose slots cannot be read is held, so give those a placeholder slot that every
+        # printer can serve; the matching itself is tested elsewhere.
+        patch("backend.app.services.print_scheduler.job_slots", _slots_or_placeholder),
+        patch("backend.app.services.print_scheduler.unmatched_slots", MagicMock(return_value=[])),
         patch.object(scheduler, "_block_on_filament_deficit", AsyncMock(return_value=False)),
         patch.object(scheduler, "_prepare_drying_for_dispatch", AsyncMock(return_value=True)),
     ):

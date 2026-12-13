@@ -345,6 +345,7 @@ async def test_no_upload_or_print_until_soak_then_normal_correlated_dispatch(soa
     archiving = AsyncMock()
     monkeypatch.setattr(scheduling, "printer_manager", soak.manager)
     monkeypatch.setattr(scheduling, "upload_file_async", upload)
+    monkeypatch.setattr(scheduling, "assign_trays", AsyncMock(return_value=(None, None)))
     monkeypatch.setattr(scheduling, "delete_file_async", AsyncMock())
     monkeypatch.setattr(scheduling, "get_ftp_retry_settings", AsyncMock(return_value=(False, 0, 0, 1)))
     monkeypatch.setattr(scheduling, "cache_3mf_download", MagicMock())

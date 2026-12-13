@@ -36,6 +36,7 @@ from backend.app.services.bambu_ftp import (
 from backend.app.services.chamber_heat_soak import ChamberHeatSoak, abort_heat_soak, lock_queue_item
 from backend.app.services.filament_deficit import compute_deficit_for_queue_item
 from backend.app.services.filament_match_service import (
+    REQUIREMENTS_UNAVAILABLE,
     assign_trays,
     check_fit,
     fit_reason,
@@ -1091,6 +1092,12 @@ class PrintScheduler:
                             skip_reasons["sliced_model_mismatch"] = skip_reasons.get("sliced_model_mismatch", 0) + 1
                             continue
 
+                        # No slots means the file cannot be read and nothing is stored: never
+                        # hand such a job to a printer unverified.
+                        if not candidate_slots:
+                            per_model_reasons.append((candidate.target_model, REQUIREMENTS_UNAVAILABLE))
+                            continue
+
                         match_id, match_reason = await self._find_idle_printer_for_model(
                             db,
                             candidate.target_model,
@@ -1396,8 +1403,8 @@ class PrintScheduler:
             exclude_ids: Printer IDs to exclude (already busy)
             target_location: Optional location filter. If provided, only printers in this location are considered.
             job_slots: The job's filament slots with their per-slot checks. A printer is only
-                       eligible when every slot can be given a tray; without slots there is no
-                       material constraint.
+                       eligible when every slot can be given a tray. The caller holds a job that
+                       has no slots before asking.
 
         Returns:
             Tuple of (printer_id, waiting_reason):

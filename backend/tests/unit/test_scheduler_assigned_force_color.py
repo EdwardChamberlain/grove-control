@@ -6,9 +6,15 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from backend.app.services.filament_match_service import parse_filament_overrides
+from backend.app.services.filament_match_service import (
+    REQUIREMENTS_UNAVAILABLE,
+    check_fit as real_check_fit,
+    parse_filament_overrides,
+)
 from backend.app.services.filament_matcher import JobSlot, match_slots
 from backend.app.services.print_scheduler import PrintScheduler
+
+SLOT = JobSlot(slot_id=1, type="PLA", match_finish=False, match_colour=False)
 
 
 def _queue_item():
@@ -144,7 +150,7 @@ async def test_model_job_with_checks_off_accepts_same_material_in_any_colour(sch
     assert waiting_reason is None
 
 
-async def _check_queue(scheduler, item, *, fit_reason=None):
+async def _check_queue(scheduler, item, *, fit_reason=None, slots=(SLOT,), real_fit=False):
     items_result, busy_result = _queue_results(item)
     db = AsyncMock()
     db.execute = AsyncMock(side_effect=[items_result, busy_result])
@@ -154,8 +160,11 @@ async def _check_queue(scheduler, item, *, fit_reason=None):
         patch("backend.app.services.print_scheduler.printer_manager") as mock_pm,
         patch.object(scheduler, "_get_bool_setting", new=AsyncMock(return_value=False)),
         patch.object(scheduler, "_is_printer_idle", return_value=True),
-        patch("backend.app.services.print_scheduler.check_fit", new=AsyncMock(return_value=fit_reason)) as check_fit,
-        patch("backend.app.services.print_scheduler.job_slots", new=AsyncMock(return_value=[])),
+        patch(
+            "backend.app.services.print_scheduler.check_fit",
+            new=real_check_fit if real_fit else AsyncMock(return_value=fit_reason),
+        ) as check_fit,
+        patch("backend.app.services.print_scheduler.job_slots", new=AsyncMock(return_value=list(slots))),
         patch.object(scheduler, "_find_idle_printer_for_model", new=AsyncMock(return_value=(3, None))),
         patch.object(scheduler, "_get_job_name", new=AsyncMock(return_value="Benchy")),
         patch.object(scheduler, "_get_printer", new=AsyncMock(return_value=SimpleNamespace(id=3, name="P1S"))),
@@ -165,6 +174,7 @@ async def _check_queue(scheduler, item, *, fit_reason=None):
         patch.object(scheduler, "_start_print", new=AsyncMock()) as start_print,
         patch.object(scheduler, "_check_auto_drying", new=AsyncMock()),
         patch("backend.app.services.print_scheduler.notification_service.on_queue_job_assigned", new=AsyncMock()),
+        patch("backend.app.services.print_scheduler.notification_service.on_queue_job_waiting", new=AsyncMock()),
     ):
         mock_pm.is_connected.return_value = True
         session_ctx.return_value.__aenter__ = AsyncMock(return_value=db)
@@ -180,20 +190,45 @@ async def test_model_job_is_fit_checked_on_the_chosen_printer_and_stores_no_mapp
 
     db, check_fit, start_print = await _check_queue(scheduler, item)
 
-    check_fit.assert_awaited_once_with(db, 3, [])
+    check_fit.assert_awaited_once_with(db, 3, [SLOT])
     assert item.ams_mapping is None, "dispatch assigns the trays, the queue never stores them"
     start_print.assert_awaited_once_with(db, item)
 
 
-async def test_job_with_no_readable_slots_has_no_material_constraint(scheduler):
-    """No 3MF slots and no per-slot settings: nothing to check, so the job dispatches."""
+async def test_assigned_job_with_unreadable_requirements_is_held_not_dispatched(scheduler):
+    """No readable 3MF and no stored per-slot settings: the job cannot be verified, so it waits."""
     item = _queue_item()
     item.filament_overrides = None
 
-    db, _, start_print = await _check_queue(scheduler, item)
+    _, _, start_print = await _check_queue(scheduler, item, slots=[], real_fit=True)
+
+    start_print.assert_not_awaited()
+    assert item.waiting_reason == REQUIREMENTS_UNAVAILABLE
+    assert item.ams_mapping is None
+
+
+async def test_the_requirements_hold_clears_once_the_slots_can_be_read(scheduler):
+    item = _queue_item()
+    item.waiting_reason = REQUIREMENTS_UNAVAILABLE
+
+    db, _, start_print = await _check_queue(scheduler, item, real_fit=True)
 
     start_print.assert_awaited_once_with(db, item)
     assert item.waiting_reason is None
+
+
+async def test_model_job_with_unreadable_requirements_is_held_not_assigned(scheduler):
+    item = _queue_item()
+    item.printer_id = None
+    item.target_model = "P1S"
+    item.library_file_id = 7
+    item.archive_id = None
+
+    _, _, start_print = await _check_queue(scheduler, item, slots=[])
+
+    start_print.assert_not_awaited()
+    assert item.printer_id is None
+    assert item.waiting_reason == REQUIREMENTS_UNAVAILABLE
 
 
 async def test_assigned_job_waits_when_a_slot_has_no_tray(scheduler):

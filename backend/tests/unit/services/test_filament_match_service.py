@@ -12,6 +12,7 @@ import pytest
 from backend.app.services import filament_match_service as svc
 from backend.app.services.filament_match_service import (
     MATERIAL_UNAVAILABLE_PREFIX,
+    REQUIREMENTS_UNAVAILABLE,
     assign_trays,
     check_fit,
     is_fit_reason,
@@ -63,6 +64,7 @@ def _slot(slot_id=1, *, finish=False, colour=True, color="#FF0000", pin=None, ty
 class TestIsFitReason:
     def test_only_the_material_hold_is_a_fit_reason(self):
         assert is_fit_reason(f"{MATERIAL_UNAVAILABLE_PREFIX} PLA")
+        assert is_fit_reason(REQUIREMENTS_UNAVAILABLE)
         for other in (None, "", "Waiting for AMS drying to complete", "Nozzle not available: 0.6", "Busy: P1"):
             assert not is_fit_reason(other)
 
@@ -83,10 +85,11 @@ class TestCheckFit:
 
         assert await check_fit(db_session, 1, [_slot()]) is None
 
-    async def test_no_slots_has_no_constraint(self, printer, db_session):
-        printer.status = _status()
-
-        assert await check_fit(db_session, 1, []) is None
+    async def test_a_job_with_no_slots_is_held_whatever_the_printer_has(self, printer, db_session):
+        printer.status = _status(_tray(0))
+        assert await check_fit(db_session, 1, []) == REQUIREMENTS_UNAVAILABLE
+        printer.status = None
+        assert await check_fit(db_session, 1, []) == REQUIREMENTS_UNAVAILABLE
 
     async def test_a_pin_the_printer_cannot_honour_is_a_hold(self, printer, db_session):
         printer.status = _status(_tray(0, color=RED))
@@ -137,9 +140,11 @@ class TestAssignTrays:
         assert mapping is None
         assert reason == "Material not available: PLA #FF0000"
 
-    async def test_nothing_to_map_or_no_status(self, printer, db_session):
+    async def test_a_job_with_no_slots_is_not_dispatched_unverified(self, printer, db_session):
         printer.status = _status(_tray(0))
-        assert await assign_trays(db_session, 1, []) == (None, None)
+        assert await assign_trays(db_session, 1, []) == (None, REQUIREMENTS_UNAVAILABLE)
+
+    async def test_no_status_means_nothing_to_map(self, printer, db_session):
         printer.status = None
         assert await assign_trays(db_session, 1, [_slot()]) == (None, None)
 

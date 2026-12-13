@@ -10,7 +10,9 @@
   gone, and a clear spool is no longer taken for a black one. Each slot's
   `filament_overrides` entry gains `force_finish_match` and `pinned_tray_id`
   (a tray picked by hand, always honoured). A missing flag means the check is
-  on, and a job whose file cannot be read has no material check. The queue only
+  on, and a job whose file cannot be read and that has no stored per-slot
+  settings waits with "Filament requirements unavailable" instead of being
+  dispatched unverified. The queue only
   checks that every slot has a tray; the trays are chosen when the job is
   dispatched, from what is loaded then, and a job whose spool was swapped in
   the meantime returns to the queue held instead of failing. The queue no
