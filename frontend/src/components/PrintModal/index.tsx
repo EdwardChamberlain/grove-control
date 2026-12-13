@@ -321,6 +321,15 @@ export function PrintModal({
 
   const targetLocations = useMemo(() => getTargetLocations(printers ?? [], targetModel), [printers, targetModel]);
 
+  // A location only applies while it names one of the target model's active
+  // printers. Clear any other (e.g. saved for a previous model) so the
+  // dropdown and the saved job never disagree. This lives here, not in
+  // PrinterSelector, because that is not always mounted.
+  useEffect(() => {
+    if (loadingPrinters || !targetLocation) return;
+    if (!targetLocations.includes(targetLocation)) setTargetLocation(null);
+  }, [loadingPrinters, targetLocation, targetLocations]);
+
   // Auto-off only has an effect when every explicitly selected printer has an
   // enabled, non-script smart plug. Model-targeted jobs are assigned later, so
   // there is no reliable printer association to expose this control for.

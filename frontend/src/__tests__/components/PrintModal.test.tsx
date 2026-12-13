@@ -1726,32 +1726,73 @@ describe('PrintModal', () => {
           expect(captured.body).toMatchObject({ target_model: 'X1C', target_location: 'Workshop' });
         });
 
+        const openQueueOptions = (user: ReturnType<typeof userEvent.setup>) =>
+          user.click(screen.getByRole('button', { name: /queue options/i }));
+
         it('offers the location filter as a toggle under queue options, not above them', async () => {
           const user = userEvent.setup();
           renderEdit(createMockQueueItem({ printer_id: null, target_model: 'X1C', target_location: null }));
 
           await screen.findByRole('button', { name: /any x1c/i });
-          expect(screen.queryByLabelText(/location filter \(optional\)/i)).not.toBeInTheDocument();
+          // Nothing location-related sits above the collapsed queue options.
+          expect(screen.queryByText(/any location/i)).not.toBeInTheDocument();
+          expect(screen.queryByRole('checkbox', { name: /location filter/i })).not.toBeInTheDocument();
 
-          await user.click(screen.getByRole('button', { name: /queue options/i }));
-          const toggle = screen.getByRole('checkbox', { name: /location filter/i });
-          expect(toggle).not.toBeChecked();
+          await openQueueOptions(user);
+          expect(screen.getByRole('checkbox', { name: /location filter/i })).not.toBeChecked();
           expect(screen.queryByLabelText(/^location$/i)).not.toBeInTheDocument();
         });
 
-        it('expands the location dropdown when switched on and saves the choice', async () => {
+        it('expands to "Any location" when switched on, and saves a chosen location', async () => {
           const captured = capturePatch();
           const user = userEvent.setup();
           renderEdit(createMockQueueItem({ printer_id: null, target_model: 'X1C', target_location: null }));
 
           await screen.findByRole('button', { name: /any x1c/i });
-          await user.click(screen.getByRole('button', { name: /queue options/i }));
+          await openQueueOptions(user);
           await user.click(screen.getByRole('checkbox', { name: /location filter/i }));
-          expect(screen.getByLabelText(/^location$/i)).toBeInTheDocument();
+          // Switching on does not restrict the job by itself.
+          expect(screen.getByRole('combobox', { name: /^location/i })).toHaveTextContent(/any location/i);
 
+          await user.click(screen.getByRole('combobox', { name: /^location/i }));
+          await user.click(screen.getByRole('option', { name: 'Workshop' }));
           await user.click(screen.getByRole('button', { name: /save/i }));
           await waitFor(() => expect(captured.body).not.toBeNull());
           expect(captured.body).toMatchObject({ target_model: 'X1C', target_location: 'Workshop' });
+        });
+
+        it('saves any location when switched on but no location is chosen', async () => {
+          const captured = capturePatch();
+          const user = userEvent.setup();
+          renderEdit(createMockQueueItem({ printer_id: null, target_model: 'X1C', target_location: null }));
+
+          await screen.findByRole('button', { name: /any x1c/i });
+          await openQueueOptions(user);
+          await user.click(screen.getByRole('checkbox', { name: /location filter/i }));
+          await user.click(screen.getByRole('button', { name: /save/i }));
+          await waitFor(() => expect(captured.body).not.toBeNull());
+          expect(captured.body).toMatchObject({ target_model: 'X1C', target_location: null });
+        });
+
+        it('switches to a second location', async () => {
+          server.use(
+            http.get('/api/v1/printers/', () => HttpResponse.json([
+              { ...mockPrinters[0], location: 'Workshop' },
+              { ...mockPrinters[0], id: 4, name: 'X1 Carbon 2', location: 'Office' },
+              mockPrinters[2],
+            ])),
+          );
+          const captured = capturePatch();
+          const user = userEvent.setup();
+          renderEdit(createMockQueueItem({ printer_id: null, target_model: 'X1C', target_location: 'Workshop' }));
+
+          await screen.findByRole('button', { name: /any x1c/i });
+          // A saved location opens queue options so the filter is not hidden.
+          await user.click(await screen.findByRole('combobox', { name: /^location/i }));
+          await user.click(screen.getByRole('option', { name: 'Office' }));
+          await user.click(screen.getByRole('button', { name: /save/i }));
+          await waitFor(() => expect(captured.body).not.toBeNull());
+          expect(captured.body).toMatchObject({ target_model: 'X1C', target_location: 'Office' });
         });
 
         it('clears the location when the toggle is switched off', async () => {
@@ -1760,8 +1801,7 @@ describe('PrintModal', () => {
           renderEdit(createMockQueueItem({ printer_id: null, target_model: 'X1C', target_location: 'Workshop' }));
 
           await screen.findByRole('button', { name: /any x1c/i });
-          await user.click(screen.getByRole('button', { name: /queue options/i }));
-          const toggle = screen.getByRole('checkbox', { name: /location filter/i });
+          const toggle = await screen.findByRole('checkbox', { name: /location filter/i });
           expect(toggle).toBeChecked();
           await user.click(toggle);
           expect(screen.queryByLabelText(/^location$/i)).not.toBeInTheDocument();
@@ -1769,6 +1809,40 @@ describe('PrintModal', () => {
           await user.click(screen.getByRole('button', { name: /save/i }));
           await waitFor(() => expect(captured.body).not.toBeNull());
           expect(captured.body).toMatchObject({ target_model: 'X1C', target_location: null });
+        });
+
+        it('keeps the filter open on any location when a model change drops the location', async () => {
+          const user = userEvent.setup();
+          renderEdit(createMockQueueItem({ printer_id: null, target_model: 'X1C', target_location: 'Workshop' }));
+
+          await screen.findByRole('button', { name: /any x1c/i });
+          await screen.findByRole('checkbox', { name: /location filter/i });
+          await user.click(screen.getByRole('combobox', { name: /target model/i }));
+          await user.click(screen.getByRole('option', { name: 'P1S' }));
+
+          // P1S has a printer in Office only, so Workshop is dropped but the filter stays on.
+          expect(await screen.findByRole('combobox', { name: /^location/i })).toHaveTextContent(/any location/i);
+          expect(screen.getByRole('checkbox', { name: /location filter/i })).toBeChecked();
+        });
+
+        it('hides the toggle when the target model has no locations', async () => {
+          const user = userEvent.setup();
+          renderEdit(createMockQueueItem({ printer_id: null, target_model: 'A1M', target_location: null }));
+
+          await screen.findByRole('button', { name: /any a1m/i });
+          await openQueueOptions(user);
+          expect(screen.getByRole('checkbox', { name: /postpone print/i })).toBeInTheDocument();
+          expect(screen.queryByRole('checkbox', { name: /location filter/i })).not.toBeInTheDocument();
+        });
+
+        it('hides the toggle for a specific printer', async () => {
+          const user = userEvent.setup();
+          renderEdit(createMockQueueItem({ printer_id: 1, target_model: null, target_location: null }));
+
+          await screen.findByText('X1 Carbon');
+          await openQueueOptions(user);
+          expect(screen.getByRole('checkbox', { name: /postpone print/i })).toBeInTheDocument();
+          expect(screen.queryByRole('checkbox', { name: /location filter/i })).not.toBeInTheDocument();
         });
       });
 

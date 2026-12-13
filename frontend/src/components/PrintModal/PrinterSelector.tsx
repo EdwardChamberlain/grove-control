@@ -28,7 +28,6 @@ import type { PrinterMappingResult, PerPrinterConfig } from '../../hooks/useMult
 import type { FilamentRequirement, LoadedFilament } from '../../hooks/useFilamentMapping';
 import { FilamentProfileRow } from './FilamentProfileRow';
 import { ReactSelect } from '../ToolbarControls';
-import { getTargetLocations } from './locations';
 
 interface PrinterSelectorWithMappingProps extends PrinterSelectorProps {
   /** Per-printer mapping results (only used when multiple printers selected) */
@@ -328,23 +327,6 @@ export function PrinterSelector({
       onAssignmentModeChange('printer');
     }
   }, [listedPrinters.length, assignmentMode, onAssignmentModeChange, uniqueModels.length]);
-
-  // Locations of the target model's active printers (for location filtering)
-  const uniqueLocations = useMemo(
-    () => getTargetLocations(assignablePrinters, targetModel),
-    [assignablePrinters, targetModel],
-  );
-
-  // A location only applies while it names one of the target model's active
-  // printers. Clear any other (e.g. saved for a previous model) so the
-  // dropdown and the saved job never disagree — "Any location" on screen
-  // while a stale location that no printer matches is submitted.
-  useEffect(() => {
-    if (isLoading || !targetLocation || !onTargetLocationChange) return;
-    if (!targetModel || !uniqueLocations.includes(targetLocation)) {
-      onTargetLocationChange(null);
-    }
-  }, [isLoading, targetModel, targetLocation, uniqueLocations, onTargetLocationChange]);
 
   // Check if model-based assignment is available (need callbacks and multiple printers of same model)
   const modelAssignmentAvailable = onAssignmentModeChange && onTargetModelChange && uniqueModels.length > 0;

@@ -4583,6 +4583,7 @@ export default {
     locationFilter: {
       option: 'Filtro de ubicación',
       label: 'Ubicación',
+      any: 'Cualquier ubicación',
       hint: 'Solo se usan impresoras de esta ubicación.',
     },
     postponeTime: 'Hora de impresión',

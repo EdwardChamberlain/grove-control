@@ -4563,6 +4563,7 @@ export default {
     locationFilter: {
       option: '位置篩選',
       label: '位置',
+      any: '任意位置',
       hint: '僅使用此位置的列印機。',
     },
     postponeTime: '列印時間',

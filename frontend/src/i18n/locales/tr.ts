@@ -4553,6 +4553,7 @@ export default {
     locationFilter: {
       option: 'Konum filtresi',
       label: 'Konum',
+      any: 'Herhangi bir konum',
       hint: 'Yalnızca bu konumdaki yazıcılar kullanılır.',
     },
     postponeTime: 'Yazdırma zamanı',

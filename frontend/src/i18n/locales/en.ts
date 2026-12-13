@@ -4609,6 +4609,7 @@ export default {
     locationFilter: {
       option: 'Location filter',
       label: 'Location',
+      any: 'Any location',
       hint: 'Only printers in this location are used.',
     },
     postponeTime: 'Postpone time',

@@ -4353,6 +4353,7 @@ export default {
     locationFilter: {
       option: '위치 필터',
       label: '위치',
+      any: '모든 위치',
       hint: '이 위치의 프린터만 사용됩니다.',
     },
     postponeTime: '인쇄 시간',

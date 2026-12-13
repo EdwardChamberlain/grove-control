@@ -4576,6 +4576,7 @@ export default {
     locationFilter: {
       option: '場所フィルター',
       label: '場所',
+      any: '任意の場所',
       hint: 'この場所のプリンターのみが使用されます。',
     },
     postponeTime: '印刷時刻',

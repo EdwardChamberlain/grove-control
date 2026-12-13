@@ -29,7 +29,11 @@ export function ScheduleOptionsPanel({
   onTargetLocationChange,
 }: ScheduleOptionsProps) {
   const { t, i18n } = useTranslation();
-  const [isExpanded, setIsExpanded] = useState(false);
+  // Open by default when a location is already saved, so it is not hidden.
+  const [isExpanded, setIsExpanded] = useState(targetLocation !== null);
+  // The toggle is its own state: "on" with no location chosen means any
+  // location, and it stays on if a stale location is cleared by a model change.
+  const [locationFilterOn, setLocationFilterOn] = useState(targetLocation !== null);
   const [dateValue, setDateValue] = useState('');
   const [timeValue, setTimeValue] = useState('');
   const [isDateValid, setIsDateValid] = useState(true);
@@ -75,7 +79,6 @@ export function ScheduleOptionsPanel({
   // printers have locations; a saved location keeps the row visible so it can
   // still be switched off.
   const showLocationFilter = Boolean(onTargetLocationChange) && (locations.length > 0 || targetLocation !== null);
-  const locationFilterOn = targetLocation !== null;
 
   useEffect(() => {
     if (!options.postponePrint) {
@@ -256,7 +259,10 @@ export function ScheduleOptionsPanel({
                 key: 'locationFilter',
                 label: t('printModal.locationFilter.option'),
                 checked: locationFilterOn,
-                onToggle: () => onTargetLocationChange?.(locationFilterOn ? null : (locations[0] ?? null)),
+                onToggle: () => {
+                  if (locationFilterOn) onTargetLocationChange?.(null);
+                  setLocationFilterOn(!locationFilterOn);
+                },
               })}
               {locationFilterOn && (
                 <div>
@@ -269,9 +275,10 @@ export function ScheduleOptionsPanel({
                     onChange={(event) => onTargetLocationChange?.(event.target.value || null)}
                     className="w-full rounded-lg border border-bambu-dark-tertiary bg-bambu-dark px-3 py-2 text-sm text-white focus:border-bambu-green focus:outline-none"
                   >
+                    <option value="">{t('printModal.locationFilter.any')}</option>
                     {locations.map((location) => <option key={location} value={location}>{location}</option>)}
                   </ReactSelect>
-                  <p className="mt-1 text-xs text-bambu-gray">{t('printModal.locationFilter.hint')}</p>
+                  {targetLocation && <p className="mt-1 text-xs text-bambu-gray">{t('printModal.locationFilter.hint')}</p>}
                 </div>
               )}
             </div>

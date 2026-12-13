@@ -4564,6 +4564,7 @@ export default {
     locationFilter: {
       option: 'Filtro de local',
       label: 'Local',
+      any: 'Qualquer local',
       hint: 'Somente impressoras neste local são usadas.',
     },
     postponeTime: 'Hora da impressão',

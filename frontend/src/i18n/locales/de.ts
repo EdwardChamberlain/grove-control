@@ -4576,6 +4576,7 @@ export default {
     locationFilter: {
       option: 'Standortfilter',
       label: 'Standort',
+      any: 'Beliebiger Standort',
       hint: 'Es werden nur Drucker an diesem Standort verwendet.',
     },
     postponeTime: 'Druckzeit',

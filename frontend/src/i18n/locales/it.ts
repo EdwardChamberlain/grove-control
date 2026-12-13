@@ -4564,6 +4564,7 @@ export default {
     locationFilter: {
       option: 'Filtro posizione',
       label: 'Posizione',
+      any: 'Qualsiasi posizione',
       hint: 'Vengono usate solo le stampanti in questa posizione.',
     },
     postponeTime: 'Ora di stampa',
