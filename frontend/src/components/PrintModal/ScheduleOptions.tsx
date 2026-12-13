@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Calendar, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, ListOrdered } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { ScheduleOptions, ScheduleOptionsProps } from './types';
+import { ReactSelect } from '../ToolbarControls';
 import {
   formatDateInput,
   getDatePlaceholder,
@@ -23,6 +24,9 @@ export function ScheduleOptionsPanel({
   showAutoOff = false,
   hasGcodeSnippets = false,
   hasChamberHeater = false,
+  locations = [],
+  targetLocation = null,
+  onTargetLocationChange,
 }: ScheduleOptionsProps) {
   const { t, i18n } = useTranslation();
   const [isExpanded, setIsExpanded] = useState(false);
@@ -50,6 +54,28 @@ export function ScheduleOptionsPanel({
     ...(hasGcodeSnippets ? [{ key: 'gcodeInjection' as const, label: t('printModal.gcodeInjection', 'Inject auto-print G-code') }] : []),
     { key: 'postponePrint', label: t('printModal.postponePrint', 'Postpone print') },
   ];
+
+  const renderToggle = ({ key, label, checked, disabled, onToggle }: {
+    key: string;
+    label: string;
+    checked: boolean;
+    disabled?: boolean;
+    onToggle: () => void;
+  }) => (
+    <label key={key} className={`flex items-center justify-between ${disabled ? 'cursor-not-allowed opacity-50' : 'cursor-pointer group'}`}>
+      <span className="text-sm text-white">{label}</span>
+      <input type="checkbox" checked={checked} onChange={() => !disabled && onToggle()} disabled={disabled} className="peer sr-only" />
+      <div className={`relative h-5 w-10 rounded-full transition-colors ${checked ? 'bg-bambu-green' : 'bg-bambu-dark-tertiary'}`}>
+        <div className={`absolute top-0.5 h-4 w-4 rounded-full bg-white transition-transform ${checked ? 'translate-x-5' : 'translate-x-0.5'}`} />
+      </div>
+    </label>
+  );
+
+  // The filter only makes sense for model-based assignment where the model's
+  // printers have locations; a saved location keeps the row visible so it can
+  // still be switched off.
+  const showLocationFilter = Boolean(onTargetLocationChange) && (locations.length > 0 || targetLocation !== null);
+  const locationFilterOn = targetLocation !== null;
 
   useEffect(() => {
     if (!options.postponePrint) {
@@ -188,15 +214,13 @@ export function ScheduleOptionsPanel({
       {isExpanded && (
         <div className="mt-2 space-y-3 rounded-lg bg-bambu-dark p-3">
           {controls.map(({ key, label, disabled }) => {
-            const toggle = (
-              <label key={key} className={`flex items-center justify-between ${disabled ? 'cursor-not-allowed opacity-50' : 'cursor-pointer group'}`}>
-                <span className="text-sm text-white">{label}</span>
-                <input type="checkbox" checked={options[key]} onChange={() => !disabled && onChange({ ...options, [key]: !options[key] })} disabled={disabled} className="peer sr-only" />
-                <div className={`relative h-5 w-10 rounded-full transition-colors ${options[key] ? 'bg-bambu-green' : 'bg-bambu-dark-tertiary'}`}>
-                  <div className={`absolute top-0.5 h-4 w-4 rounded-full bg-white transition-transform ${options[key] ? 'translate-x-5' : 'translate-x-0.5'}`} />
-                </div>
-              </label>
-            );
+            const toggle = renderToggle({
+              key,
+              label,
+              checked: options[key],
+              disabled,
+              onToggle: () => onChange({ ...options, [key]: !options[key] }),
+            });
 
             if (key !== 'chamberHeatSoak') return toggle;
             return (
@@ -225,6 +249,33 @@ export function ScheduleOptionsPanel({
               </div>
             );
           })}
+
+          {showLocationFilter && (
+            <div className={locationFilterOn ? 'space-y-2' : undefined}>
+              {renderToggle({
+                key: 'locationFilter',
+                label: t('printModal.locationFilter.option'),
+                checked: locationFilterOn,
+                onToggle: () => onTargetLocationChange?.(locationFilterOn ? null : (locations[0] ?? null)),
+              })}
+              {locationFilterOn && (
+                <div>
+                  <label htmlFor="queue-options-target-location" className="mb-1 block text-sm text-bambu-gray">
+                    {t('printModal.locationFilter.label')}
+                  </label>
+                  <ReactSelect
+                    id="queue-options-target-location"
+                    value={targetLocation ?? ''}
+                    onChange={(event) => onTargetLocationChange?.(event.target.value || null)}
+                    className="w-full rounded-lg border border-bambu-dark-tertiary bg-bambu-dark px-3 py-2 text-sm text-white focus:border-bambu-green focus:outline-none"
+                  >
+                    {locations.map((location) => <option key={location} value={location}>{location}</option>)}
+                  </ReactSelect>
+                  <p className="mt-1 text-xs text-bambu-gray">{t('printModal.locationFilter.hint')}</p>
+                </div>
+              )}
+            </div>
+          )}
 
           {options.postponePrint && (
             <div>

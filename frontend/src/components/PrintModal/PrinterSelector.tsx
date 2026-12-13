@@ -28,6 +28,7 @@ import type { PrinterMappingResult, PerPrinterConfig } from '../../hooks/useMult
 import type { FilamentRequirement, LoadedFilament } from '../../hooks/useFilamentMapping';
 import { FilamentProfileRow } from './FilamentProfileRow';
 import { ReactSelect } from '../ToolbarControls';
+import { getTargetLocations } from './locations';
 
 interface PrinterSelectorWithMappingProps extends PrinterSelectorProps {
   /** Per-printer mapping results (only used when multiple printers selected) */
@@ -328,15 +329,11 @@ export function PrinterSelector({
     }
   }, [listedPrinters.length, assignmentMode, onAssignmentModeChange, uniqueModels.length]);
 
-  // Get unique locations for the selected target model (for location filtering)
-  const uniqueLocations = useMemo(() => {
-    if (!targetModel) return [];
-    const locations = assignablePrinters
-      .filter(p => p.model === targetModel && p.location)
-      .map(p => p.location)
-      .filter((l): l is string => Boolean(l));
-    return [...new Set(locations)].sort();
-  }, [assignablePrinters, targetModel]);
+  // Locations of the target model's active printers (for location filtering)
+  const uniqueLocations = useMemo(
+    () => getTargetLocations(assignablePrinters, targetModel),
+    [assignablePrinters, targetModel],
+  );
 
   // A location only applies while it names one of the target model's active
   // printers. Clear any other (e.g. saved for a previous model) so the
@@ -494,28 +491,6 @@ export function PrinterSelector({
                 {uniqueModels.map((model) => (
                   <option key={model} value={model}>
                     {model}
-                  </option>
-                ))}
-              </ReactSelect>
-            </div>
-          )}
-
-          {/* Location filter (only show when target model is selected and locations exist) */}
-          {targetModel && uniqueLocations.length > 0 && onTargetLocationChange && (
-            <div>
-              <label htmlFor="printer-selector-target-location" className="block text-xs text-bambu-gray mb-1">
-                {t('printModal.printerSelector.locationFilter')}
-              </label>
-              <ReactSelect
-                id="printer-selector-target-location"
-                value={targetLocation || ''}
-                onChange={(e) => onTargetLocationChange(e.target.value || null)}
-                className="w-full px-3 py-2 bg-bambu-dark border border-bambu-dark-tertiary rounded-lg text-white focus:border-bambu-green focus:outline-none text-sm"
-              >
-                <option value="">{t('printModal.printerSelector.anyLocation')}</option>
-                {uniqueLocations.map((location) => (
-                  <option key={location} value={location}>
-                    {location}
                   </option>
                 ))}
               </ReactSelect>

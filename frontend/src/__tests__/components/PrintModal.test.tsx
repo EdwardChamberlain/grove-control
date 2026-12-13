@@ -1725,6 +1725,51 @@ describe('PrintModal', () => {
           await waitFor(() => expect(captured.body).not.toBeNull());
           expect(captured.body).toMatchObject({ target_model: 'X1C', target_location: 'Workshop' });
         });
+
+        it('offers the location filter as a toggle under queue options, not above them', async () => {
+          const user = userEvent.setup();
+          renderEdit(createMockQueueItem({ printer_id: null, target_model: 'X1C', target_location: null }));
+
+          await screen.findByRole('button', { name: /any x1c/i });
+          expect(screen.queryByLabelText(/location filter \(optional\)/i)).not.toBeInTheDocument();
+
+          await user.click(screen.getByRole('button', { name: /queue options/i }));
+          const toggle = screen.getByRole('checkbox', { name: /location filter/i });
+          expect(toggle).not.toBeChecked();
+          expect(screen.queryByLabelText(/^location$/i)).not.toBeInTheDocument();
+        });
+
+        it('expands the location dropdown when switched on and saves the choice', async () => {
+          const captured = capturePatch();
+          const user = userEvent.setup();
+          renderEdit(createMockQueueItem({ printer_id: null, target_model: 'X1C', target_location: null }));
+
+          await screen.findByRole('button', { name: /any x1c/i });
+          await user.click(screen.getByRole('button', { name: /queue options/i }));
+          await user.click(screen.getByRole('checkbox', { name: /location filter/i }));
+          expect(screen.getByLabelText(/^location$/i)).toBeInTheDocument();
+
+          await user.click(screen.getByRole('button', { name: /save/i }));
+          await waitFor(() => expect(captured.body).not.toBeNull());
+          expect(captured.body).toMatchObject({ target_model: 'X1C', target_location: 'Workshop' });
+        });
+
+        it('clears the location when the toggle is switched off', async () => {
+          const captured = capturePatch();
+          const user = userEvent.setup();
+          renderEdit(createMockQueueItem({ printer_id: null, target_model: 'X1C', target_location: 'Workshop' }));
+
+          await screen.findByRole('button', { name: /any x1c/i });
+          await user.click(screen.getByRole('button', { name: /queue options/i }));
+          const toggle = screen.getByRole('checkbox', { name: /location filter/i });
+          expect(toggle).toBeChecked();
+          await user.click(toggle);
+          expect(screen.queryByLabelText(/^location$/i)).not.toBeInTheDocument();
+
+          await user.click(screen.getByRole('button', { name: /save/i }));
+          await waitFor(() => expect(captured.body).not.toBeNull());
+          expect(captured.body).toMatchObject({ target_model: 'X1C', target_location: null });
+        });
       });
 
       it('closes once and shows a single toast after saving', async () => {

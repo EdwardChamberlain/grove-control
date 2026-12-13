@@ -22,6 +22,7 @@ import { FilamentMapping } from './FilamentMapping';
 import { FilamentOverride } from './FilamentOverride';
 import { PlateSelector } from './PlateSelector';
 import { PrinterSelector } from './PrinterSelector';
+import { getTargetLocations } from './locations';
 import { PrintOptionsPanel } from './PrintOptions';
 import { ScheduleOptionsPanel } from './ScheduleOptions';
 import { VariantCandidates, type VariantCandidate } from './VariantCandidates';
@@ -317,6 +318,8 @@ export function PrintModal({
     queryKey: ['printers'],
     queryFn: api.getPrinters,
   });
+
+  const targetLocations = useMemo(() => getTargetLocations(printers ?? [], targetModel), [printers, targetModel]);
 
   // Auto-off only has an effect when every explicitly selected printer has an
   // enabled, non-script smart plug. Model-targeted jobs are assigned later, so
@@ -1596,6 +1599,9 @@ export function PrintModal({
               canInsertAtTop={canInsertAtTop}
               showAutoOff={canAutoOffAfterPrint}
               hasGcodeSnippets={!!settings?.gcode_snippets}
+              locations={assignmentMode === 'model' ? targetLocations : []}
+              targetLocation={targetLocation}
+              onTargetLocationChange={setTargetLocation}
             />
 
             {/* Quantity — create independent queue items. Hidden for multi-printer
