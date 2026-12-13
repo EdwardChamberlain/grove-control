@@ -1861,6 +1861,32 @@ class PrintScheduler:
             )
         return slots
 
+    async def preview_match(
+        self,
+        db: AsyncSession,
+        printer_id: int,
+        *,
+        archive_id: int | None,
+        library_file_id: int | None,
+        plate_id: int | None,
+        slot_flags: list[dict],
+        pins: dict[int, int],
+    ) -> list[SlotMatch] | None:
+        """What the matcher would pick for a file on a printer, for the print dialog.
+
+        ``slot_flags`` are per-slot ``force_color_match`` / ``force_finish_match`` dicts; a slot
+        without an entry has both checks on. The result is exactly what the scheduler would use.
+        """
+        slots = await self._job_slots(
+            db,
+            archive_id=archive_id,
+            library_file_id=library_file_id,
+            plate_id=plate_id,
+            filament_overrides=json.dumps(slot_flags),
+            queue_default=True,
+        )
+        return await self.match_filaments(db, printer_id, slots, pins)
+
     async def _item_slots(self, db: AsyncSession, item: PrintQueueItem) -> list[JobSlot]:
         return await self._job_slots(
             db,

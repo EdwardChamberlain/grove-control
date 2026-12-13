@@ -38,6 +38,49 @@ class FilamentOverride(BaseModel):
     force_finish_match: Any = None
 
 
+class FilamentMatchSlot(BaseModel):
+    """Per-slot checks and manual tray for a filament match preview."""
+
+    slot_id: int = Field(gt=0)
+    force_color_match: bool = True
+    force_finish_match: bool = True
+    pinned_tray_id: int | None = None  # Global tray ID picked by hand; only the material family is checked
+
+
+class FilamentMatchRequest(BaseModel):
+    """Which file, plate and printer to preview the filament match for."""
+
+    printer_id: int
+    archive_id: int | None = None
+    library_file_id: int | None = None
+    plate_id: int | None = None
+    slots: list[FilamentMatchSlot] = []
+
+    @model_validator(mode="after")
+    def _validate_source(self) -> "FilamentMatchRequest":
+        if (self.archive_id is None) == (self.library_file_id is None):
+            raise ValueError("Provide exactly one of archive_id or library_file_id")
+        return self
+
+
+class FilamentMatchTray(BaseModel):
+    global_tray_id: int
+    label: str
+    color: str  # #RRGGBB, or #RRGGBBAA when the printer reports an alpha byte
+    tray_info_idx: str
+    extruder_id: int | None = None
+
+
+class FilamentMatchSlotResult(BaseModel):
+    slot_id: int
+    tray: FilamentMatchTray | None = None  # None when no tray passes the slot's checks
+
+
+class FilamentMatchResponse(BaseModel):
+    slots: list[FilamentMatchSlotResult]
+    ams_mapping: list[int] | None = None  # position slot_id - 1, value the global tray ID or -1
+
+
 def _coerce_tristate(v: object) -> object:
     """Map legacy on/off booleans onto the tri-state calibration options.
 

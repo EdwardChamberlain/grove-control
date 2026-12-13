@@ -26,6 +26,10 @@ from backend.app.models.printer import Printer
 from backend.app.models.project import Project
 from backend.app.models.user import User
 from backend.app.schemas.print_queue import (
+    FilamentMatchRequest,
+    FilamentMatchResponse,
+    FilamentMatchSlotResult,
+    FilamentMatchTray,
     PrintQueueBulkUpdate,
     PrintQueueBulkUpdateResponse,
     PrintQueueItemCreate,
@@ -38,6 +42,7 @@ from backend.app.schemas.print_queue import (
 )
 from backend.app.services.chamber_heat_soak import abort_heat_soak, lock_queue_item, skip_heat_soak
 from backend.app.services.filament_deficit import compute_deficit_for_queue_item
+from backend.app.services.filament_matcher import build_ams_mapping
 from backend.app.services.filament_requirements import (
     build_queue_filament_overrides,
     extract_filament_requirements,
@@ -1428,6 +1433,83 @@ async def reorder_queue(
     await db.commit()
     logger.info("Reordered %s queue items", len(data.items))
     return {"message": f"Reordered {len(data.items)} items"}
+
+
+@router.post("/filament-match", response_model=FilamentMatchResponse)
+async def preview_filament_match(
+    data: FilamentMatchRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: User | None = RequirePermissionIfAuthEnabled(Permission.QUEUE_CREATE),
+    api_key_owner: User | None = Depends(resolve_api_key_owner),
+):
+    """Preview which loaded tray each filament slot of a file would use on a printer.
+
+    Runs the scheduler's own matcher on the scheduler's own view of the loaded trays, so the
+    print dialog shows what the queue would do. Nothing is stored.
+    """
+    from backend.app.services.filament_label import load_label_lookups, resolve_label
+    from backend.app.services.print_scheduler import scheduler
+
+    actor = current_user or api_key_owner
+    if data.archive_id is not None:
+        archive = (
+            await db.execute(select(PrintArchive).where(PrintArchive.id == data.archive_id))
+        ).scalar_one_or_none()
+        # 404 for an archive the caller may not read, as when queueing it.
+        if not archive or (
+            actor is not None
+            and not actor.has_permission(Permission.ARCHIVES_READ_ALL.value)
+            and archive.created_by_id != actor.id
+        ):
+            raise HTTPException(404, "Archive not found")
+    else:
+        library_file = (
+            await db.execute(LibraryFile.active().where(LibraryFile.id == data.library_file_id))
+        ).scalar_one_or_none()
+        if not library_file:
+            raise HTTPException(404, "Library file not found")
+        _assert_can_queue_library_file(library_file, actor)
+
+    if not (await db.execute(select(Printer.id).where(Printer.id == data.printer_id))).scalar_one_or_none():
+        raise HTTPException(404, "Printer not found")
+
+    matches = await scheduler.preview_match(
+        db,
+        data.printer_id,
+        archive_id=data.archive_id,
+        library_file_id=data.library_file_id,
+        plate_id=data.plate_id,
+        slot_flags=[
+            {
+                "slot_id": s.slot_id,
+                "force_color_match": s.force_color_match,
+                "force_finish_match": s.force_finish_match,
+            }
+            for s in data.slots
+        ],
+        pins={s.slot_id: s.pinned_tray_id for s in data.slots if s.pinned_tray_id is not None},
+    )
+    if matches is None:
+        raise HTTPException(409, "Printer status is not available")
+
+    trays = [m.tray for m in matches if m.tray is not None]
+    lookups = await load_label_lookups(db, [t["tray_info_idx"] for t in trays], [t["color"] for t in trays])
+    results = [
+        FilamentMatchSlotResult(
+            slot_id=m.slot.slot_id,
+            tray=FilamentMatchTray(
+                global_tray_id=m.tray["global_tray_id"],
+                label=resolve_label(m.tray["type"], m.tray["tray_info_idx"], m.tray["color"], lookups),
+                color=m.tray["color"],
+                tray_info_idx=m.tray["tray_info_idx"] or "",
+                extruder_id=m.tray["extruder_id"],
+            )
+            if m.tray is not None
+            else None,
+        )
+        for m in matches
+    ]
+    return FilamentMatchResponse(slots=results, ams_mapping=build_ams_mapping(matches))
 
 
 @router.post("/printer/{printer_id}/resume")

@@ -2152,6 +2152,35 @@ export interface DiscoveredTasmotaDevice {
 }
 
 // Print Queue types
+// POST /queue/filament-match: preview of the scheduler's filament match for a file on a printer.
+export interface FilamentMatchRequest {
+  printer_id: number;
+  archive_id?: number;  // exactly one of archive_id or library_file_id
+  library_file_id?: number;
+  plate_id?: number;
+  // Slots not listed have both checks on and no manual tray.
+  slots?: Array<{
+    slot_id: number;
+    force_color_match?: boolean;
+    force_finish_match?: boolean;
+    pinned_tray_id?: number;  // global tray ID picked by hand; only the material family is checked
+  }>;
+}
+
+export interface FilamentMatchResponse {
+  slots: Array<{
+    slot_id: number;
+    tray: {
+      global_tray_id: number;
+      label: string;
+      color: string;  // #RRGGBB, or #RRGGBBAA when the printer reports an alpha byte
+      tray_info_idx: string;
+      extruder_id: number | null;
+    } | null;  // null when no tray passes the slot's checks
+  }>;
+  ams_mapping: number[] | null;  // position slot_id - 1, value the global tray ID or -1
+}
+
 export interface PrintQueueItem {
   id: number;
   printer_id: number | null;  // null = unassigned

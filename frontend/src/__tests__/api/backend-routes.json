@@ -592,6 +592,7 @@
   "POST /api/v1/projects/{project_id}/create-template",
   "POST /api/v1/projects/{project_id}/remove-archives",
   "POST /api/v1/queue/",
+  "POST /api/v1/queue/filament-match",
   "POST /api/v1/queue/printer/{printer_id}/resume",
   "POST /api/v1/queue/reorder",
   "POST /api/v1/queue/{item_id}/cancel",
