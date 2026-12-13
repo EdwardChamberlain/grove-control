@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Queue: the "Location Filter (optional)" dropdown no longer sits above the
+  filament and print options in the add and edit queue item modal (#432). It is
+  now a "Location filter" toggle under Queue options that expands to the
+  location picker when switched on, like Postpone print and Chamber heat-soak.
 - Queue: the summary bar no longer wraps untidily (#427). It stays on one row
   when everything fits and only wraps when it has to, dropping the next
   finishing printer and Add Job to a second row together. The rows are the same

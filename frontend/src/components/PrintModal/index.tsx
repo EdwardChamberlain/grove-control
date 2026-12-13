@@ -22,6 +22,7 @@ import { FilamentMapping } from './FilamentMapping';
 import { FilamentOverride } from './FilamentOverride';
 import { PlateSelector } from './PlateSelector';
 import { PrinterSelector } from './PrinterSelector';
+import { getTargetLocations } from './locations';
 import { PrintOptionsPanel } from './PrintOptions';
 import { ScheduleOptionsPanel } from './ScheduleOptions';
 import { VariantCandidates, type VariantCandidate } from './VariantCandidates';
@@ -317,6 +318,17 @@ export function PrintModal({
     queryKey: ['printers'],
     queryFn: api.getPrinters,
   });
+
+  const targetLocations = useMemo(() => getTargetLocations(printers ?? [], targetModel), [printers, targetModel]);
+
+  // A location only applies while it names one of the target model's active
+  // printers. Clear any other (e.g. saved for a previous model) so the
+  // dropdown and the saved job never disagree. This lives here, not in
+  // PrinterSelector, because that is not always mounted.
+  useEffect(() => {
+    if (loadingPrinters || !targetLocation) return;
+    if (!targetLocations.includes(targetLocation)) setTargetLocation(null);
+  }, [loadingPrinters, targetLocation, targetLocations]);
 
   // Auto-off only has an effect when every explicitly selected printer has an
   // enabled, non-script smart plug. Model-targeted jobs are assigned later, so
@@ -1596,6 +1608,9 @@ export function PrintModal({
               canInsertAtTop={canInsertAtTop}
               showAutoOff={canAutoOffAfterPrint}
               hasGcodeSnippets={!!settings?.gcode_snippets}
+              locations={assignmentMode === 'model' ? targetLocations : []}
+              targetLocation={targetLocation}
+              onTargetLocationChange={setTargetLocation}
             />
 
             {/* Quantity — create independent queue items. Hidden for multi-printer

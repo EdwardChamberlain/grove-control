@@ -274,4 +274,10 @@ export interface ScheduleOptionsProps {
   showAutoOff?: boolean;
   /** Whether G-code snippets are configured in settings */
   hasGcodeSnippets?: boolean;
+  /** Locations a model-based assignment can be limited to. The location
+   *  filter is only offered when there is at least one. */
+  locations?: string[];
+  /** Selected location, or null for any location. */
+  targetLocation?: string | null;
+  onTargetLocationChange?: (location: string | null) => void;
 }
