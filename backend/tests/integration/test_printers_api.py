@@ -4117,3 +4117,35 @@ class TestExtruderJogAPI:
         assert response.status_code == 200
         sent = mock_client.send_gcode.call_args.args[0]
         assert "E-3.50" in sent
+
+
+class TestPrinterStatusTrayLabel:
+    @pytest.mark.asyncio
+    @pytest.mark.integration
+    async def test_ams_tray_carries_display_label(self, async_client: AsyncClient, printer_factory):
+        from backend.app.services.bambu_mqtt import PrinterState
+
+        printer = await printer_factory()
+        state = PrinterState()
+        state.connected = True
+        state.state = "IDLE"
+        state.raw_data = {
+            "ams": [
+                {
+                    "id": 0,
+                    "tray": [
+                        {"id": 0, "tray_type": "PLA", "tray_info_idx": "GFA01", "tray_color": "FFFFFF00"},
+                        {"id": 1, "tray_type": "PETG", "tray_info_idx": "GFX99", "tray_color": "123456FF"},
+                        {"id": 2},
+                    ],
+                }
+            ]
+        }
+        with patch("backend.app.api.routes.printers.printer_manager") as mock_pm:
+            mock_pm.get_status.return_value = state
+            mock_pm.is_awaiting_plate_clear.return_value = False
+            response = await async_client.get(f"/api/v1/printers/{printer.id}/status")
+
+        assert response.status_code == 200
+        labels = [t["label"] for t in response.json()["ams"][0]["tray"]]
+        assert labels == ["PLA Matte Clear", "PETG GFX99 #123456", ""]

@@ -264,6 +264,7 @@ class TestArchiveFilamentRequirements:
             "used_meters": 3.5,
             "tray_info_idx": "GFA00",
             "used_in_plate": True,
+            "label": "PLA Basic #FF0000",
         }
 
     async def test_filters_to_one_plate(self, async_client: AsyncClient, make_archive):

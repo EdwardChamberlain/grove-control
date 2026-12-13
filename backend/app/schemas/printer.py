@@ -198,6 +198,7 @@ class AMSTray(BaseModel):
     drying_temp: int | None = None  # RFID-recommended drying temp
     drying_time: int | None = None  # RFID-recommended drying time (hours)
     state: int | None = None  # AMS tray state: 9=empty, 10=spool present not loaded, 11=loaded
+    label: str = ""  # Display name "{family} {finish} {colour}", e.g. "PLA Matte Ivory White"
 
 
 class AMSUnit(BaseModel):
