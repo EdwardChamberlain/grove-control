@@ -86,6 +86,7 @@ def _colour_matches(slot: JobSlot, tray: Tray) -> bool:
 def _passes(slot: JobSlot, tray: Tray, fts_installed: bool) -> bool:
     if not _same_family(slot, tray):
         return False
+    # nozzle_id is only set by the 3MF parser for dual-nozzle files, so single-nozzle jobs skip this.
     if slot.nozzle_id is not None and not fts_installed and tray.get("extruder_id") != slot.nozzle_id:
         return False
     if slot.match_finish and not _finish_matches(slot, tray):
@@ -107,6 +108,8 @@ def match_slots(
     ``prefer_key`` orders the passing trays (lowest first) before the tray ID does.
     Returns one ``SlotMatch`` per slot, in the order of ``slots``.
     """
+    if len({s.slot_id for s in slots}) != len(slots):
+        raise ValueError("slot_id values must be unique")
     pins = pins or {}
     by_id = {t["global_tray_id"]: t for t in trays}
     ordered = sorted(trays, key=lambda t: (prefer_key(t) if prefer_key else 0, t["global_tray_id"]))

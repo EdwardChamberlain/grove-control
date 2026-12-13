@@ -43,7 +43,9 @@ ranked by how close it is, and a tray is never used for two slots.
 
 When several trays pass, "Prefer lowest remaining filament" decides if it is
 on, then the lowest tray ID. A tray picked by hand only has to be the same
-material.
+material, and is honoured only for a slot whose Match Finish and Match Colour
+are both off; otherwise the pick is ignored. The print dialog preview applies
+the same rule.
 
 A job with a slot that has no tray waits with `Material not available:
 <material finish colour>` (plus `(Left Nozzle)` or `(Right Nozzle)` on

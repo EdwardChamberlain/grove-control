@@ -100,17 +100,30 @@ async def test_slot_without_a_tray_is_null_and_flags_relax_the_checks(async_clie
 
 @pytest.mark.asyncio
 @pytest.mark.integration
-async def test_a_pinned_tray_only_needs_the_same_family(async_client, printer, source):
-    status = _status([_tray(0, "PLA", "0000FFFF", "GFA00"), _tray(1, "PETG", "00FF00FF", "GFG00")])
+async def test_a_pinned_tray_only_needs_the_same_family_when_both_checks_are_off(async_client, printer, source):
+    status = _status(
+        [
+            _tray(0, "PLA", "0000FFFF", "GFA00"),
+            _tray(1, "PLA", "00FF00FF", "GFB00"),
+            _tray(2, "PETG", "0000FFFF", "GFG00"),
+        ]
+    )
+    off = {"force_color_match": False, "force_finish_match": False}
 
-    body = (await _post(async_client, printer, source, status, slots=[{"slot_id": 1, "pinned_tray_id": 0}])).json()
-
-    assert body["slots"][0]["tray"]["global_tray_id"] == 0
-
-    wrong_family = (
-        await _post(async_client, printer, source, status, slots=[{"slot_id": 1, "pinned_tray_id": 1}])
+    pinned = (
+        await _post(async_client, printer, source, status, slots=[{"slot_id": 1, "pinned_tray_id": 1, **off}])
     ).json()
-    assert wrong_family["slots"][0]["tray"] is None
+    assert pinned["slots"][0]["tray"]["global_tray_id"] == 1
+
+    # A pin of the wrong family is dropped and the slot is matched normally.
+    wrong_family = (
+        await _post(async_client, printer, source, status, slots=[{"slot_id": 1, "pinned_tray_id": 2, **off}])
+    ).json()
+    assert wrong_family["slots"][0]["tray"]["global_tray_id"] == 0
+
+    # With a check on the pin is ignored, exactly as the scheduler ignores it (no red tray, no match).
+    ignored = (await _post(async_client, printer, source, status, slots=[{"slot_id": 1, "pinned_tray_id": 1}])).json()
+    assert ignored["slots"][0]["tray"] is None  # the job is red and no tray is
 
 
 @pytest.mark.asyncio

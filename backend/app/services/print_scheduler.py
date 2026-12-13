@@ -1279,7 +1279,7 @@ class PrintScheduler:
     async def _hold_or_map(self, db: AsyncSession, item: PrintQueueItem, printer_id: int) -> bool:
         """Match the item's slots on the printer. False (and held) when a slot has no tray.
 
-        On success the item carries the AMS mapping and any earlier hold message is cleared.
+        On success the item carries the AMS mapping and an earlier material hold is cleared.
         """
         match = await self._match_item(db, printer_id, item)
         if match.reason:
@@ -1288,7 +1288,8 @@ class PrintScheduler:
                 await db.commit()
             logger.info("Queue item %s waits on printer %s: %s", item.id, printer_id, match.reason)
             return False
-        if item.waiting_reason:
+        if item.waiting_reason and item.waiting_reason.startswith(MATERIAL_UNAVAILABLE_PREFIX):
+            # Only our own hold; drying, nozzle and other reasons belong to their own gates.
             item.waiting_reason = None
             await db.commit()
         mapping = json.dumps(match.mapping) if match.mapping else None
@@ -1885,7 +1886,25 @@ class PrintScheduler:
             filament_overrides=json.dumps(slot_flags),
             queue_default=True,
         )
-        return await self.match_filaments(db, printer_id, slots, pins)
+        return await self._match_with_pins(db, printer_id, slots, pins)
+
+    async def _match_with_pins(
+        self, db: AsyncSession, printer_id: int, slots: list[JobSlot], pins: dict[int, int]
+    ) -> list[SlotMatch] | None:
+        """Match with manual picks, shared by dispatch and the preview so they always agree.
+
+        A pin is honoured only for a slot whose finish and colour checks are both off. A pin that
+        no longer fits its slot is dropped and the slot is matched normally.
+        """
+        manual = {s.slot_id for s in slots if not (s.match_finish or s.match_colour)}
+        pins = {k: v for k, v in pins.items() if k in manual}
+        matches = await self.match_filaments(db, printer_id, slots, pins)
+        unusable = {m.slot.slot_id for m in matches or [] if m.reason == PIN_UNUSABLE}
+        if unusable:
+            matches = await self.match_filaments(
+                db, printer_id, slots, {k: v for k, v in pins.items() if k not in unusable}
+            )
+        return matches
 
     async def _item_slots(self, db: AsyncSession, item: PrintQueueItem) -> list[JobSlot]:
         return await self._job_slots(
@@ -1918,18 +1937,12 @@ class PrintScheduler:
         pins = {
             s.slot_id: stored[s.slot_id - 1]
             for s in slots
-            if not (s.match_finish or s.match_colour)
-            and isinstance(stored, list)
+            if isinstance(stored, list)
             and 0 < s.slot_id <= len(stored)
             and type(stored[s.slot_id - 1]) is int
             and stored[s.slot_id - 1] >= 0
         }
-        matches = await self.match_filaments(db, printer_id, slots, pins)
-        unusable = {m.slot.slot_id for m in matches or [] if m.reason == PIN_UNUSABLE}
-        if unusable:
-            matches = await self.match_filaments(
-                db, printer_id, slots, {k: v for k, v in pins.items() if k not in unusable}
-            )
+        matches = await self._match_with_pins(db, printer_id, slots, pins)
         if matches is None:
             return ItemMatch()
 
