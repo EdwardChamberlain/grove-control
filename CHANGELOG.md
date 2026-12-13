@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- API: AMS trays in the printer status response and the filament requirements
+  of archives and library files now carry a `label` such as "PLA Matte Ivory
+  White" (#437). It is the same for a loaded tray and a 3MF slot, and a preset
+  ID Grove does not know (a custom preset) is shown as the raw ID. No UI uses it yet.
 - Queue: the "Location Filter (optional)" dropdown no longer sits above the
   filament and print options in the add and edit queue item modal (#432). It is
   now a "Location filter" toggle under Queue options that expands to the

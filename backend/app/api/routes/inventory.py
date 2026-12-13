@@ -45,6 +45,7 @@ from backend.app.schemas.spool import (
     normalize_extra_colors,
 )
 from backend.app.schemas.spool_usage import SpoolUsageHistoryResponse
+from backend.app.services.filament_label import choose_color_name, load_color_candidates
 from backend.app.services.location_service import (
     DUPLICATE_LOCATION_NAME,
     assign_location_name,
@@ -937,42 +938,13 @@ async def get_color_by_material(
     if len(key) != 6:
         return ColorByMaterialResult(color_name=None)
 
-    material_norm = (material or "").strip().lower()
-
     # Catalog rows are stored as ``#RRGGBB`` (verified at write time and
     # against production); lookup uses lower-cased hex equality so mixed-case
     # writes from older imports still match.
-    result = await db.execute(
-        select(
-            ColorCatalogEntry.color_name,
-            ColorCatalogEntry.manufacturer,
-            ColorCatalogEntry.material,
-            ColorCatalogEntry.is_default,
-        ).where(func.lower(ColorCatalogEntry.hex_color) == f"#{key}")
-    )
-    candidates = [(name, mfg, mat, is_default) for name, mfg, mat, is_default in result.all() if name]
-    if not candidates:
-        return ColorByMaterialResult(color_name=None)
-
-    if material_norm:
-        for name, _mfg, mat, _is_default in candidates:
-            if mat and mat.strip().lower() == material_norm:
-                return ColorByMaterialResult(color_name=name)
-
+    candidates = (await load_color_candidates(db, [key])).get(key, [])
     # Same priority order as ``/colors/map`` so a caller passing no (or an
     # unrecognised) material gets the existing answer, not a degraded one.
-    best_name: str | None = None
-    best_priority = -1
-    for name, mfg, _mat, is_default in candidates:
-        priority = 0
-        if mfg and mfg.strip().lower() == "bambu lab":
-            priority += 2
-        if is_default:
-            priority += 1
-        if priority > best_priority:
-            best_name = name
-            best_priority = priority
-    return ColorByMaterialResult(color_name=best_name)
+    return ColorByMaterialResult(color_name=choose_color_name(candidates, material))
 
 
 @router.get("/colors/search", response_model=list[ColorEntryResponse])

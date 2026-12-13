@@ -55,6 +55,7 @@ from backend.app.services.bambu_ftp import (
     get_storage_info_async,
     list_files_async,
 )
+from backend.app.services.filament_label import load_label_lookups, resolve_label
 from backend.app.services.printer_diagnostic import run_connection_diagnostic
 from backend.app.services.printer_manager import (
     drying_screen_only,
@@ -693,6 +694,12 @@ async def get_printer_status(
                     nozzle_temp_max=vt_data.get("nozzle_temp_max"),
                 )
             )
+
+    # Display label per tray, from one batched lookup.
+    all_trays = [t for unit in ams_units for t in unit.tray] + vt_tray
+    lookups = await load_label_lookups(db, (t.tray_color for t in all_trays))
+    for tray in all_trays:
+        tray.label = resolve_label(tray.tray_type, tray.tray_info_idx, tray.tray_color, lookups)
 
     # Convert nozzle info to response format
     nozzles = [

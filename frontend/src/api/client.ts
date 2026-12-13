@@ -408,6 +408,7 @@ export interface AMSTray {
   drying_temp: number | null;      // RFID-recommended drying temp
   drying_time: number | null;      // RFID-recommended drying time (hours)
   state: number | null;            // AMS tray state: 9=empty, 10=spool present not loaded, 11=loaded
+  label?: string;                  // Display name "{family} {finish} {colour}", e.g. "PLA Matte Ivory White"; "" for an empty tray
 }
 
 export interface AMSUnit {
@@ -4812,6 +4813,7 @@ export const api = {
         used_grams: number;
         used_meters: number;
         used_in_plate?: boolean;
+        label?: string;  // Display name, same format as AMSTray.label
       }>;
     }>(`/archives/${archiveId}/filament-requirements${qs.toString() ? `?${qs}` : ''}`);
   },
@@ -6581,6 +6583,7 @@ export const api = {
         used_grams: number;
         used_meters: number;
         used_in_plate?: boolean;
+        label?: string;  // Display name, same format as AMSTray.label
       }>;
     }>(`/library/files/${fileId}/filament-requirements${qs.toString() ? `?${qs}` : ''}`);
   },

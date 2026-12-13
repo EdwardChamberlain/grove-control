@@ -33,6 +33,7 @@ from backend.app.schemas.library import FileUploadResponse
 from backend.app.schemas.print_log import PrintLogResponse
 from backend.app.schemas.slicer import SliceRequest
 from backend.app.services.archive import ArchiveDeletionBlockedError, ArchiveService
+from backend.app.services.filament_label import add_labels_to_requirements
 from backend.app.utils.http import build_content_disposition
 from backend.app.utils.local_time import local_zone, to_naive_utc
 from backend.app.utils.safe_path import safe_join_under
@@ -3976,6 +3977,8 @@ async def get_filament_requirements(
 
     except Exception as e:
         logger.warning("Failed to parse filament requirements from archive %s: %s", archive_id, e)
+
+    await add_labels_to_requirements(db, filaments)
 
     return {
         "archive_id": archive_id,
