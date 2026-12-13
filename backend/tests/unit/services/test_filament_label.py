@@ -175,7 +175,7 @@ def test_every_builtin_finish_is_sensible():
 
 
 @pytest.mark.asyncio
-async def test_local_preset_query_is_skipped_and_escaped(db_session):
+async def test_local_preset_query_is_skipped_and_matches_exactly(db_session):
     from unittest.mock import AsyncMock, patch
 
     # Built-in IDs never reach the local layer.
@@ -183,6 +183,8 @@ async def test_local_preset_query_is_skipped_and_escaped(db_session):
         await load_label_lookups(db_session, ["GFA00", "GFA01"], [])
     local.assert_awaited_once_with(db_session, [])
 
+    # "_" is a LIKE wildcard, so the SQL filter also reads the "PX1" row; the exact JSON
+    # match afterwards is what keeps it out of the result.
     db_session.add(LocalPreset(name="Mine", preset_type="filament", setting='{"setting_id": "P_1"}'))
     db_session.add(LocalPreset(name="Other", preset_type="filament", setting='{"setting_id": "PX1"}'))
     await db_session.commit()

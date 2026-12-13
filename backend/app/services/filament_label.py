@@ -24,6 +24,11 @@ IDs the table does not know). Cloud presets are deliberately not a layer: the cl
 cache is process-wide and not per user, so using it could show one user's preset names to
 another. A cloud-only custom ID therefore shows as its raw ID, always, on both sides.
 
+Two deliberate deviations from the layer order in #437 (cloud presets, local profiles,
+built-in table): the cloud layer is dropped for the reason above, and the built-in table
+wins over a local profile with the same ID, so local profiles are only read for IDs the
+table lacks.
+
 ``resolve_label`` is pure. The database layers (local presets, colour catalogue) are
 read up front by ``load_label_lookups`` and handed in as ``LabelLookups``.
 """
@@ -182,8 +187,6 @@ def resolve_label(family: str | None, tray_info_idx: str | None, color: str | No
     fam = resolve_family(family)
     has_id = bool((tray_info_idx or "").strip())
     finish = resolve_finish(tray_info_idx, lookups.preset_names)
-    if finish and canonical_filament_type(finish.upper()) == fam:
-        finish = ""  # the finish only repeats the family
     if not fam and not has_id:
         return ""  # nothing is loaded (empty tray)
     material = f"{fam} {finish}".strip() if has_id else None
@@ -205,7 +208,7 @@ async def _local_preset_names(db: AsyncSession, ids: Sequence[str]) -> dict[str,
     rows = await db.execute(
         select(LocalPreset.name, LocalPreset.setting).where(
             LocalPreset.preset_type == "filament",
-            or_(*(LocalPreset.setting.contains(f'"{sid}"', autoescape=True) for sid in wanted)),
+            or_(*(LocalPreset.setting.contains(f'"{sid}"') for sid in wanted)),
         )
     )
     names: dict[str, str] = {}
