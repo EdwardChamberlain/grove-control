@@ -97,10 +97,16 @@ def choose_color_name(candidates: Sequence[ColorCandidate], material: str | None
 
 
 def exact_color_name(candidates: Sequence[ColorCandidate], material: str) -> str | None:
-    """Catalogue name for a row whose material is exactly ``material``, else None."""
+    """Catalogue name for a row whose material is exactly ``material``, else None.
+
+    Bambu names each of its colours uniquely, so Bambu Lab rows win when there are any.
+    Otherwise (third-party and Generic IDs) any manufacturer's matching rows are used,
+    with ``choose_color_name`` ordering by default entries.
+    """
     wanted = material.strip().lower()
     rows = [c for c in candidates if c.name and (c.material or "").strip().lower() == wanted]
-    return choose_color_name(rows, material)
+    bambu = [c for c in rows if (c.manufacturer or "").strip().lower() == "bambu lab"]
+    return choose_color_name(bambu or rows, material)
 
 
 def resolve_finish(tray_info_idx: str | None) -> str:

@@ -94,33 +94,105 @@ def test_every_builtin_id_has_a_finish_and_no_stray_entries():
     assert set(FILAMENT_FINISH) == set(BUILTIN_FILAMENT_NAMES)
 
 
-# Families the generic type reducer cannot read out of a preset name.
-_FAMILY_OVERRIDES = {
-    "GFL53": "PA612-CF",
-    "GFS00": "SUPPORT",
-    "GFS01": "SUPPORT",
-    "GFS02": "SUPPORT",
-    "GFS03": "SUPPORT",
-    "GFS05": "SUPPORT",
-    "GFS06": "SUPPORT",
+# Families a printer might report as tray_type, for IDs whose reported type is not proven
+# anywhere in the repo (only PCTG for GFG97 has indirect support, from the slot-type
+# mapping in ConfigureAmsSlotModal.tsx). "*" is any family: the Support presets, whose
+# type could be PLA-S, PLA, PETG, ABS, PA and so on.
+_UNPROVEN_FAMILIES = {
+    "GFL53": {"PA612-CF", "PA-CF"},
+    "GFB02": {"ASA-AERO", "ASA"},
+    "GFG97": {"PCTG", "PETG"},
+    "GFB50": {"ABS-GF", "ABS"},
+    **dict.fromkeys(("GFS00", "GFS01", "GFS02", "GFS03", "GFS05", "GFS06"), {"*"}),
 }
 
 
-def test_no_two_builtin_ids_read_the_same():
-    seen: dict[tuple[str, str], str] = {}
-    for idx, name in BUILTIN_FILAMENT_NAMES.items():
-        family = _FAMILY_OVERRIDES.get(idx) or canonical_filament_type(printer_filament_type(name))
-        key = (family, FILAMENT_FINISH[idx].lower())
-        assert key not in seen, f"{idx} ({name}) reads the same as {seen[key]}: {key}"
-        seen[key] = idx
+def _families(idx: str) -> set[str]:
+    if idx in _UNPROVEN_FAMILIES:
+        return _UNPROVEN_FAMILIES[idx]
+    return {canonical_filament_type(printer_filament_type(BUILTIN_FILAMENT_NAMES[idx]))}
 
 
-def test_finish_never_starts_or_ends_with_a_dangling_word():
+def test_no_two_builtin_ids_read_the_same_whatever_type_is_reported():
+    ids = list(BUILTIN_FILAMENT_NAMES)
+    for i, a in enumerate(ids):
+        for b in ids[i + 1 :]:
+            if FILAMENT_FINISH[a].lower() != FILAMENT_FINISH[b].lower():
+                continue
+            fa, fb = _families(a), _families(b)
+            overlap = "*" in fa or "*" in fb or bool(fa & fb)
+            assert not overlap, f"{a} and {b} can read the same: {fa} {fb} {FILAMENT_FINISH[a]!r}"
+
+
+def test_unproven_ids_have_a_finish_of_their_own():
+    for idx in _UNPROVEN_FAMILIES:
+        assert FILAMENT_FINISH[idx], idx
+
+
+def test_finish_has_no_stray_whitespace_or_trailing_connector():
     for idx, finish in FILAMENT_FINISH.items():
-        words = finish.split()
         assert finish == finish.strip(), idx
-        if words:
-            assert words[-1].lower() not in {"for", "and", "with"}, (idx, finish)
+        if finish:
+            assert finish.split()[-1].lower() not in {"for", "and", "with"}, (idx, finish)
+            # "for AMS" is the one finish that reads right starting with a connector.
+            if finish.split()[0].lower() in {"for", "and", "with"}:
+                assert idx == "GFU02", (idx, finish)
+
+
+# One literal label per ID with a finish, written by hand (family as a printer reports it
+# or, for the unproven ones, a plausible type). Black hex has no catalogue row.
+_EXPECTED = [
+    ("PLA", "GFA00", "PLA Basic"), ("PLA", "GFA01", "PLA Matte"), ("PLA", "GFA02", "PLA Metal"),
+    ("PLA", "GFA05", "PLA Silk"), ("PLA", "GFA06", "PLA Silk+"), ("PLA", "GFA07", "PLA Marble"),
+    ("PLA", "GFA08", "PLA Sparkle"), ("PLA", "GFA09", "PLA Tough"), ("PLA", "GFA11", "PLA Aero"),
+    ("PLA", "GFA12", "PLA Glow"), ("PLA", "GFA13", "PLA Dynamic"), ("PLA", "GFA15", "PLA Galaxy"),
+    ("PLA", "GFA16", "PLA Wood"),
+    ("PLA", "GFL00", "PLA PolyLite"), ("PLA", "GFL01", "PLA PolyTerra"), ("PLA", "GFL03", "PLA eSUN+"),
+    ("PLA", "GFL04", "PLA Overture"), ("PLA", "GFL05", "PLA Overture Matte"),
+    ("PLA", "GFL95", "PLA High Speed"), ("PLA", "GFL96", "PLA Generic Silk"),
+    ("PLA-CF", "GFL98", "PLA-CF Generic"),
+    ("ABS", "GFB99", "ABS Generic"), ("ASA", "GFB98", "ASA Generic"),
+    ("ABS", "GFB60", "ABS PolyLite"), ("ASA", "GFB61", "ASA PolyLite"),
+    ("ASA-AERO", "GFB02", "ASA-AERO Aero"), ("ABS-GF", "GFB50", "ABS-GF GF"),
+    ("PC", "GFC01", "PC FR"), ("PC", "GFC99", "PC Generic"),
+    ("PETG", "GFG00", "PETG Basic"), ("PETG", "GFG01", "PETG Translucent"), ("PETG", "GFG02", "PETG HF"),
+    ("PETG", "GFG60", "PETG PolyLite"), ("PETG", "GFG96", "PETG Generic HF"),
+    ("PETG-CF", "GFG98", "PETG-CF Generic"), ("PCTG", "GFG97", "PCTG Generic"),
+    ("PETG", "GFL06", "PETG ESD"), ("PETG", "GFL55", "PETG rCF"),
+    ("PA6-CF", "GFL50", "PA6-CF Fiberon"), ("PA6-GF", "GFL51", "PA6-GF Fiberon"),
+    ("PET-CF", "GFL54", "PET-CF Fiberon"), ("PA612-CF", "GFL53", "PA612-CF PA612"),
+    ("PA12-CF", "GFL52", "PA-CF PA12"), ("PAHT-CF", "GFN04", "PA-CF PAHT"), ("PA-CF", "GFN98", "PA-CF Generic"),
+    ("PPA-CF", "GFN97", "PPA-CF Generic"), ("PPS-CF", "GFT98", "PPS-CF Generic"), ("PVA", "GFS99", "PVA Generic"),
+    ("PLA", "GFS00", "PLA Support W"), ("PLA", "GFS01", "PLA Support G"),
+    ("PLA", "GFS02", "PLA Support for PLA"), ("PA", "GFS03", "PA Support for PA/PET"),
+    ("PLA", "GFS05", "PLA Support for PLA/PETG"), ("ABS", "GFS06", "ABS Support for ABS"),
+    ("TPU", "GFU00", "TPU 95A HF"), ("TPU", "GFU01", "TPU 95A"), ("TPU", "GFU02", "TPU for AMS"),
+    ("TPU", "GFU98", "TPU Generic for AMS"),
+]  # fmt: skip
+
+
+@pytest.mark.parametrize(("family", "idx", "expected"), _EXPECTED)
+def test_expected_label_for_every_ID_with_a_finish(family, idx, expected):
+    assert resolve_label(family, idx, "#000000", _LOOKUPS) == f"{expected} #000000"
+
+
+def test_expected_table_covers_every_nonempty_finish():
+    covered = {idx for _, idx, _ in _EXPECTED}
+    assert {i for i, f in FILAMENT_FINISH.items() if f} <= covered
+
+
+def test_bambu_rows_win_over_other_manufacturers_for_the_same_material_and_hex():
+    real = next(c for c in DEFAULT_COLOR_CATALOG if c[0] == "Bambu Lab" and c[3] == "PLA Matte")
+    _, bambu_name, hex_color, material = real
+    key = hex_color.lstrip("#").lower()
+    rival = ColorCandidate("Rival Name", "Other Brand", material, True)
+    bambu = ColorCandidate(bambu_name, "Bambu Lab", material, False)
+    for order in ([rival, bambu], [bambu, rival]):
+        lookups = LabelLookups(colors={key: order})
+        assert resolve_label("PLA", "GFA01", hex_color, lookups) == f"PLA Matte {bambu_name}"
+    # Third-party IDs have no Bambu rows to prefer: any manufacturer's exact row is used.
+    lookups = LabelLookups(colors={key: [ColorCandidate("Rival Name", "Other Brand", "PLA PolyLite", True)]})
+    assert resolve_label("PLA", "GFL00", hex_color, lookups) == "PLA PolyLite Rival Name"
 
 
 @pytest.mark.asyncio

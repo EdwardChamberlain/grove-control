@@ -99,7 +99,8 @@ BUILTIN_FILAMENT_NAMES: dict[str, str] = {
 # hand so the text is clear. Empty means the preset names no finish beyond its material.
 # Where two IDs would otherwise read the same (a Bambu and a Generic preset of one
 # material, or PAHT-CF and PA12-CF which share a family), the later one carries its vendor
-# or sub-type word. Keep this in step with BUILTIN_FILAMENT_NAMES: a test checks that
+# or sub-type word. GFL53, GFB02, GFG97, GFB50 and the Support presets have no proven tray_type
+# in this repo, so their text is distinct whichever type a printer reports (a test enforces it). Keep this in step with BUILTIN_FILAMENT_NAMES: a test checks that
 # every ID has an entry and that no two entries of one family read the same.
 FILAMENT_FINISH: dict[str, str] = {
     "GFA00": "Basic",
@@ -118,8 +119,8 @@ FILAMENT_FINISH: dict[str, str] = {
     "GFA50": "",
     "GFB00": "",
     "GFB01": "",
-    "GFB02": "",
-    "GFB50": "",
+    "GFB02": "Aero",
+    "GFB50": "GF",
     "GFB51": "",
     "GFB60": "PolyLite",
     "GFB61": "PolyLite",
@@ -134,7 +135,7 @@ FILAMENT_FINISH: dict[str, str] = {
     "GFG50": "",
     "GFG60": "PolyLite",
     "GFG96": "Generic HF",
-    "GFG97": "",
+    "GFG97": "Generic",
     "GFG98": "Generic",
     "GFG99": "",
     "GFL00": "PolyLite",
@@ -146,7 +147,7 @@ FILAMENT_FINISH: dict[str, str] = {
     "GFL50": "Fiberon",
     "GFL51": "Fiberon",
     "GFL52": "PA12",
-    "GFL53": "",
+    "GFL53": "PA612",
     "GFL54": "Fiberon",
     "GFL55": "rCF",
     "GFL95": "High Speed",
