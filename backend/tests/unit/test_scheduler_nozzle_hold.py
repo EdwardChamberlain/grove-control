@@ -13,9 +13,15 @@ import pytest
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from backend.app.models.archive import PrintArchive
+from backend.app.models.library import LibraryFile
 from backend.app.models.print_queue import PrintQueueItem
 from backend.app.models.printer import Printer
-from backend.app.services.print_scheduler import PrintScheduler, _nozzle_hold_reason
+from backend.app.services.print_scheduler import (
+    PrintScheduler,
+    _candidates_for,
+    _defer_incompatible_dispatch,
+    _nozzle_hold_reason,
+)
 
 
 def _status(*diameters: str, rack=None):
@@ -55,6 +61,13 @@ def test_dual_nozzle_either_passes():
     assert _nozzle_hold_reason(0.8, _status("0.4", "0.6")) == "Nozzle not available: 0.8 mm"
 
 
+def test_h2c_rack_fixture_counts():
+    from tests.unit.test_scheduler_nozzle_mismatch import _h2c_state
+
+    assert _nozzle_hold_reason(0.6, _h2c_state()) is None
+    assert _nozzle_hold_reason(0.8, _h2c_state()) == "Nozzle not available: 0.8 mm"
+
+
 def test_rack_nozzle_counts():
     status = _status("0.4", "0.4", rack=[{"id": 21, "diameter": "0.2"}])
     assert _nozzle_hold_reason(0.2, status) is None
@@ -72,11 +85,11 @@ def test_printer_without_reported_nozzles_passes(status):
 
 
 # ---------------------------------------------------------------------------
-# Queue pass: pinned printer
+# Queue pass
 # ---------------------------------------------------------------------------
 
 
-async def _seed_pinned(session_maker, sliced_nozzle, waiting_reason=None):
+async def _seed(session_maker, sliced_nozzle, *, waiting_reason=None, target_model=None, pinned=True):
     async with session_maker() as db:
         db.add(
             Printer(id=3, name="Bench", serial_number="S3", ip_address="10.0.0.3", access_code="x", model="H2D"),
@@ -93,7 +106,8 @@ async def _seed_pinned(session_maker, sliced_nozzle, waiting_reason=None):
         db.add(archive)
         await db.flush()
         item = PrintQueueItem(
-            printer_id=3,
+            printer_id=3 if pinned else None,
+            target_model=target_model,
             archive_id=archive.id,
             position=1,
             status="pending",
@@ -105,7 +119,7 @@ async def _seed_pinned(session_maker, sliced_nozzle, waiting_reason=None):
         return item.id
 
 
-async def _check_queue(session_maker, status):
+async def _check_queue(session_maker, status, *, idle=True):
     scheduler = PrintScheduler()
 
     async def bool_setting(_db, key, default=False):
@@ -116,56 +130,87 @@ async def _check_queue(session_maker, status):
         patch("backend.app.services.print_scheduler.printer_manager.is_connected", return_value=True),
         patch("backend.app.services.print_scheduler.printer_manager.get_status", return_value=status),
         patch("backend.app.services.print_scheduler.ha_sensor_manager.blocked_printers", AsyncMock(return_value={})),
+        patch("backend.app.services.print_scheduler.notification_service.on_queue_job_waiting", AsyncMock()),
+        patch("backend.app.services.print_scheduler.notification_service.on_queue_job_assigned", AsyncMock()),
         patch.object(scheduler, "_get_bool_setting", side_effect=bool_setting),
         patch.object(scheduler, "_recover_stale_dispatches", AsyncMock()),
         patch.object(scheduler, "_check_heat_soaks", AsyncMock(return_value=set())),
         patch.object(scheduler, "_check_scheduled_dryings", AsyncMock()),
         patch.object(scheduler, "_check_auto_drying", AsyncMock()),
-        patch.object(scheduler, "_is_printer_idle", return_value=False),
+        patch.object(scheduler, "_is_printer_idle", return_value=idle),
         patch.object(scheduler, "_launch_uploads", MagicMock()) as launched,
     ):
         await scheduler.check_queue()
         return launched
 
 
+async def _load(session_maker, item_id):
+    async with session_maker() as db:
+        return await db.get(PrintQueueItem, item_id)
+
+
 @pytest.mark.asyncio
 async def test_queue_holds_job_and_clears_when_nozzle_fitted(test_engine):
     session_maker = async_sessionmaker(test_engine, expire_on_commit=False)
-    item_id = await _seed_pinned(session_maker, 0.4)
+    item_id = await _seed(session_maker, 0.4)
 
-    await _check_queue(session_maker, _status("0.2"))
-    async with session_maker() as db:
-        item = await db.get(PrintQueueItem, item_id)
+    launched = await _check_queue(session_maker, _status("0.2"))
+    item = await _load(session_maker, item_id)
     assert item.status == "pending"
     assert item.waiting_reason == "Nozzle not available: 0.4 mm"
     assert item.error_message is None
+    launched.assert_not_called()
 
-    # A matching nozzle is fitted: the hold clears (the printer is busy, so the
-    # job then waits on the ordinary reservation reason instead).
-    await _check_queue(session_maker, _status("0.4"))
-    async with session_maker() as db:
-        item = await db.get(PrintQueueItem, item_id)
-    assert item.status == "pending"
-    assert not (item.waiting_reason or "").startswith("Nozzle not available")
-
-
-@pytest.mark.asyncio
-async def test_queue_does_not_hold_on_unknown_data(test_engine):
-    session_maker = async_sessionmaker(test_engine, expire_on_commit=False)
-    no_diameter = await _seed_pinned(session_maker, None)
-    await _check_queue(session_maker, _status("0.2"))
-    async with session_maker() as db:
-        assert not ((await db.get(PrintQueueItem, no_diameter)).waiting_reason or "").startswith("Nozzle")
+    # The printer is idle, so nothing else overwrites the reason: it must be
+    # the nozzle clear that removes it, and the job then dispatches.
+    launched = await _check_queue(session_maker, _status("0.4"))
+    item = await _load(session_maker, item_id)
+    assert item.waiting_reason is None
+    launched.assert_called_once()
 
 
 @pytest.mark.asyncio
-async def test_queue_clears_only_nozzle_reason(test_engine):
+async def test_queue_clears_only_the_nozzle_reason(test_engine):
     session_maker = async_sessionmaker(test_engine, expire_on_commit=False)
-    item_id = await _seed_pinned(session_maker, 0.4, waiting_reason="Waiting for filament: PLA")
+    item_id = await _seed(session_maker, 0.4, waiting_reason="Waiting for filament: PLA")
     await _check_queue(session_maker, _status("0.4"))
-    async with session_maker() as db:
-        item = await db.get(PrintQueueItem, item_id)
-    assert item.waiting_reason != "Nozzle not available: 0.4 mm"
+    assert (await _load(session_maker, item_id)).waiting_reason == "Waiting for filament: PLA"
+
+
+@pytest.mark.asyncio
+async def test_queue_nozzle_hold_replaces_stale_reason(test_engine):
+    session_maker = async_sessionmaker(test_engine, expire_on_commit=False)
+    item_id = await _seed(session_maker, 0.4, waiting_reason="Waiting for printer reservation on Bench")
+    await _check_queue(session_maker, _status("0.2"), idle=False)
+    assert (await _load(session_maker, item_id)).waiting_reason == "Nozzle not available: 0.4 mm"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("sliced,status", [(None, _status("0.2")), (0.4, None), (0.4, _status())])
+async def test_queue_does_not_hold_on_unknown_data(test_engine, sliced, status):
+    session_maker = async_sessionmaker(test_engine, expire_on_commit=False)
+    item_id = await _seed(session_maker, sliced)
+    launched = await _check_queue(session_maker, status)
+    assert (await _load(session_maker, item_id)).waiting_reason is None
+    launched.assert_called_once()
+
+
+@pytest.mark.asyncio
+async def test_queue_model_wide_reason_set_and_cleared(test_engine):
+    session_maker = async_sessionmaker(test_engine, expire_on_commit=False)
+    item_id = await _seed(session_maker, 0.4, target_model="H2D", pinned=False)
+
+    launched = await _check_queue(session_maker, _status("0.2"))
+    item = await _load(session_maker, item_id)
+    assert item.printer_id is None
+    assert item.waiting_reason == "Nozzle not available: 0.4 mm"
+    launched.assert_not_called()
+
+    launched = await _check_queue(session_maker, _status("0.4"))
+    item = await _load(session_maker, item_id)
+    assert item.printer_id == 3
+    assert item.waiting_reason is None
+    launched.assert_called_once()
 
 
 # ---------------------------------------------------------------------------
@@ -192,6 +237,114 @@ async def test_model_wide_selection_skips_printers_without_nozzle(db_session, pr
         found = await scheduler._find_idle_printer_for_model(db_session, "X1C", set(), sliced_nozzle=0.4)
         assert found == (None, "Nozzle not available: 0.4 mm")
 
+        # Merely busy printers that have the nozzle keep the ordinary busy reason.
+        statuses[right.id] = _status("0.4")
+        found = await scheduler._find_idle_printer_for_model(db_session, "X1C", {right.id}, sliced_nozzle=0.4)
+        assert found[0] is None
+        assert found[1].startswith("Busy")
+        assert "Nozzle" not in found[1]
+
         # Without a sliced diameter nothing is filtered.
         found = await scheduler._find_idle_printer_for_model(db_session, "X1C", set())
         assert found[0] is not None
+
+
+# ---------------------------------------------------------------------------
+# Cross-model variants carry their own diameter
+# ---------------------------------------------------------------------------
+
+
+def test_variants_use_their_own_diameter():
+    def variant(vid, model, diameter):
+        return SimpleNamespace(
+            id=vid,
+            position=vid,
+            attempt_count=0,
+            target_model=model,
+            required_filament_types=None,
+            filament_overrides=None,
+            library_file=SimpleNamespace(deleted_at=None, file_metadata={"nozzle_diameter": diameter}),
+        )
+
+    item = SimpleNamespace(variants=[variant(1, "H2S", 0.4), variant(2, "H2C", "0.6")])
+    assert [c.sliced_nozzle for c in _candidates_for(item)] == [0.4, 0.6]
+
+
+# ---------------------------------------------------------------------------
+# Dispatch backstop
+# ---------------------------------------------------------------------------
+
+
+async def _defer(session_maker, *, target_model, status="pending", heat_soak_complete=False):
+    async with session_maker() as db:
+        db.add(Printer(id=3, name="Bench", serial_number="S3", ip_address="10.0.0.3", access_code="x", model="H2D"))
+        await db.flush()
+        db.add(PrintQueueItem(id=1, printer_id=3, target_model=target_model, position=1, status=status))
+        await db.commit()
+    async with session_maker() as db:
+        item = await db.get(PrintQueueItem, 1)
+        printer = await db.get(Printer, 3)
+        with patch("backend.app.services.print_scheduler.printer_manager.get_status", return_value=_status("0.2")):
+            deferred = await _defer_incompatible_dispatch(
+                db, item, printer, None, heat_soak_complete=heat_soak_complete, sliced_nozzle=0.4
+            )
+    assert deferred
+    return await _load(session_maker, 1)
+
+
+@pytest.mark.asyncio
+async def test_backstop_returns_model_wide_item_to_the_model_pool(test_engine):
+    session_maker = async_sessionmaker(test_engine, expire_on_commit=False)
+    item = await _defer(session_maker, target_model="H2D")
+    assert item.status == "pending"
+    assert item.printer_id is None
+    assert item.waiting_reason == "Nozzle not available: 0.4 mm"
+
+
+@pytest.mark.asyncio
+async def test_backstop_keeps_pinned_item_on_its_printer(test_engine):
+    session_maker = async_sessionmaker(test_engine, expire_on_commit=False)
+    item = await _defer(session_maker, target_model=None)
+    assert item.printer_id == 3
+    assert item.waiting_reason == "Nozzle not available: 0.4 mm"
+
+
+@pytest.mark.asyncio
+async def test_backstop_after_heat_soak_is_a_plain_hold(test_engine):
+    session_maker = async_sessionmaker(test_engine, expire_on_commit=False)
+    item = await _defer(session_maker, target_model=None, status="dispatching", heat_soak_complete=True)
+    assert item.waiting_reason == "Nozzle not available: 0.4 mm"
+    assert item.manual_start is False
+    assert item.error_message is None
+
+
+@pytest.mark.asyncio
+async def test_start_print_backstop_for_library_file(test_engine):
+    session_maker = async_sessionmaker(test_engine, expire_on_commit=False)
+    async with session_maker() as db:
+        db.add(Printer(id=3, name="Bench", serial_number="S3", ip_address="10.0.0.3", access_code="x", model="H2D"))
+        library_file = LibraryFile(
+            filename="lib.3mf",
+            file_path="/nonexistent/lib.3mf",
+            file_type="3mf",
+            file_size=1,
+            file_metadata={"nozzle_diameter": 0.6},
+        )
+        db.add(library_file)
+        await db.flush()
+        db.add(PrintQueueItem(id=1, printer_id=3, library_file_id=library_file.id, position=1, status="pending"))
+        await db.commit()
+
+    scheduler = PrintScheduler()
+    with (
+        patch("backend.app.services.print_scheduler.printer_manager.is_connected", return_value=True),
+        patch("backend.app.services.print_scheduler.printer_manager.get_status", return_value=_status("0.4")),
+        patch.object(scheduler, "_power_off_if_needed", AsyncMock()),
+    ):
+        async with session_maker() as db:
+            await scheduler._start_print(db, await db.get(PrintQueueItem, 1))
+
+    item = await _load(session_maker, 1)
+    assert item.status == "pending"
+    assert item.waiting_reason == "Nozzle not available: 0.6 mm"
+    assert item.error_message is None

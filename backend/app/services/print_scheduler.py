@@ -199,8 +199,10 @@ async def _defer_incompatible_dispatch(
     nozzle that is not fitted. Both mirror the queue-stage holds.
     """
     reason = _incompatible_sliced_model_reason(sliced_for_model, printer)
+    nozzle_hold = False
     if not reason and sliced_nozzle:
         reason = _nozzle_hold_reason(sliced_nozzle, printer_manager.get_status(printer.id))
+        nozzle_hold = bool(reason)
     if not reason:
         return False
 
@@ -217,7 +219,11 @@ async def _defer_incompatible_dispatch(
 
     if owns_handoff:
         current.waiting_reason = reason
-        if heat_soak_complete:
+        if nozzle_hold and current.target_model:
+            # A nozzle hold is about this printer, not the job: give a
+            # model-wide item back so the next pass can pick another printer.
+            current.printer_id = None
+        if heat_soak_complete and not nozzle_hold:
             # The heat-soak finalizer returns this item to pending and turns
             # its heaters off. It must not immediately try the same bad target.
             current.manual_start = True
@@ -1542,6 +1548,7 @@ class PrintScheduler:
         printers_offline = []
         printers_missing_filament: list[tuple[str, list[str]]] = []
         nozzle_reason: str | None = None
+        wrong_nozzle_count = 0
         candidates: list[tuple[int, int]] = []  # (printer_id, color_match_count)
 
         for printer in printers:
@@ -1549,6 +1556,7 @@ class PrintScheduler:
             printer_nozzle_reason = _nozzle_hold_reason(sliced_nozzle, printer_manager.get_status(printer.id))
             if printer_nozzle_reason:
                 nozzle_reason = printer_nozzle_reason
+                wrong_nozzle_count += 1
                 continue
 
             if printer.id in exclude_ids:
@@ -1644,10 +1652,13 @@ class PrintScheduler:
             candidates.sort(key=lambda c: c[1], reverse=True)
             return candidates[0][0], None
 
+        # The nozzle reason is only actionable when no printer of the model can
+        # take the job; otherwise the ordinary busy/filament reasons apply.
+        if nozzle_reason and wrong_nozzle_count == len(printers):
+            return None, nozzle_reason
+
         # Build waiting reason from what we found
         reasons = []
-        if nozzle_reason:
-            reasons.append(nozzle_reason)
         if printers_missing_filament:
             # Filament/color mismatch is most actionable - show first
             if force_overrides and not pref_overrides:
@@ -3906,6 +3917,7 @@ class PrintScheduler:
             printer,
             _sliced_for_model(archive, library_file),
             heat_soak_complete=heat_soak_complete,
+            sliced_nozzle=_sliced_nozzle_diameter(archive, None),
             remote_path=remote_path,
             ftp_timeout=ftp_timeout,
             transient_library_paths=cleanup_disk_paths,
