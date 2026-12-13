@@ -57,7 +57,7 @@ _LOOKUPS = LabelLookups(colors=_COLORS)
         # No colour given.
         ("PLA", "GFA01", "", "PLA Matte"),
         # PA-CF, PA12-CF and PAHT-CF are one family.
-        ("PA12-CF", "GFN03", "#F4A925", "PA-CF #F4A925"),
+        ("PA12-CF", "GFN03", "#F4A925", "PA-CF CF #F4A925"),
         ("PAHT-CF", "GFN04", "#F4A925", "PA-CF PAHT #F4A925"),
         ("PA-CF", "GFN98", "#F4A925", "PA-CF Generic #F4A925"),
         # Nothing loaded.
@@ -80,7 +80,6 @@ def test_resolve_label(family, idx, color, expected):
         ("PE", "GFP99", "PE #000000"),
         ("PAHT-CF", "GFN04", "PA-CF PAHT #000000"),
         ("PA12-CF", "GFL52", "PA-CF PA12 #000000"),
-        ("PA6-CF", "GFN05", "PA6-CF #000000"),
         ("PLA", "GFL95", "PLA High Speed #000000"),
         ("PLA", "GFA06", "PLA Silk+ #000000"),
         ("PLA", "P4d64437", "PLA P4d64437 #000000"),
@@ -94,23 +93,23 @@ def test_every_builtin_id_has_a_finish_and_no_stray_entries():
     assert set(FILAMENT_FINISH) == set(BUILTIN_FILAMENT_NAMES)
 
 
-# Families a printer might report as tray_type, for IDs whose reported type is not proven
-# anywhere in the repo (only PCTG for GFG97 has indirect support, from the slot-type
-# mapping in ConfigureAmsSlotModal.tsx). "*" is any family: the Support presets, whose
-# type could be PLA-S, PLA, PETG, ABS, PA and so on.
-_UNPROVEN_FAMILIES = {
-    "GFL53": {"PA612-CF", "PA-CF"},
-    "GFB02": {"ASA-AERO", "ASA"},
+# Families a printer might report as tray_type. The type a printer reports is not proven
+# anywhere in the repo (only PCTG for GFG97 has indirect support, from the slot-type mapping
+# in ConfigureAmsSlotModal.tsx), so every ID counts under its full type and, for a filled
+# or foamed variant, under its base type too ("PLA-CF" and "PLA"). "*" is any family: the
+# Support presets, whose type could be PLA-S, PLA, PETG, ABS, PA and so on.
+_FAMILY_OVERRIDES = {
+    "GFL53": {"PA612-CF", "PA-CF", "PA"},
     "GFG97": {"PCTG", "PETG"},
-    "GFB50": {"ABS-GF", "ABS"},
     **dict.fromkeys(("GFS00", "GFS01", "GFS02", "GFS03", "GFS05", "GFS06"), {"*"}),
 }
 
 
 def _families(idx: str) -> set[str]:
-    if idx in _UNPROVEN_FAMILIES:
-        return _UNPROVEN_FAMILIES[idx]
-    return {canonical_filament_type(printer_filament_type(BUILTIN_FILAMENT_NAMES[idx]))}
+    if idx in _FAMILY_OVERRIDES:
+        return _FAMILY_OVERRIDES[idx]
+    family = canonical_filament_type(printer_filament_type(BUILTIN_FILAMENT_NAMES[idx]))
+    return {family, family.split("-")[0]}
 
 
 def test_no_two_builtin_ids_read_the_same_whatever_type_is_reported():
@@ -125,7 +124,7 @@ def test_no_two_builtin_ids_read_the_same_whatever_type_is_reported():
 
 
 def test_unproven_ids_have_a_finish_of_their_own():
-    for idx in _UNPROVEN_FAMILIES:
+    for idx in _FAMILY_OVERRIDES:
         assert FILAMENT_FINISH[idx], idx
 
 
@@ -151,15 +150,20 @@ _EXPECTED = [
     ("PLA", "GFL04", "PLA Overture"), ("PLA", "GFL05", "PLA Overture Matte"),
     ("PLA", "GFL95", "PLA High Speed"), ("PLA", "GFL96", "PLA Generic Silk"),
     ("PLA-CF", "GFL98", "PLA-CF Generic"),
+    ("PLA-CF", "GFA50", "PLA-CF CF"), ("ASA-CF", "GFB51", "ASA-CF CF"), ("PETG-CF", "GFG50", "PETG-CF CF"),
+    ("PA6-CF", "GFL50", "PA6-CF Fiberon CF"), ("PA6-GF", "GFL51", "PA6-GF Fiberon GF"),
+    ("PA-CF", "GFN03", "PA-CF CF"), ("PA6-CF", "GFN05", "PA6-CF PA6 CF"), ("PA6-GF", "GFN08", "PA6-GF PA6 GF"),
+    ("PPA-CF", "GFN06", "PPA-CF CF"), ("PPA-GF", "GFN96", "PPA-GF GF"),
+    ("PP-GF", "GFP95", "PP-GF GF"), ("PP-CF", "GFP96", "PP-CF CF"), ("PE-CF", "GFP98", "PE-CF CF"),
+    ("PPS-CF", "GFT02", "PPS-CF CF"),
     ("ABS", "GFB99", "ABS Generic"), ("ASA", "GFB98", "ASA Generic"),
     ("ABS", "GFB60", "ABS PolyLite"), ("ASA", "GFB61", "ASA PolyLite"),
     ("ASA-AERO", "GFB02", "ASA-AERO Aero"), ("ABS-GF", "GFB50", "ABS-GF GF"),
     ("PC", "GFC01", "PC FR"), ("PC", "GFC99", "PC Generic"),
     ("PETG", "GFG00", "PETG Basic"), ("PETG", "GFG01", "PETG Translucent"), ("PETG", "GFG02", "PETG HF"),
     ("PETG", "GFG60", "PETG PolyLite"), ("PETG", "GFG96", "PETG Generic HF"),
-    ("PETG-CF", "GFG98", "PETG-CF Generic"), ("PCTG", "GFG97", "PCTG Generic"),
+    ("PETG-CF", "GFG98", "PETG-CF Generic CF"), ("PCTG", "GFG97", "PCTG Generic"),
     ("PETG", "GFL06", "PETG ESD"), ("PETG", "GFL55", "PETG rCF"),
-    ("PA6-CF", "GFL50", "PA6-CF Fiberon"), ("PA6-GF", "GFL51", "PA6-GF Fiberon"),
     ("PET-CF", "GFL54", "PET-CF Fiberon"), ("PA612-CF", "GFL53", "PA612-CF PA612"),
     ("PA12-CF", "GFL52", "PA-CF PA12"), ("PAHT-CF", "GFN04", "PA-CF PAHT"), ("PA-CF", "GFN98", "PA-CF Generic"),
     ("PPA-CF", "GFN97", "PPA-CF Generic"), ("PPS-CF", "GFT98", "PPS-CF Generic"), ("PVA", "GFS99", "PVA Generic"),
