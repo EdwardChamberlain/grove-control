@@ -2,11 +2,12 @@
 
 A file sliced for one nozzle size dispatched to a printer with a different
 nozzle installed is rejected by the firmware with a cryptic HMS ("Failed to get
-AMS mapping table" 0700_8012). The scheduler catches this before upload and
-fails the queue item with an actionable message instead.
+AMS mapping table" 0700_8012). The scheduler normally holds such a job in the
+queue; the dispatch-time check is a backstop that returns the item to pending
+with the same hold message instead of failing it.
 
-These cover the two pure helpers that make the decision. The guard is fail-safe
-by construction: it only blocks on a POSITIVE mismatch, never on missing data.
+These cover the telemetry parsers and the dispatch backstop. The queue-stage
+hold logic is covered in test_scheduler_nozzle_hold.py.
 """
 
 from contextlib import ExitStack
@@ -26,7 +27,6 @@ from backend.app.models.printer import Printer
 from backend.app.services.print_scheduler import (
     PrintScheduler,
     _installed_nozzle_diameters,
-    _nozzle_mismatch_message,
     _rack_nozzle_diameters,
 )
 
@@ -81,70 +81,14 @@ def test_installed_handles_no_status_or_no_nozzles():
 
 
 # ---------------------------------------------------------------------------
-# _nozzle_mismatch_message
+# H2C rack telemetry
 # ---------------------------------------------------------------------------
 
 
-def test_mismatch_blocks_single_nozzle():
-    msg = _nozzle_mismatch_message(0.6, [0.4])
-    assert msg is not None
-    assert "0.6mm" in msg
-    assert "0.4mm" in msg
-
-
-def test_match_single_nozzle_passes():
-    assert _nozzle_mismatch_message(0.4, [0.4]) is None
-
-
-def test_match_within_float_tolerance_passes():
-    # 0.4 slice vs a 0.40000001 reported diameter must not trip.
-    assert _nozzle_mismatch_message(0.4, [0.40000001]) is None
-
-
-def test_dual_nozzle_match_on_either_passes():
-    # 0.6 slice on a printer with a 0.4 and a 0.6 hotend is fine.
-    assert _nozzle_mismatch_message(0.6, [0.4, 0.6]) is None
-
-
-def test_dual_nozzle_mismatch_on_both_blocks():
-    msg = _nozzle_mismatch_message(0.8, [0.4, 0.6])
-    assert msg is not None
-    assert "0.4mm / 0.6mm" in msg
-
-
-def test_no_sliced_diameter_is_failsafe_none():
-    # Slice didn't declare a nozzle diameter → never block.
-    assert _nozzle_mismatch_message(None, [0.4]) is None
-    assert _nozzle_mismatch_message(0.0, [0.4]) is None
-
-
-def test_no_installed_nozzles_is_failsafe_none():
-    # Printer hasn't reported nozzles → unknown, never block.
-    assert _nozzle_mismatch_message(0.6, []) is None
-
-
-def test_adjacent_sizes_are_distinguished():
-    # 0.2 gap between adjacent sizes stays well outside the 0.05 tolerance.
-    assert _nozzle_mismatch_message(0.4, [0.6]) is not None
-    assert _nozzle_mismatch_message(0.6, [0.8]) is not None
-
-
-def test_rack_nozzle_counts_as_reachable():
+def test_rack_nozzle_diameters_exclude_stale_and_unmounted_entries():
     status = _h2c_state()
-    installed = _installed_nozzle_diameters(status)
-    rack = _rack_nozzle_diameters(status)
-    assert installed == [0.4]
-    assert rack == [0.4, 0.6, 0.2]
-    assert _nozzle_mismatch_message(0.2, installed, rack) is None
-    assert _nozzle_mismatch_message(0.6, installed, rack) is None
-
-
-def test_rack_missing_diameter_still_blocks():
-    status = _h2c_state()
-    msg = _nozzle_mismatch_message(0.8, _installed_nozzle_diameters(status), _rack_nozzle_diameters(status))
-    assert msg is not None
-    assert "0.4mm installed" in msg
-    assert "0.4mm / 0.6mm / 0.2mm in the nozzle rack" in msg
+    assert _installed_nozzle_diameters(status) == [0.4]
+    assert _rack_nozzle_diameters(status) == [0.4, 0.6, 0.2]
 
 
 def test_nozzle_rack_ignores_non_rack_and_unparseable_entries():
@@ -161,7 +105,7 @@ def test_nozzle_rack_ignores_non_rack_and_unparseable_entries():
 
 
 # ---------------------------------------------------------------------------
-# End-to-end: the guard fires inside _start_print BEFORE upload
+# End-to-end: the backstop fires inside _start_print BEFORE upload
 # ---------------------------------------------------------------------------
 
 
@@ -269,16 +213,17 @@ async def _run_start_print(ctx, *, installed_nozzles, nozzle_rack=None):
 
 
 @pytest.mark.asyncio
-async def test_start_print_blocks_on_nozzle_mismatch_before_upload(archive_case):
-    """0.6 slice on a 0.4-only printer: item fails with an actionable message,
-    and neither upload nor start_print is reached."""
+async def test_start_print_returns_to_pending_on_nozzle_mismatch_before_upload(archive_case):
+    """0.6 slice on a 0.4-only printer: the item is held, not failed, and
+    neither upload nor start_print is reached."""
     ctx = await archive_case(sliced_nozzle=0.6)
     await _run_start_print(ctx, installed_nozzles=["0.4"])
 
     async with ctx.session_maker() as db:
         item = await db.get(PrintQueueItem, ctx.queue_item_id)
-    assert item.status == "failed"
-    assert "0.6mm" in item.error_message and "0.4mm" in item.error_message
+    assert item.status == "pending"
+    assert item.waiting_reason == "Nozzle not available: 0.6 mm"
+    assert item.error_message is None
     ctx.upload.assert_not_called()
     ctx.start_print.assert_not_called()
 

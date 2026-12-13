@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Queue: a job sliced for a nozzle size that is not fitted is now held in the
+  queue with "Nozzle not available: 0.4 mm" instead of failing when it reaches
+  the printer (#436). The hold clears once a matching nozzle is fitted, either
+  mounted or in an H2C rack position. A job for a model, rather than a specific
+  printer, now only goes to printers that have the nozzle. Sizes are compared
+  exactly after rounding to 0.01 mm, so a 0.45 mm nozzle no longer counts as
+  0.4 mm. A job pinned to one printer waits until the nozzle is fitted.
 - Queue: the "Location Filter (optional)" dropdown no longer sits above the
   filament and print options in the add and edit queue item modal (#432). It is
   now a "Location filter" toggle under Queue options that expands to the

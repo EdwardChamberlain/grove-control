@@ -118,6 +118,11 @@ def _queue_status_from_dispatch_telemetry(printer_status, dispatch_subtask_id: s
     return "dispatching"
 
 
+# Queue hold reason written when the sliced nozzle is not fitted; only reasons
+# starting with this prefix are cleared by the nozzle check.
+NOZZLE_HOLD_PREFIX = "Nozzle not available:"
+
+
 def _parse_nozzle_diameter(raw) -> float | None:
     """Return a positive nozzle diameter, or ``None`` for unknown values."""
     try:
@@ -148,6 +153,7 @@ class _ModelCandidate:
     required_filament_types: str | None
     filament_overrides: str | None
     variant: "PrintQueueVariant | None" = None
+    sliced_nozzle: float | None = None
 
 
 def _sliced_for_model(archive, library_file) -> str | None:
@@ -156,6 +162,15 @@ def _sliced_for_model(archive, library_file) -> str | None:
         return archive.sliced_for_model
     if library_file is not None and library_file.file_metadata:
         return library_file.file_metadata.get("sliced_for_model")
+    return None
+
+
+def _sliced_nozzle_diameter(archive, library_file) -> float | None:
+    """Nozzle diameter a 3MF was sliced for, from whichever source holds it."""
+    if archive is not None:
+        return _parse_nozzle_diameter(archive.nozzle_diameter)
+    if library_file is not None and library_file.file_metadata:
+        return _parse_nozzle_diameter(library_file.file_metadata.get("nozzle_diameter"))
     return None
 
 
@@ -176,9 +191,16 @@ async def _defer_incompatible_dispatch(
     remote_path: str | None = None,
     ftp_timeout: int | None = None,
     transient_library_paths: list[Path] | None = None,
+    sliced_nozzle: float | None = None,
 ) -> bool:
-    """Keep an incompatible job pending and clean up a file already uploaded."""
+    """Keep an incompatible job pending and clean up a file already uploaded.
+
+    Covers a sliced-model mismatch and, when ``sliced_nozzle`` is given, a
+    nozzle that is not fitted. Both mirror the queue-stage holds.
+    """
     reason = _incompatible_sliced_model_reason(sliced_for_model, printer)
+    if not reason and sliced_nozzle:
+        reason = _nozzle_hold_reason(sliced_nozzle, printer_manager.get_status(printer.id))
     if not reason:
         return False
 
@@ -276,6 +298,9 @@ def _candidates_for(item: PrintQueueItem) -> list[_ModelCandidate]:
                 sliced_for=_sliced_for_model(getattr(item, "archive", None), getattr(item, "library_file", None)),
                 required_filament_types=item.required_filament_types,
                 filament_overrides=item.filament_overrides,
+                sliced_nozzle=_sliced_nozzle_diameter(
+                    getattr(item, "archive", None), getattr(item, "library_file", None)
+                ),
             )
         ]
 
@@ -294,6 +319,7 @@ def _candidates_for(item: PrintQueueItem) -> list[_ModelCandidate]:
             required_filament_types=v.required_filament_types,
             filament_overrides=v.filament_overrides,
             variant=v,
+            sliced_nozzle=_sliced_nozzle_diameter(None, v.library_file),
         )
         for v in ordered
     ]
@@ -428,39 +454,22 @@ def _rack_nozzle_diameters(status) -> list[float]:
     return diameters
 
 
-def _format_nozzle_diameters(diameters: list[float]) -> str:
-    """Format diameters once each, preserving telemetry order."""
-    return " / ".join(f"{d:g}mm" for d in dict.fromkeys(diameters))
+def _nozzle_hold_reason(sliced_nozzle, status) -> str | None:
+    """Return the queue hold reason when no reachable nozzle matches the slice.
 
-
-def _nozzle_mismatch_message(
-    sliced_nozzle: float | None,
-    installed: list[float],
-    rack: list[float] | None = None,
-) -> str | None:
-    """Return an actionable error message when the sliced nozzle can't be
-    printed on any installed nozzle, else None (#1899).
-
-    Fail-safe: returns None whenever we lack the data to judge — no sliced
-    diameter, or the printer reported no nozzles — so a print is only ever
-    blocked on a POSITIVE mismatch. On dual-nozzle printers a match against
-    EITHER installed nozzle passes (a 0.6 slice is fine if one hotend is 0.6).
-    The 0.05 tolerance absorbs float noise while staying well inside the 0.2
-    gap between adjacent nozzle sizes (0.2/0.4/0.6/0.8).
+    Reachable nozzles are the mounted hotends plus H2C rack positions, and on
+    dual-nozzle printers either hotend passes. Sizes are compared by equality
+    after rounding to 0.01 mm. Unknown data never holds a job: no sliced
+    diameter, or a printer that has not reported its nozzles, returns None.
     """
-    reachable = [*installed, *(rack or [])]
-    if not sliced_nozzle or not reachable:
+    sliced = _parse_nozzle_diameter(sliced_nozzle)
+    reachable = [*_installed_nozzle_diameters(status), *_rack_nozzle_diameters(status)]
+    if sliced is None or not reachable:
         return None
-    if any(abs(d - sliced_nozzle) < 0.05 for d in reachable):
+    sliced = round(sliced, 2)
+    if any(round(d, 2) == sliced for d in reachable):
         return None
-    where = f"{_format_nozzle_diameters(installed)} installed" if installed else "no nozzle mounted"
-    if rack:
-        where += f" and {_format_nozzle_diameters(rack)} in the nozzle rack"
-    return (
-        f"File sliced for a {sliced_nozzle:g}mm nozzle, but the printer has "
-        f"{where}. Re-slice for an available nozzle, or fit the matching "
-        f"nozzle before printing."
-    )
+    return f"{NOZZLE_HOLD_PREFIX} {sliced:g} mm"
 
 
 class PrintScheduler:
@@ -903,6 +912,21 @@ class PrintScheduler:
                         item.waiting_reason = None
                         await db.commit()
 
+                    # Hold (never fail) a job whose sliced nozzle is not fitted.
+                    waiting_reason = _nozzle_hold_reason(
+                        _sliced_nozzle_diameter(item.archive, item.library_file),
+                        printer_manager.get_status(item.printer_id),
+                    )
+                    if waiting_reason:
+                        if item.waiting_reason != waiting_reason:
+                            item.waiting_reason = waiting_reason
+                            await db.commit()
+                        skip_reasons["nozzle_not_available"] = skip_reasons.get("nozzle_not_available", 0) + 1
+                        continue
+                    if item.waiting_reason and item.waiting_reason.startswith(NOZZLE_HOLD_PREFIX):
+                        item.waiting_reason = None
+                        await db.commit()
+
                     interlock_reason = interlocked.get(item.printer_id)
                     if interlock_reason:
                         waiting_reason = f"Waiting on {interlock_reason}"
@@ -1168,6 +1192,7 @@ class PrintScheduler:
                             item.target_location,
                             filament_overrides=filament_overrides,
                             require_plate_clear=require_plate_clear,
+                            sliced_nozzle=candidate.sliced_nozzle,
                         )
                         if match_id:
                             printer_id = match_id
@@ -1468,6 +1493,7 @@ class PrintScheduler:
         target_location: str | None = None,
         filament_overrides: list[dict] | None = None,
         require_plate_clear: bool = True,
+        sliced_nozzle: float | None = None,
     ) -> tuple[int | None, str | None]:
         """Find an idle, connected printer matching the model with compatible filaments.
 
@@ -1515,9 +1541,16 @@ class PrintScheduler:
         printers_busy = []
         printers_offline = []
         printers_missing_filament: list[tuple[str, list[str]]] = []
+        nozzle_reason: str | None = None
         candidates: list[tuple[int, int]] = []  # (printer_id, color_match_count)
 
         for printer in printers:
+            # Skip printers without the sliced nozzle fitted (held, not failed).
+            printer_nozzle_reason = _nozzle_hold_reason(sliced_nozzle, printer_manager.get_status(printer.id))
+            if printer_nozzle_reason:
+                nozzle_reason = printer_nozzle_reason
+                continue
+
             if printer.id in exclude_ids:
                 # Printer is already claimed by another job in this scheduling run.
                 # For force-color jobs, still check if the color would match — if not,
@@ -1613,6 +1646,8 @@ class PrintScheduler:
 
         # Build waiting reason from what we found
         reasons = []
+        if nozzle_reason:
+            reasons.append(nozzle_reason)
         if printers_missing_filament:
             # Filament/color mismatch is most actionable - show first
             if force_overrides and not pref_overrides:
@@ -3598,6 +3633,7 @@ class PrintScheduler:
                 printer,
                 _sliced_for_model(archive, None),
                 heat_soak_complete=heat_soak_complete,
+                sliced_nozzle=_sliced_nozzle_diameter(archive, None),
             ):
                 return
 
@@ -3627,6 +3663,7 @@ class PrintScheduler:
                 printer,
                 _sliced_for_model(None, library_file),
                 heat_soak_complete=heat_soak_complete,
+                sliced_nozzle=_sliced_nozzle_diameter(None, library_file),
             ):
                 return
 
@@ -3720,43 +3757,6 @@ class PrintScheduler:
             logger.error("Queue item %s: File not found: %s", item.id, file_path)
             await self._power_off_if_needed(db, item)
             return
-
-        # Nozzle-diameter mismatch guard (#1899). A file sliced for one nozzle
-        # size dispatched to a printer with a different nozzle installed is
-        # rejected by the firmware with a cryptic HMS ("Failed to get AMS mapping
-        # table" 0700_8012, or "nozzle diameter … not consistent" 0500_4038) that
-        # gives the user no idea what went wrong. Catch it here, before we spend
-        # time preheating and uploading, and fail with an actionable message.
-        # Fail-safe by construction: only a POSITIVE mismatch blocks — when the
-        # slice carries no nozzle diameter (archive.nozzle_diameter is None) or
-        # the printer hasn't reported its nozzles yet, we fall through and let the
-        # print proceed exactly as before. On dual-nozzle printers (H2D) a match
-        # against EITHER installed nozzle passes, so a 0.6 slice is fine as long
-        # as one of the two hotends is a 0.6.
-        # H2C tool-changer rack positions are reachable too: the printer fetches
-        # a docked nozzle during dispatch, so they must be considered before the
-        # guard runs (the rack picker is not reached after a mismatch failure).
-        sliced_nozzle = archive.nozzle_diameter if archive else None
-        if sliced_nozzle:
-            nozzle_status = printer_manager.get_status(item.printer_id)
-            installed = _installed_nozzle_diameters(nozzle_status)
-            rack = _rack_nozzle_diameters(nozzle_status)
-            mismatch_msg = _nozzle_mismatch_message(sliced_nozzle, installed, rack)
-            if mismatch_msg:
-                item.status = "failed"
-                item.error_message = mismatch_msg
-                item.completed_at = datetime.now(timezone.utc)
-                await db.commit()
-                logger.warning("Queue item %s: nozzle mismatch — %s", item.id, mismatch_msg)
-                await notification_service.on_queue_job_failed(
-                    job_name=filename.replace(".gcode.3mf", "").replace(".3mf", ""),
-                    printer_id=printer.id,
-                    printer_name=printer.name,
-                    reason=mismatch_msg,
-                    db=db,
-                )
-                await self._power_off_if_needed(db, item)
-                return
 
         # G-code injection for auto-print systems (#422)
         injected_path = None
