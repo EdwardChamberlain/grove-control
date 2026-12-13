@@ -9,7 +9,7 @@ import pytest
 from sqlalchemy.exc import IntegrityError
 
 from backend.app.models.print_queue import PrintQueueItem
-from backend.app.services.print_scheduler import PrintScheduler
+from backend.app.services.print_scheduler import ItemMatch, PrintScheduler
 
 
 @pytest.fixture
@@ -476,7 +476,7 @@ class TestDispatchConfirmationScheduling:
             patch.object(scheduler, "_get_int_setting", new=AsyncMock(return_value=2)),
             patch.object(scheduler, "_is_printer_idle", return_value=True),
             patch("backend.app.services.print_scheduler.printer_manager.is_connected", return_value=True),
-            patch.object(scheduler, "_ams_mapping_uses_compatible_materials", return_value=True),
+            patch.object(scheduler, "_match_item", new=AsyncMock(return_value=ItemMatch())),
             patch.object(scheduler, "_block_on_filament_deficit", new=AsyncMock(return_value=False)),
             patch.object(scheduler, "_claim_for_dispatch", new=AsyncMock(return_value=True)),
             patch.object(scheduler, "_clear_dispatch_claim", new=AsyncMock()),

@@ -8,7 +8,7 @@ import pytest
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from backend.app.models.print_queue import PrintQueueItem
-from backend.app.services.print_scheduler import PrintScheduler
+from backend.app.services.print_scheduler import ItemMatch, PrintScheduler
 
 pytestmark = pytest.mark.integration
 
@@ -88,7 +88,7 @@ async def env(test_engine):
         patch.object(scheduler, "_check_heat_soaks", AsyncMock(return_value=set())),
         patch.object(scheduler, "_check_scheduled_dryings", AsyncMock()),
         patch.object(scheduler, "_check_auto_drying", AsyncMock()),
-        patch.object(scheduler, "_compute_ams_mapping_for_printer", AsyncMock(return_value=[0])),
+        patch.object(scheduler, "_match_item", AsyncMock(return_value=ItemMatch(mapping=[0]))),
         patch.object(scheduler, "_block_on_filament_deficit", AsyncMock(return_value=False)),
         patch.object(scheduler, "_prepare_drying_for_dispatch", AsyncMock(return_value=True)),
     ):

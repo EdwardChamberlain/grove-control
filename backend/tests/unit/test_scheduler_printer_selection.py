@@ -10,6 +10,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
+from backend.app.services.filament_matcher import JobSlot
 from backend.app.services.print_scheduler import PrintScheduler
 
 
@@ -54,7 +55,7 @@ async def _find(scheduler, db, model="X1C", exclude=(), **kwargs):
 
 RED = "FF0000FF"
 BLUE = "0000FFFF"
-RED_PLA = {"type": "PLA", "color": "#FF0000", "color_name": "Red", "force_color_match": True}
+RED_PLA = JobSlot(slot_id=1, type="PLA", color="#FF0000", match_finish=False)
 
 
 class TestFindIdlePrinter:
@@ -128,24 +129,69 @@ class TestFindIdlePrinter:
         # No status also means "not idle", so it reads as busy.
         assert (printer_id, reason) == (None, "Busy: P1")
 
-    async def test_force_color_requires_exact_type_and_colour(self, scheduler, fleet, db_session, printer_factory):
+    async def test_colour_check_requires_the_exact_colour(self, scheduler, fleet, db_session, printer_factory):
         blue = await printer_factory(name="Blue")
         red = await printer_factory(name="Red")
         fleet.add(blue.id, trays=[("PLA", BLUE)])
         fleet.add(red.id, trays=[("PLA", RED)])
 
-        assert await _find(scheduler, db_session, filament_overrides=[RED_PLA]) == (red.id, None)
+        assert await _find(scheduler, db_session, job_slots=[RED_PLA]) == (red.id, None)
 
-    async def test_force_color_mismatch_reason(self, scheduler, fleet, db_session, printer_factory):
+    async def test_colour_mismatch_reason(self, scheduler, fleet, db_session, printer_factory):
         blue = await printer_factory(name="Blue")
         fleet.add(blue.id, trays=[("PLA", BLUE)])
 
-        assert await _find(scheduler, db_session, filament_overrides=[RED_PLA]) == (
+        assert await _find(scheduler, db_session, job_slots=[RED_PLA]) == (
             None,
-            "No matching material/colour. Waiting on PLA (Red)",
+            "Material not available: PLA #FF0000",
         )
 
-    async def test_force_color_reports_busy_printer_with_wrong_colour_as_mismatch(
+    async def test_reason_leaves_out_a_check_that_is_off(self, scheduler, fleet, db_session, printer_factory):
+        petg = await printer_factory(name="PETG")
+        fleet.add(petg.id, trays=[("PETG", RED)])
+        slot = JobSlot(
+            slot_id=1, type="PLA", tray_info_idx="GFA01", color="#FF0000", match_finish=False, match_colour=False
+        )
+
+        _, reason = await _find(scheduler, db_session, job_slots=[slot])
+
+        assert reason == "Material not available: PLA"
+
+    async def test_reason_lists_every_missing_slot(self, scheduler, fleet, db_session, printer_factory):
+        printer = await printer_factory(name="P1")
+        fleet.add(printer.id, trays=[("PLA", RED)])
+        slots = [
+            JobSlot(slot_id=2, type="PETG", color="#0000FF", match_finish=False),
+            JobSlot(slot_id=1, type="PLA", color="#00FF00", match_finish=False),
+        ]
+
+        _, reason = await _find(scheduler, db_session, job_slots=slots)
+
+        assert reason == "Material not available: PLA #00FF00, PETG #0000FF"
+
+    async def test_dual_nozzle_slots_name_their_nozzle(self, scheduler, fleet, db_session, printer_factory):
+        printer = await printer_factory(name="H2D")
+        fleet.add(printer.id, trays=[("PLA", RED)])
+        slots = [
+            JobSlot(slot_id=1, type="PETG", color="#0000FF", nozzle_id=1, match_finish=False, match_colour=False),
+            JobSlot(slot_id=2, type="TPU", color="#0000FF", nozzle_id=0, match_finish=False, match_colour=False),
+        ]
+
+        _, reason = await _find(scheduler, db_session, job_slots=slots)
+
+        assert reason == "Material not available: PETG (Left Nozzle), TPU (Right Nozzle)"
+
+    async def test_nozzle_is_not_named_with_a_filament_switcher(self, scheduler, fleet, db_session, printer_factory):
+        printer = await printer_factory(name="H2C")
+        fleet.add(printer.id, trays=[("PLA", RED)])
+        fleet.printers[printer.id]["status"].fila_switch = SimpleNamespace(installed=True)
+        slot = JobSlot(slot_id=1, type="PETG", color="#0000FF", nozzle_id=1, match_finish=False, match_colour=False)
+
+        _, reason = await _find(scheduler, db_session, job_slots=[slot])
+
+        assert reason == "Material not available: PETG"
+
+    async def test_busy_printer_with_wrong_colour_is_reported_as_a_mismatch(
         self, scheduler, fleet, db_session, printer_factory
     ):
         busy_blue = await printer_factory(name="Busy blue")
@@ -153,41 +199,44 @@ class TestFindIdlePrinter:
         fleet.add(busy_blue.id, state="RUNNING", trays=[("PLA", BLUE)])
         fleet.add(claimed_blue.id, trays=[("PLA", BLUE)])
 
-        _, reason = await _find(scheduler, db_session, exclude={claimed_blue.id}, filament_overrides=[RED_PLA])
+        _, reason = await _find(scheduler, db_session, exclude={claimed_blue.id}, job_slots=[RED_PLA])
 
-        assert reason == "No matching material/colour. Waiting on PLA (Red)"
+        assert reason == "Material not available: PLA #FF0000"
 
-    async def test_force_color_prefers_busy_message_when_right_colour_is_busy(
-        self, scheduler, fleet, db_session, printer_factory
-    ):
+    async def test_prefers_busy_message_when_right_colour_is_busy(self, scheduler, fleet, db_session, printer_factory):
         busy_red = await printer_factory(name="Busy red")
         idle_blue = await printer_factory(name="Idle blue")
         fleet.add(busy_red.id, state="RUNNING", trays=[("PLA", RED)])
         fleet.add(idle_blue.id, trays=[("PLA", BLUE)])
 
-        _, reason = await _find(scheduler, db_session, filament_overrides=[RED_PLA])
+        _, reason = await _find(scheduler, db_session, job_slots=[RED_PLA])
 
         # The job will start by itself once the red printer is free.
         assert reason == "Busy: Busy red"
 
-    async def test_force_color_enriches_missing_type_message(self, scheduler, fleet, db_session, printer_factory):
+    async def test_slots_take_the_place_of_required_types(self, scheduler, fleet, db_session, printer_factory):
         printer = await printer_factory(name="P1")
         fleet.add(printer.id, trays=[("PETG", RED)])
 
-        _, reason = await _find(
-            scheduler, db_session, required_filament_types=["PLA"], filament_overrides=[RED_PLA, {"type": "TPU"}]
-        )
+        _, reason = await _find(scheduler, db_session, required_filament_types=["PLA"], job_slots=[RED_PLA])
 
-        assert reason == "Waiting for filament: P1 (needs PLA (Red))"
+        assert reason == "Material not available: PLA #FF0000"
 
-    async def test_colour_preference_ranks_exact_matches_first(self, scheduler, fleet, db_session, printer_factory):
-        blue = await printer_factory(name="Blue")
-        red = await printer_factory(name="Red")
-        fleet.add(blue.id, trays=[("PLA", BLUE)])
-        fleet.add(red.id, trays=[("PLA", RED)])
+    async def test_a_clear_tray_does_not_match_a_colour(self, scheduler, fleet, db_session, printer_factory):
+        printer = await printer_factory(name="P1")
+        fleet.add(printer.id, trays=[("PLA", "00000000")])
+        black = JobSlot(slot_id=1, type="PLA", color="#000000", match_finish=False)
 
-        preference = {"type": "PLA", "color": "#FF0000"}
-        assert await _find(scheduler, db_session, filament_overrides=[preference]) == (red.id, None)
+        assert (await _find(scheduler, db_session, job_slots=[black]))[0] is None
+
+    async def test_two_slots_need_two_trays(self, scheduler, fleet, db_session, printer_factory):
+        one = await printer_factory(name="One tray")
+        two = await printer_factory(name="Two trays")
+        fleet.add(one.id, trays=[("PLA", RED)])
+        fleet.add(two.id, trays=[("PLA", RED), ("PLA", RED)])
+        slots = [RED_PLA, JobSlot(slot_id=2, type="PLA", color="#FF0000", match_finish=False)]
+
+        assert await _find(scheduler, db_session, job_slots=slots) == (two.id, None)
 
 
 class TestPowerOnAndWait:

@@ -1246,7 +1246,11 @@ async def update_queue_item(
         if not isinstance(current_overrides, list):
             raise HTTPException(status_code=400, detail="Existing filament metadata is invalid")
         update_data["filament_overrides"] = [
-            {**override, "force_color_match": update_data["force_color_match"]}
+            {
+                **override,
+                "force_color_match": update_data["force_color_match"],
+                "force_finish_match": update_data["force_color_match"],
+            }
             for override in current_overrides
             if isinstance(override, dict)
         ]

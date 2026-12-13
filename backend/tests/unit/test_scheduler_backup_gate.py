@@ -13,6 +13,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
+from backend.app.services.filament_matcher import JobSlot
 from backend.app.services.print_scheduler import PrintScheduler
 
 
@@ -31,11 +32,10 @@ def _patch_status(backup):
 
 
 async def _run_with_backup(scheduler, backup_state, prefer_lowest_setting):
-    """Drive ``_compute_ams_mapping_for_printer`` past the gate point and
-    return whatever ``prefer_lowest`` value gets handed to the matcher."""
+    """Drive ``match_filaments`` past the gate point and return whether the matcher was
+    handed a prefer-lowest ordering."""
     db = MagicMock()
-    item = SimpleNamespace(filament_overrides=None)
-    filament_reqs = [{"slot_id": 1, "type": "PLA", "color": "#000000", "tray_info_idx": ""}]
+    slots = [JobSlot(slot_id=1, type="PLA", color="#000000", match_finish=False)]
     loaded = [
         {
             "ams_id": 0,
@@ -50,19 +50,18 @@ async def _run_with_backup(scheduler, backup_state, prefer_lowest_setting):
 
     captured: dict = {}
 
-    def _capture_match(reqs, loaded_, prefer, overrides, fts_installed=False):
-        captured["prefer_lowest"] = prefer
-        return [0]
+    def _capture_match(slots_, trays, *, pins=None, fts_installed=False, prefer_key=None):
+        captured["prefer_lowest"] = prefer_key is not None
+        return []
 
     with (
         _patch_status(backup_state),
-        patch.object(scheduler, "_get_filament_requirements", new=AsyncMock(return_value=filament_reqs)),
         patch.object(scheduler, "_build_loaded_filaments", return_value=loaded),
         patch.object(scheduler, "_get_bool_setting", new=AsyncMock(return_value=prefer_lowest_setting)),
         patch.object(scheduler, "_build_inventory_remain_overrides", new=AsyncMock(return_value={})),
-        patch.object(scheduler, "_match_filaments_to_slots", side_effect=_capture_match),
+        patch("backend.app.services.print_scheduler.match_slots", side_effect=_capture_match),
     ):
-        await scheduler._compute_ams_mapping_for_printer(db, printer_id=1, item=item)
+        await scheduler.match_filaments(db, 1, slots)
 
     return captured.get("prefer_lowest")
 

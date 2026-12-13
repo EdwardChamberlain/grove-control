@@ -33,6 +33,9 @@ class FilamentOverride(BaseModel):
     # coercing ``0``/``"false"`` to bool).  ``build_queue_filament_overrides``
     # is the single validation point for this policy field.
     force_color_match: Any = None
+    # Same policy as ``force_color_match``. When absent it takes the slot's
+    # effective ``force_color_match`` (its own, else the queue-level one).
+    force_finish_match: Any = None
 
 
 def _coerce_tristate(v: object) -> object:

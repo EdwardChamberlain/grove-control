@@ -17,7 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from backend.app.models.print_queue import PrintQueueItem
 from backend.app.models.settings import Settings
 from backend.app.models.smart_plug import SmartPlug
-from backend.app.services.print_scheduler import PrintScheduler
+from backend.app.services.print_scheduler import ItemMatch, PrintScheduler
 
 pytestmark = pytest.mark.integration
 
@@ -73,6 +73,10 @@ class Env:
     async def run(self):
         await self.scheduler.check_queue()
 
+    def use_real_matcher(self):
+        """The fixture stubs the matcher; tests of the hold messages need the real one."""
+        self.scheduler._match_item = PrintScheduler._match_item.__get__(self.scheduler)
+
     @property
     def dispatched(self) -> list[int]:
         return [i for call in self.scheduler._launch_uploads.call_args_list for i in call.args[0]]
@@ -94,7 +98,7 @@ async def env(test_engine):
         patch.object(scheduler, "_check_heat_soaks", AsyncMock(return_value=set())),
         patch.object(scheduler, "_check_scheduled_dryings", AsyncMock()),
         patch.object(scheduler, "_check_auto_drying", AsyncMock()),
-        patch.object(scheduler, "_compute_ams_mapping_for_printer", AsyncMock(return_value=[0])),
+        patch.object(scheduler, "_match_item", AsyncMock(return_value=ItemMatch(mapping=[0]))),
         patch.object(scheduler, "_block_on_filament_deficit", AsyncMock(return_value=False)),
         patch.object(scheduler, "_prepare_drying_for_dispatch", AsyncMock(return_value=True)),
     ):
@@ -231,10 +235,12 @@ class TestPrinterTargetedJobs:
         item = await env.item(
             printer_id=printer.id, filament_overrides=json.dumps([{"slot_id": 1, "type": "PETG", "color": "#00FF00"}])
         )
+        env.use_real_matcher()
 
         await env.run()
 
-        assert (await env.get(item)).waiting_reason == "No matching material. Waiting on PETG"
+        # Both checks are off for this job, so the label is the family alone.
+        assert (await env.get(item)).waiting_reason == "Material not available: PETG"
         assert env.dispatched == []
 
     async def test_forced_colour_mismatch_holds_job(self, env, printer_factory):
@@ -246,10 +252,13 @@ class TestPrinterTargetedJobs:
             filament_overrides=json.dumps([{"slot_id": 1, "type": "PLA", "color": "#FF0000", "color_name": "Red"}]),
         )
 
+        env.use_real_matcher()
+
         with patch.object(env.scheduler, "_has_verifiable_filament_metadata", return_value=True):
             await env.run()
 
-        assert "PLA (Red)" in (await env.get(item)).waiting_reason
+        # No catalogue entry for the colour, so the label shows its hex.
+        assert (await env.get(item)).waiting_reason == "Material not available: PLA #FF0000"
         assert env.dispatched == []
 
 

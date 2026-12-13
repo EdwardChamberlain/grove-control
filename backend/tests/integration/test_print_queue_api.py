@@ -239,13 +239,15 @@ class TestPrintQueueAPI:
         result = response.json()
         assert result["target_model"] is None
         assert result["force_color_match"] is True
-        assert result["filament_overrides"] == overrides
+        # The finish flag follows the colour flag when the client leaves it out.
+        persisted = [{**o, "force_finish_match": True} for o in overrides]
+        assert result["filament_overrides"] == persisted
 
         db_session.expire_all()
         stored = await db_session.get(PrintQueueItem, result["id"], populate_existing=True)
         assert stored is not None
         assert stored.force_color_match is True
-        assert json.loads(stored.filament_overrides) == overrides
+        assert json.loads(stored.filament_overrides) == persisted
 
     @pytest.mark.asyncio
     @pytest.mark.integration
@@ -308,7 +310,7 @@ class TestPrintQueueAPI:
         assert response.status_code == 200
         assert response.json()["force_color_match"] is True
         assert response.json()["filament_overrides"] == [
-            {"slot_id": 1, "type": "PLA", "color": "#FF0000", "force_color_match": True}
+            {"slot_id": 1, "type": "PLA", "color": "#FF0000", "force_color_match": True, "force_finish_match": True}
         ]
 
     @pytest.mark.asyncio
@@ -329,7 +331,7 @@ class TestPrintQueueAPI:
         assert response.status_code == 200
         assert response.json()["force_color_match"] is False
         assert response.json()["filament_overrides"] == [
-            {"slot_id": 1, "type": "PLA", "color": "#FF0000", "force_color_match": False}
+            {"slot_id": 1, "type": "PLA", "color": "#FF0000", "force_color_match": False, "force_finish_match": False}
         ]
 
     @pytest.mark.asyncio
@@ -751,7 +753,7 @@ class TestPrintQueueAPI:
         assert response.status_code == 200
         assert response.json()["force_color_match"] is False
         assert response.json()["filament_overrides"] == [
-            {"slot_id": 1, "type": "PLA", "color": "#FF0000", "force_color_match": False}
+            {"slot_id": 1, "type": "PLA", "color": "#FF0000", "force_color_match": False, "force_finish_match": False}
         ]
 
     @pytest.mark.asyncio
@@ -769,7 +771,7 @@ class TestPrintQueueAPI:
         )
         item_id = create_response.json()["id"]
         assert create_response.json()["filament_overrides"] == [
-            {"slot_id": 1, "type": "PLA", "color": "#FF0000", "force_color_match": True}
+            {"slot_id": 1, "type": "PLA", "color": "#FF0000", "force_color_match": True, "force_finish_match": True}
         ]
 
         response = await async_client.patch(
@@ -781,7 +783,7 @@ class TestPrintQueueAPI:
         assert response.json()["plate_id"] == 2
         assert response.json()["force_color_match"] is True
         assert response.json()["filament_overrides"] == [
-            {"slot_id": 1, "type": "PLA", "color": "#00FF00", "force_color_match": True}
+            {"slot_id": 1, "type": "PLA", "color": "#00FF00", "force_color_match": True, "force_finish_match": True}
         ]
 
     @pytest.mark.asyncio

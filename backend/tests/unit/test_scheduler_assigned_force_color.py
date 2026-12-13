@@ -6,7 +6,8 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from backend.app.services.print_scheduler import PrintScheduler
+from backend.app.services.filament_matcher import JobSlot, match_slots
+from backend.app.services.print_scheduler import ItemMatch, PrintScheduler
 
 
 def _queue_item(*, force_color_match: bool = True):
@@ -18,6 +19,7 @@ def _queue_item(*, force_color_match: bool = True):
         required_filament_types='["PLA"]',
         archive_id=11,
         library_file_id=None,
+        plate_id=None,
         archive=None,
         library_file=None,
         printer=None,
@@ -58,38 +60,30 @@ def skip_dispatch_recovery():
         yield
 
 
-def test_strict_colour_mapping_never_falls_back_across_nozzles(scheduler):
-    required = [{"slot_id": 1, "type": "PLA", "color": "#FF0000", "nozzle_id": 1}]
+def test_colour_check_never_falls_back_across_nozzles():
+    slot = JobSlot(slot_id=1, type="PLA", color="#FF0000", nozzle_id=1, match_finish=False)
     loaded = [
         {"global_tray_id": 0, "type": "PLA", "color": "#FF0000", "tray_info_idx": "", "extruder_id": 0},
         {"global_tray_id": 4, "type": "PLA", "color": "#0000FF", "tray_info_idx": "", "extruder_id": 1},
     ]
 
-    mapping = scheduler._match_filaments_to_slots(required, loaded, strict_color_slot_ids={1})
-
-    assert mapping == [-1]
+    assert match_slots([slot], loaded)[0].tray is None
 
 
-def test_strict_colour_mapping_rejects_different_material_variant(scheduler):
-    required = [{"slot_id": 1, "type": "PAHT-CF", "color": "#000000"}]
-    loaded = [
-        {"global_tray_id": 0, "type": "PA12-CF", "color": "#000000", "tray_info_idx": ""},
-    ]
+def test_material_variants_of_one_family_match():
+    slot = JobSlot(slot_id=1, type="PAHT-CF", color="#000000", match_finish=False)
+    loaded = [{"global_tray_id": 0, "type": "PA12-CF", "color": "#000000", "tray_info_idx": ""}]
 
-    mapping = scheduler._match_filaments_to_slots(required, loaded, strict_color_slot_ids={1})
-
-    assert mapping == [-1]
+    assert match_slots([slot], loaded)[0].tray["global_tray_id"] == 0
 
 
-def test_unforced_mapping_never_crosses_material_family(scheduler):
-    required = [{"slot_id": 1, "type": "PLA", "color": "#FF0000", "tray_info_idx": "shared"}]
-    loaded = [
-        {"global_tray_id": 0, "type": "ABS", "color": "#FF0000", "tray_info_idx": "shared"},
-    ]
+def test_unforced_slot_never_crosses_material_family():
+    slot = JobSlot(
+        slot_id=1, type="PLA", tray_info_idx="shared", color="#FF0000", match_finish=False, match_colour=False
+    )
+    loaded = [{"global_tray_id": 0, "type": "ABS", "color": "#FF0000", "tray_info_idx": "shared"}]
 
-    mapping = scheduler._match_filaments_to_slots(required, loaded)
-
-    assert mapping == [-1]
+    assert match_slots([slot], loaded)[0].tray is None
 
 
 def test_missing_per_slot_flag_inherits_safe_queue_default(scheduler):
@@ -97,7 +91,7 @@ def test_missing_per_slot_flag_inherits_safe_queue_default(scheduler):
     item.filament_overrides = '[{"slot_id": 1, "type": "PLA", "color": "#FF0000"}]'
 
     assert scheduler._get_force_color_overrides(item) == [
-        {"slot_id": 1, "type": "PLA", "color": "#FF0000", "force_color_match": True}
+        {"slot_id": 1, "type": "PLA", "color": "#FF0000", "force_color_match": True, "force_finish_match": True}
     ]
 
 
@@ -109,90 +103,100 @@ def test_malformed_persisted_slot_flag_inherits_safe_queue_default(scheduler, in
     )
 
     assert scheduler._get_force_color_overrides(item) == [
-        {"slot_id": 1, "type": "PLA", "color": "#FF0000", "force_color_match": True}
+        {"slot_id": 1, "type": "PLA", "color": "#FF0000", "force_color_match": True, "force_finish_match": True}
     ]
 
 
-@pytest.mark.asyncio
-@patch("backend.app.services.print_scheduler.printer_manager")
-async def test_model_unforced_job_accepts_same_material_without_exact_colour(mock_pm, scheduler):
+def test_old_row_without_finish_flag_takes_the_slots_colour_flag(scheduler):
+    """Rows written before the finish flag existed keep the colour state they had."""
+    item = _queue_item()
+    item.filament_overrides = (
+        '[{"slot_id": 1, "type": "PLA", "color": "#FF0000", "force_color_match": false},'
+        ' {"slot_id": 2, "type": "PLA", "color": "#00FF00", "force_color_match": true},'
+        ' {"slot_id": 3, "type": "PLA", "color": "#0000FF"}]'
+    )
+    item.force_color_match = False
+
+    flags = [(o["force_color_match"], o["force_finish_match"]) for o in scheduler._get_filament_overrides(item)]
+
+    # Slot 3 has no flags of its own, so it takes the queue-level one (off).
+    assert flags == [(False, False), (True, True), (False, False)]
+
+
+def test_explicit_finish_flag_is_read_and_a_malformed_one_follows_colour(scheduler):
+    item = _queue_item()
+    item.filament_overrides = (
+        '[{"slot_id": 1, "type": "PLA", "color": "#FF0000", "force_color_match": true, "force_finish_match": false},'
+        ' {"slot_id": 2, "type": "PLA", "color": "#00FF00", "force_color_match": true, "force_finish_match": "no"}]'
+    )
+
+    flags = [(o["force_color_match"], o["force_finish_match"]) for o in scheduler._get_filament_overrides(item)]
+
+    assert flags == [(True, False), (True, True)]
+
+
+async def test_model_job_with_checks_off_accepts_same_material_in_any_colour(scheduler):
     printer = SimpleNamespace(id=3, name="P1S")
     result = MagicMock()
     result.scalars.return_value.all.return_value = [printer]
     db = AsyncMock()
     db.execute = AsyncMock(return_value=result)
-    mock_pm.is_connected.return_value = True
+    status = SimpleNamespace(
+        raw_data={"ams": [{"id": 0, "tray": [{"id": 0, "tray_type": "PLA", "tray_color": "0000FFFF"}]}]},
+        fila_switch=None,
+    )
+    slot = JobSlot(slot_id=1, type="PLA", color="#FFFFFF", match_finish=False, match_colour=False)
 
     with (
+        patch("backend.app.services.print_scheduler.printer_manager") as mock_pm,
         patch.object(scheduler, "_is_printer_idle", return_value=True),
-        patch.object(scheduler, "_get_missing_filament_types", return_value=[]),
-        patch.object(scheduler, "_count_override_color_matches", return_value=0),
     ):
-        printer_id, waiting_reason = await scheduler._find_idle_printer_for_model(
-            db,
-            "P1S",
-            set(),
-            ["PLA"],
-            filament_overrides=[{"slot_id": 1, "type": "PLA", "color": "#FFFFFF", "force_color_match": False}],
-        )
+        mock_pm.is_connected.return_value = True
+        mock_pm.get_status.return_value = status
+        printer_id, waiting_reason = await scheduler._find_idle_printer_for_model(db, "P1S", set(), job_slots=[slot])
 
     assert printer_id == 3
     assert waiting_reason is None
 
 
-@pytest.mark.asyncio
-@patch("backend.app.services.print_scheduler.printer_manager")
-async def test_model_unforced_job_recomputes_cross_material_mapping(mock_pm, scheduler):
-    item = _queue_item(force_color_match=False)
-    item.printer_id = None
-    item.target_model = "P1S"
-    item.ams_mapping = "[2]"  # Client supplied a tray that contains ABS on the selected printer.
+async def _check_queue(scheduler, item, match):
     items_result, busy_result = _queue_results(item)
     db = AsyncMock()
     db.execute = AsyncMock(side_effect=[items_result, busy_result])
     db.get = AsyncMock(return_value=item)
-    printer = SimpleNamespace(id=3, name="P1S")
-
     with (
         patch("backend.app.services.print_scheduler.async_session") as session_ctx,
+        patch("backend.app.services.print_scheduler.printer_manager") as mock_pm,
         patch.object(scheduler, "_get_bool_setting", new=AsyncMock(return_value=False)),
+        patch.object(scheduler, "_is_printer_idle", return_value=True),
+        patch.object(scheduler, "_match_item", new=AsyncMock(return_value=match)) as match_item,
+        patch.object(scheduler, "_job_slots", new=AsyncMock(return_value=[])),
         patch.object(scheduler, "_find_idle_printer_for_model", new=AsyncMock(return_value=(3, None))),
         patch.object(scheduler, "_get_job_name", new=AsyncMock(return_value="Benchy")),
-        patch.object(scheduler, "_get_printer", new=AsyncMock(return_value=printer)),
-        patch.object(
-            scheduler,
-            "_ams_mapping_uses_compatible_materials",
-            return_value=False,
-        ) as mapping_is_safe,
-        patch.object(scheduler, "_compute_ams_mapping_for_printer", new=AsyncMock(return_value=[0])) as compute,
+        patch.object(scheduler, "_get_printer", new=AsyncMock(return_value=SimpleNamespace(id=3, name="P1S"))),
         patch.object(scheduler, "_block_on_filament_deficit", new=AsyncMock(return_value=False)),
         patch.object(scheduler, "_claim_for_dispatch", new=AsyncMock(return_value=True)),
         patch.object(scheduler, "_clear_dispatch_claim", new=AsyncMock()),
         patch.object(scheduler, "_start_print", new=AsyncMock()) as start_print,
         patch.object(scheduler, "_check_auto_drying", new=AsyncMock()),
-        patch(
-            "backend.app.services.print_scheduler.notification_service.on_queue_job_assigned",
-            new=AsyncMock(),
-        ),
+        patch("backend.app.services.print_scheduler.notification_service.on_queue_job_assigned", new=AsyncMock()),
     ):
+        mock_pm.is_connected.return_value = True
         session_ctx.return_value.__aenter__ = AsyncMock(return_value=db)
         session_ctx.return_value.__aexit__ = AsyncMock(return_value=False)
         await scheduler.check_queue()
+    return db, match_item, start_print
 
-    mapping_is_safe.assert_called_once_with(
-        3,
-        "[2]",
-        [
-            {
-                "slot_id": 1,
-                "type": "PLA",
-                "color": "#FF0000",
-                "color_name": "Red",
-                "force_color_match": False,
-            }
-        ],
-    )
-    compute.assert_awaited_once_with(db, 3, item)
+
+async def test_model_job_takes_its_mapping_from_the_matcher_on_the_chosen_printer(scheduler):
+    item = _queue_item(force_color_match=False)
+    item.printer_id = None
+    item.target_model = "P1S"
+    item.ams_mapping = "[2]"
+
+    db, match_item, start_print = await _check_queue(scheduler, item, ItemMatch(mapping=[0]))
+
+    match_item.assert_awaited_once_with(db, 3, item)
     assert item.ams_mapping == "[0]"
     start_print.assert_awaited_once_with(db, item)
 
@@ -271,118 +275,23 @@ async def test_forced_job_waits_when_material_metadata_is_malformed(mock_pm, sch
     assert item.waiting_reason == "Material/colour metadata unavailable; cannot verify a safe filament match"
 
 
-@pytest.mark.asyncio
-@patch("backend.app.services.print_scheduler.printer_manager")
-async def test_assigned_job_waits_when_forced_colour_is_missing(mock_pm, scheduler):
+async def test_assigned_job_waits_when_a_slot_has_no_tray(scheduler):
     item = _queue_item()
-    items_result, busy_result = _queue_results(item)
-    db = AsyncMock()
-    db.execute = AsyncMock(side_effect=[items_result, busy_result])
-    mock_pm.is_connected.return_value = True
+    match = ItemMatch(mapping=[-1], reason="Material not available: PLA #FF0000")
 
-    with (
-        patch("backend.app.services.print_scheduler.async_session") as session_ctx,
-        patch.object(scheduler, "_get_bool_setting", new=AsyncMock(return_value=False)),
-        patch.object(scheduler, "_is_printer_idle", return_value=True),
-        patch.object(scheduler, "_get_missing_filament_types", return_value=[]),
-        patch.object(scheduler, "_get_missing_force_color_slots", return_value=["PLA (Red)"]),
-        patch.object(scheduler, "_compute_ams_mapping_for_printer", new=AsyncMock()) as compute_mapping,
-        patch.object(scheduler, "_start_print", new=AsyncMock()) as start_print,
-        patch.object(scheduler, "_check_auto_drying", new=AsyncMock()),
-    ):
-        session_ctx.return_value.__aenter__ = AsyncMock(return_value=db)
-        session_ctx.return_value.__aexit__ = AsyncMock(return_value=False)
-        await scheduler.check_queue()
+    _, _, start_print = await _check_queue(scheduler, item, match)
 
     start_print.assert_not_awaited()
-    compute_mapping.assert_not_awaited()
-    assert item.waiting_reason == "No matching material/colour. Waiting on PLA (Red)"
+    assert item.waiting_reason == "Material not available: PLA #FF0000"
 
 
-@pytest.mark.asyncio
-@patch("backend.app.services.print_scheduler.printer_manager")
-async def test_assigned_job_recomputes_mapping_and_starts_on_exact_colour(mock_pm, scheduler):
+async def test_assigned_job_clears_its_hold_and_starts_once_a_tray_matches(scheduler):
     item = _queue_item()
+    item.waiting_reason = "Material not available: PLA #FF0000"
     item.ams_mapping = "[0]"  # stale mapping to a different-colour tray
-    items_result, busy_result = _queue_results(item)
-    db = AsyncMock()
-    db.execute = AsyncMock(side_effect=[items_result, busy_result])
-    db.get = AsyncMock(return_value=item)
-    mock_pm.is_connected.return_value = True
 
-    with (
-        patch("backend.app.services.print_scheduler.async_session") as session_ctx,
-        patch.object(scheduler, "_get_bool_setting", new=AsyncMock(return_value=False)),
-        patch.object(scheduler, "_is_printer_idle", return_value=True),
-        patch.object(scheduler, "_get_missing_filament_types", return_value=[]),
-        patch.object(scheduler, "_get_missing_force_color_slots", return_value=[]),
-        patch.object(scheduler, "_compute_ams_mapping_for_printer", new=AsyncMock(return_value=[2])),
-        patch.object(scheduler, "_block_on_filament_deficit", new=AsyncMock(return_value=False)),
-        patch.object(scheduler, "_claim_for_dispatch", new=AsyncMock(return_value=True)),
-        patch.object(scheduler, "_clear_dispatch_claim", new=AsyncMock()),
-        patch.object(scheduler, "_start_print", new=AsyncMock()) as start_print,
-        patch.object(scheduler, "_check_auto_drying", new=AsyncMock()),
-    ):
-        session_ctx.return_value.__aenter__ = AsyncMock(return_value=db)
-        session_ctx.return_value.__aexit__ = AsyncMock(return_value=False)
-        await scheduler.check_queue()
+    db, _, start_print = await _check_queue(scheduler, item, ItemMatch(mapping=[2]))
 
     start_print.assert_awaited_once_with(db, item)
     assert item.ams_mapping == "[2]"
-
-
-@pytest.mark.asyncio
-@patch("backend.app.services.print_scheduler.printer_manager")
-async def test_assigned_job_allows_different_colour_when_force_is_disabled(mock_pm, scheduler):
-    item = _queue_item(force_color_match=False)
-    item.ams_mapping = "[0]"
-    items_result, busy_result = _queue_results(item)
-    db = AsyncMock()
-    db.execute = AsyncMock(side_effect=[items_result, busy_result])
-    db.get = AsyncMock(return_value=item)
-    mock_pm.is_connected.return_value = True
-
-    with (
-        patch("backend.app.services.print_scheduler.async_session") as session_ctx,
-        patch.object(scheduler, "_get_bool_setting", new=AsyncMock(return_value=False)),
-        patch.object(scheduler, "_is_printer_idle", return_value=True),
-        patch.object(scheduler, "_get_missing_filament_types", return_value=[]),
-        patch.object(scheduler, "_ams_mapping_uses_compatible_materials", return_value=True),
-        patch.object(scheduler, "_get_missing_force_color_slots") as missing_colors,
-        patch.object(scheduler, "_block_on_filament_deficit", new=AsyncMock(return_value=False)),
-        patch.object(scheduler, "_claim_for_dispatch", new=AsyncMock(return_value=True)),
-        patch.object(scheduler, "_clear_dispatch_claim", new=AsyncMock()),
-        patch.object(scheduler, "_start_print", new=AsyncMock()) as start_print,
-        patch.object(scheduler, "_check_auto_drying", new=AsyncMock()),
-    ):
-        session_ctx.return_value.__aenter__ = AsyncMock(return_value=db)
-        session_ctx.return_value.__aexit__ = AsyncMock(return_value=False)
-        await scheduler.check_queue()
-
-    missing_colors.assert_not_called()
-    start_print.assert_awaited_once_with(db, item)
-
-
-@pytest.mark.asyncio
-@patch("backend.app.services.print_scheduler.printer_manager")
-async def test_assigned_unforced_job_waits_when_material_is_missing(mock_pm, scheduler):
-    item = _queue_item(force_color_match=False)
-    items_result, busy_result = _queue_results(item)
-    db = AsyncMock()
-    db.execute = AsyncMock(side_effect=[items_result, busy_result])
-    mock_pm.is_connected.return_value = True
-
-    with (
-        patch("backend.app.services.print_scheduler.async_session") as session_ctx,
-        patch.object(scheduler, "_get_bool_setting", new=AsyncMock(return_value=False)),
-        patch.object(scheduler, "_is_printer_idle", return_value=True),
-        patch.object(scheduler, "_get_missing_filament_types", return_value=["PLA"]),
-        patch.object(scheduler, "_start_print", new=AsyncMock()) as start_print,
-        patch.object(scheduler, "_check_auto_drying", new=AsyncMock()),
-    ):
-        session_ctx.return_value.__aenter__ = AsyncMock(return_value=db)
-        session_ctx.return_value.__aexit__ = AsyncMock(return_value=False)
-        await scheduler.check_queue()
-
-    start_print.assert_not_awaited()
-    assert item.waiting_reason == "No matching material. Waiting on PLA"
+    assert item.waiting_reason is None

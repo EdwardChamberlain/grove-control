@@ -23,7 +23,7 @@ from backend.app.core.database import Base
 from backend.app.models.library import LibraryFile
 from backend.app.models.print_queue import PrintQueueItem
 from backend.app.models.printer import Printer
-from backend.app.services.print_scheduler import PrintScheduler
+from backend.app.services.print_scheduler import ItemMatch, PrintScheduler
 
 
 @pytest.fixture
@@ -109,7 +109,7 @@ async def _run(ctx, scheduler, blocked, launched, finder=None, idle=True, drying
         ),
         patch.object(scheduler, "_is_printer_idle", MagicMock(return_value=idle)),
         patch.object(scheduler, "_check_auto_drying", drying or AsyncMock()),
-        patch.object(scheduler, "_compute_ams_mapping_for_printer", AsyncMock(return_value=None)),
+        patch.object(scheduler, "_match_item", AsyncMock(return_value=ItemMatch())),
         patch.object(scheduler, "_block_on_filament_deficit", AsyncMock(return_value=False)),
         patch.object(scheduler, "_prepare_drying_for_dispatch", AsyncMock(return_value=True)),
         patch.object(scheduler, "_launch_uploads", launched),
