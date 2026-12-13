@@ -10,6 +10,7 @@ from backend.app.services.filament_label import (
     add_labels_to_requirements,
     load_label_lookups,
     resolve_label,
+    visible_finish,
 )
 from backend.app.utils.filament_types import canonical_filament_type, printer_filament_type
 from backend.app.utils.preset_names import BUILTIN_FILAMENT_NAMES, FILAMENT_FINISH
@@ -112,15 +113,23 @@ def _families(idx: str) -> set[str]:
     return {family, family.split("-")[0]}
 
 
+def _all_families() -> set[str]:
+    known = {f for idx in BUILTIN_FILAMENT_NAMES for f in _families(idx)}
+    return (known | {"PLA-S"}) - {"*"}
+
+
 def test_no_two_builtin_ids_read_the_same_whatever_type_is_reported():
+    """Compares what the user reads (the finish left after dropping family words)."""
+    everywhere = _all_families()
     ids = list(BUILTIN_FILAMENT_NAMES)
     for i, a in enumerate(ids):
         for b in ids[i + 1 :]:
-            if FILAMENT_FINISH[a].lower() != FILAMENT_FINISH[b].lower():
-                continue
-            fa, fb = _families(a), _families(b)
-            overlap = "*" in fa or "*" in fb or bool(fa & fb)
-            assert not overlap, f"{a} and {b} can read the same: {fa} {fb} {FILAMENT_FINISH[a]!r}"
+            fa = everywhere if "*" in _families(a) else _families(a)
+            fb = everywhere if "*" in _families(b) else _families(b)
+            for family in fa & fb:
+                va = visible_finish(family, FILAMENT_FINISH[a]).lower()
+                vb = visible_finish(family, FILAMENT_FINISH[b]).lower()
+                assert va != vb, f"{a} and {b} read the same as {family}: {va!r}"
 
 
 def test_unproven_ids_have_a_finish_of_their_own():
@@ -227,6 +236,7 @@ async def test_colour_lookup_and_same_label_for_tray_and_slot(db_session):
         ("PLA-CF", "GFA50", "#951E23", "PLA-CF Burgundy Red"),
         ("PLA-CF", "GFA50", "951E23FF", "PLA-CF Burgundy Red"),
         ("PETG-CF", "GFG50", "#16B08E", "PETG-CF Malachite Green"),
+        ("PETG-CF", "GFG50", "16B08EFF", "PETG-CF Malachite Green"),
         ("PETG-CF", "GFG50", "#000000", "PETG-CF Black"),
         # The family the printer reports leads: "PLA" + "CF" keeps the finish and finds no row.
         ("PLA", "GFA50", "#951E23", "PLA CF #951E23"),
