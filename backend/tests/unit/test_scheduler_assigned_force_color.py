@@ -190,7 +190,7 @@ async def test_model_job_is_fit_checked_on_the_chosen_printer_and_stores_no_mapp
 
     db, check_fit, start_print = await _check_queue(scheduler, item)
 
-    check_fit.assert_awaited_once_with(db, 3, [SLOT])
+    check_fit.assert_awaited_once_with(db, 3, [SLOT], None)
     assert item.ams_mapping is None, "dispatch assigns the trays, the queue never stores them"
     start_print.assert_awaited_once_with(db, item)
 

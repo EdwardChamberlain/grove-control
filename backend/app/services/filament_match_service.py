@@ -7,8 +7,11 @@ This is the one place that turns a sliced job and a printer's live status into a
   (both checks, and an optional ``pinned_tray_id``). A missing flag means the check is on.
 - ``build_loaded_trays``: the trays loaded on a printer, keeping the alpha byte, the nozzle ID
   (Ext-L is the left nozzle, Ext-R the right) and the filament preset ID.
-- ``check_fit``: the queue's question, "can this printer give every slot a tray?", answered with a
-  ``Material not available: ...`` hold text or ``None``. It never assigns anything.
+- ``check_fit``: the queue's question, "can this printer take this job?", answered with a hold text
+  or ``None``. It never assigns anything. The nozzle comes first (``Nozzle not available: 0.4 mm``:
+  the sliced diameter must be mounted or in an H2C rack position, compared after rounding to
+  0.01 mm, and unknown data passes), then the material (``Material not available: ...``: every
+  slot needs a tray).
 - ``assign_trays``: dispatch's question, "which tray feeds each slot?", from the live trays.
 - ``preview_match``: the print dialog's answer, through the same code as dispatch.
 
@@ -48,14 +51,134 @@ REQUIREMENTS_UNAVAILABLE = "Filament requirements unavailable"
 NO_FILAMENT_INFO = f"{REQUIREMENTS_UNAVAILABLE}: no filament information in file"
 # Dispatch could not read the printer's status. Cleared by the next fit check.
 PRINTER_STATUS_UNAVAILABLE = PRINTER_STATUS_UNAVAILABLE_MESSAGE
+# Hold text for a job sliced for a nozzle size the printer does not have.
+NOZZLE_UNAVAILABLE_PREFIX = "Nozzle not available:"
 # Every waiting reason this module writes. The queue clears only these on a successful fit, so
-# drying, nozzle, busy and other holds are left to the gates that own them.
-_FIT_REASON_PREFIXES = (MATERIAL_UNAVAILABLE_PREFIX, REQUIREMENTS_UNAVAILABLE, PRINTER_STATUS_UNAVAILABLE)
+# drying, busy and other holds are left to the gates that own them.
+_FIT_REASON_PREFIXES = (
+    NOZZLE_UNAVAILABLE_PREFIX,
+    MATERIAL_UNAVAILABLE_PREFIX,
+    REQUIREMENTS_UNAVAILABLE,
+    PRINTER_STATUS_UNAVAILABLE,
+)
+
+# H2C tool-changer dock positions reported by ``device.nozzle.info``. The same payload contains
+# hotends under ids 0/1, so the ids are kept here rather than read from a printer-model registry.
+_RACK_NOZZLE_IDS: frozenset[int] = frozenset(range(16, 22))
+_EMPTY_NOZZLE_SERIAL = "N/A"
 
 
 def is_fit_reason(reason: str | None) -> bool:
     """Whether a waiting reason is a job-fit hold, the only kind the fit check may clear."""
     return bool(reason) and reason.startswith(_FIT_REASON_PREFIXES)
+
+
+def parse_nozzle_diameter(raw) -> float | None:
+    """Return a positive nozzle diameter, or ``None`` for unknown values."""
+    try:
+        value = float(raw)
+    except (TypeError, ValueError):
+        return None
+    return value if value > 0 else None
+
+
+def _nozzle_info_by_id(status) -> dict[int, dict]:
+    """Index the H2 ``nozzle.info`` telemetry by its physical nozzle id."""
+    by_id: dict[int, dict] = {}
+    for entry in getattr(status, "nozzle_rack", None) or []:
+        if not isinstance(entry, dict):
+            continue
+        try:
+            by_id[int(entry.get("id"))] = entry
+        except (TypeError, ValueError):
+            continue
+    return by_id
+
+
+def _nozzle_is_mounted(entry: dict | None) -> bool:
+    """Conservatively determine whether an H2 hotend entry has a nozzle.
+
+    H2 firmware can retain the previous diameter after a hotend has parked its
+    nozzle.  Only the explicit ``serial_number=N/A`` plus a zero temperature
+    rating identifies that state; incomplete telemetry must remain fail-safe.
+    """
+    if entry is None:
+        return True
+    serial = str(entry.get("serial_number") or "").strip().upper()
+    if serial != _EMPTY_NOZZLE_SERIAL:
+        return True
+    try:
+        max_temp = float(entry.get("max_temp") or 0)
+    except (TypeError, ValueError):
+        return True
+    return max_temp > 0
+
+
+def installed_nozzle_diameters(status) -> list[float]:
+    """Parse the mounted hotend diameters from a PrinterState (#1899).
+
+    Returns the diameters the printer actually reports (e.g. [0.4] single-nozzle,
+    [0.4, 0.6] dual-nozzle), skipping the empty-string defaults that populate a
+    NozzleInfo before MQTT fills it in. An empty list means "the printer hasn't
+    told us its nozzle hardware": callers treat that as unknown, never as a mismatch.
+    """
+    info = _nozzle_info_by_id(status)
+    diameters: list[float] = []
+    for index, nozzle in enumerate(getattr(status, "nozzles", None) or []):
+        value = parse_nozzle_diameter(getattr(nozzle, "nozzle_diameter", "") or "")
+        if value is not None and _nozzle_is_mounted(info.get(index)):
+            diameters.append(value)
+    return diameters
+
+
+def rack_nozzle_diameters(status) -> list[float]:
+    """Return positive diameters currently parked in H2C rack slots."""
+    diameters: list[float] = []
+    for nozzle_id, entry in sorted(_nozzle_info_by_id(status).items()):
+        if nozzle_id not in _RACK_NOZZLE_IDS:
+            continue
+        value = parse_nozzle_diameter(entry.get("diameter") or entry.get("nozzle_diameter"))
+        if value is not None:
+            diameters.append(value)
+    return diameters
+
+
+def nozzle_hold_reason(sliced_nozzle, status) -> str | None:
+    """``Nozzle not available: 0.4 mm`` when no reachable nozzle matches the slice, else ``None``.
+
+    Reachable nozzles are the mounted hotends plus H2C rack positions; on dual-nozzle printers
+    either hotend passes. Sizes are compared by equality after rounding to 0.01 mm. Unknown data
+    never holds a job: no sliced diameter, or a printer that has not reported its nozzles.
+    """
+    sliced = parse_nozzle_diameter(sliced_nozzle)
+    reachable = [*installed_nozzle_diameters(status), *rack_nozzle_diameters(status)]
+    if sliced is None or not reachable:
+        return None
+    sliced = round(sliced, 2)
+    if any(round(d, 2) == sliced for d in reachable):
+        return None
+    return f"{NOZZLE_UNAVAILABLE_PREFIX} {sliced:g} mm"
+
+
+def sliced_nozzle_diameter(archive, library_file) -> float | None:
+    """The nozzle diameter a 3MF was sliced for, from whichever source holds it."""
+    if archive is not None:
+        return parse_nozzle_diameter(archive.nozzle_diameter)
+    if library_file is not None and library_file.file_metadata:
+        return parse_nozzle_diameter(library_file.file_metadata.get("nozzle_diameter"))
+    return None
+
+
+async def job_sliced_nozzle(db: AsyncSession, *, archive_id: int | None, library_file_id: int | None) -> float | None:
+    """``sliced_nozzle_diameter`` for a job known only by its ids (dispatch)."""
+    archive = library_file = None
+    if archive_id:
+        archive = (await db.execute(select(PrintArchive).where(PrintArchive.id == archive_id))).scalar_one_or_none()
+    elif library_file_id:
+        library_file = (
+            await db.execute(LibraryFile.active().where(LibraryFile.id == library_file_id))
+        ).scalar_one_or_none()
+    return sliced_nozzle_diameter(archive, library_file)
 
 
 def fts_installed(status) -> bool:
@@ -476,19 +599,25 @@ async def fit_reason(db: AsyncSession, entries: list[tuple[JobSlot, bool]]) -> s
     return f"{MATERIAL_UNAVAILABLE_PREFIX} {', '.join(labels)}"
 
 
-async def check_fit(db: AsyncSession, printer_id: int, slots: list[JobSlot]) -> str | None:
-    """Can the printer give every slot a tray? A hold reason when not, ``None`` when it can.
+async def check_fit(
+    db: AsyncSession, printer_id: int, slots: list[JobSlot], sliced_nozzle: float | None = None
+) -> str | None:
+    """Can the printer take the job? A hold reason when not, ``None`` when it can.
 
     Compatibility only: nothing is assigned or stored, dispatch picks the trays. Checks run in
-    order and the first failure is the reason; a nozzle check slots in before the material check.
-    A job with no slots (its requirements cannot be read) is held, never passed unverified.
-    Without printer status there is nothing to judge, so the job is not held.
+    order and the first failure is the reason: the nozzle (``sliced_nozzle`` is a property of the
+    job, not of a slot), then the material. A job with no slots (its requirements cannot be read)
+    is held, never passed unverified. Without printer status there is nothing to judge, so the
+    job is not held.
     """
+    status = printer_manager.get_status(printer_id)
+    if nozzle_reason := nozzle_hold_reason(sliced_nozzle, status):
+        return nozzle_reason
     if not slots:
         return no_slots_reason(slots)
     # Not held here (the queue pass must not flag a printer that is briefly silent); only dispatch,
     # which cannot assign trays without a status, holds with PRINTER_STATUS_UNAVAILABLE.
-    if not printer_manager.get_status(printer_id):
+    if not status:
         return None
     unmatched = unmatched_slots(printer_id, slots)
     return await fit_reason(db, unmatched) if unmatched else None
@@ -514,12 +643,17 @@ async def match_job(db: AsyncSession, printer_id: int, slots: list[JobSlot]) -> 
     )
 
 
-async def assign_trays(db: AsyncSession, printer_id: int, slots: list[JobSlot]) -> tuple[list[int] | None, str | None]:
-    """Dispatch's tray assignment: ``(ams_mapping, None)``, or ``(None, hold reason)`` when a slot has none.
+async def assign_trays(
+    db: AsyncSession, printer_id: int, slots: list[JobSlot], sliced_nozzle: float | None = None
+) -> tuple[list[int] | None, str | None]:
+    """Dispatch's tray assignment: ``(ams_mapping, None)``, or ``(None, hold reason)`` when the job does not fit.
 
-    A job with no slots is held (``no_slots_reason``) and a missing printer status is held with
-    ``PRINTER_STATUS_UNAVAILABLE``: dispatch never prints a job it could not verify.
+    The nozzle is re-checked first, as the queue did. A job with no slots is held
+    (``no_slots_reason``) and a missing printer status is held with ``PRINTER_STATUS_UNAVAILABLE``:
+    dispatch never prints a job it could not verify.
     """
+    if nozzle_reason := nozzle_hold_reason(sliced_nozzle, printer_manager.get_status(printer_id)):
+        return None, nozzle_reason
     if not slots:
         return None, no_slots_reason(slots)
     matches = await match_job(db, printer_id, slots)
