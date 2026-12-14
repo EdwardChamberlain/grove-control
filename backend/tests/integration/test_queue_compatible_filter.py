@@ -182,3 +182,130 @@ async def test_compatible_needs_a_real_printer(async_client, params):
     response = await async_client.get("/api/v1/queue/", params={"compatible": "true", **params})
 
     assert response.status_code == 400
+
+
+@pytest.mark.asyncio
+@pytest.mark.integration
+@pytest.mark.parametrize("printer_id", [0, 9999])
+async def test_unknown_printer_is_404_not_every_item(async_client, make_item, printer_id):
+    await make_item(PLA_RED)
+
+    response = await async_client.get("/api/v1/queue/", params={"compatible": "true", "printer_id": printer_id})
+
+    assert response.status_code == 404
+
+
+@pytest.mark.asyncio
+@pytest.mark.integration
+async def test_nozzle_is_checked_before_material(async_client, printer, make_item):
+    # Nozzle and material both fail: the job is left out, and the hold dispatch gives is the nozzle's.
+    from backend.app.services.filament_match_service import check_fit
+    from backend.app.services.filament_matcher import JobSlot
+
+    await make_item(PETG_GREEN, nozzle=0.6)
+    status = _status([_tray(0, "PLA", "FF0000FF", "GFA00")])
+    petg = JobSlot(slot_id=1, type="PETG", tray_info_idx="GFG00", color="#00FF00", nozzle_id=None)
+
+    assert await _ids(async_client, printer, status) == []
+    with patch("backend.app.services.print_scheduler.printer_manager.get_status", return_value=status):
+        assert await check_fit(None, printer.id, [petg], 0.6) == "Nozzle not available: 0.6 mm"
+
+
+@pytest.mark.asyncio
+@pytest.mark.integration
+async def test_model_based_item_is_checked_for_the_printers_model(async_client, printer, make_item, db_session):
+    item = await make_item(PLA_RED)
+    other = await make_item(PETG_GREEN)
+    for i in (item, other):
+        i.printer_id = None
+        i.target_model = printer.model
+    await db_session.commit()
+
+    ids = await _ids(async_client, printer, _status([_tray(0, "PLA", "FF0000FF", "GFA00")]))
+
+    assert ids == [item.id]
+
+
+@pytest.fixture
+async def variant_item(db_session, printer, tmp_path):
+    from backend.app.models.library import LibraryFile
+    from backend.app.models.print_queue import PrintQueueVariant
+
+    async def _make(model: str, filaments: str, name: str, item=None):
+        path = tmp_path / f"{name}.3mf"
+        _write_3mf(path, filaments)
+        lib = LibraryFile(filename=f"{name}.3mf", file_path=str(path), file_size=1, file_type="3mf", file_metadata={})
+        db_session.add(lib)
+        await db_session.commit()
+        if item is None:
+            item = PrintQueueItem(printer_id=None, target_model=model, status="pending", position=50)
+            db_session.add(item)
+            await db_session.commit()
+        db_session.add(
+            PrintQueueVariant(queue_item_id=item.id, library_file_id=lib.id, target_model=model, plate_id=1, position=0)
+        )
+        await db_session.commit()
+        return item
+
+    return _make
+
+
+@pytest.mark.asyncio
+@pytest.mark.integration
+async def test_cross_model_item_fits_by_the_candidate_for_this_printers_model(
+    async_client, printer, variant_item, db_session
+):
+    # The item holds no file of its own; its candidates do. The printer is an X1C.
+    fits = await variant_item(printer.model, PLA_RED, "fits")
+    misses = await variant_item(printer.model, PETG_GREEN, "misses")
+    elsewhere = await variant_item("H2D", PLA_RED, "elsewhere")
+
+    ids = await _ids(async_client, printer, _status([_tray(0, "PLA", "FF0000FF", "GFA00")]))
+
+    assert fits.id in ids
+    assert misses.id not in ids
+    assert elsewhere.id not in ids
+
+
+@pytest.mark.asyncio
+@pytest.mark.integration
+async def test_read_own_user_only_sees_their_own_compatible_items(async_client, printer, make_item, db_session):
+    admin = await async_client.post(
+        "/api/v1/auth/setup",
+        json={"auth_enabled": True, "admin_username": "compatadmin", "admin_password": "AdminPass1!"},
+    )
+    assert admin.status_code == 200
+    token = (
+        await async_client.post("/api/v1/auth/login", json={"username": "compatadmin", "password": "AdminPass1!"})
+    ).json()["access_token"]
+    headers = {"Authorization": f"Bearer {token}"}
+    groups = (await async_client.get("/api/v1/groups/", headers=headers)).json()
+    operators = next(g for g in groups if g["name"] == "Operators")
+    created = await async_client.post(
+        "/api/v1/users/",
+        headers=headers,
+        json={"username": "compatop", "password": "Operatorpass1!", "group_ids": [operators["id"]]},
+    )
+    op_token = (
+        await async_client.post("/api/v1/auth/login", json={"username": "compatop", "password": "Operatorpass1!"})
+    ).json()["access_token"]
+    mine = await make_item(PLA_RED)
+    theirs = await make_item(PLA_RED)
+    other_misses = await make_item(PETG_GREEN)
+    mine.created_by_id = created.json()["id"]
+    other_misses.created_by_id = created.json()["id"]
+    await db_session.commit()
+
+    with patch(
+        "backend.app.services.print_scheduler.printer_manager.get_status",
+        return_value=_status([_tray(0, "PLA", "FF0000FF", "GFA00")]),
+    ):
+        response = await async_client.get(
+            "/api/v1/queue/",
+            params={"printer_id": printer.id, "status": "pending", "compatible": "true"},
+            headers={"Authorization": f"Bearer {op_token}"},
+        )
+
+    assert response.status_code == 200
+    assert [i["id"] for i in response.json()] == [mine.id]
+    assert theirs.id not in [i["id"] for i in response.json()]
