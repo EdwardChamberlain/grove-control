@@ -176,3 +176,8 @@ loaded; nothing is cached). The remaining cost per poll (every 30 s, and on a tr
 change) is therefore pending items x printer cards on screen, deduplicated to one request per
 printer because the card and its count share a query. Watch this on a large queue shown on
 many cards at once.
+
+Known difference from dispatch: the card does not apply the sliced-for-model gate
+(`is_gcode_compatible`, which refuses a 3MF sliced for an incompatible printer model). That gate
+lives in the scheduler, outside the matching service, so a job can appear on a card that dispatch
+would later hold for that reason.

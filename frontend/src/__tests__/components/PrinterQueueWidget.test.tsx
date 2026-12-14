@@ -250,6 +250,19 @@ describe('PrinterQueueWidget', () => {
       await waitFor(() => expect(calls).toBe(2));
     });
 
+    it('asks again when a rack nozzle changes', async () => {
+      let calls = 0;
+      server.use(http.get('/api/v1/queue/', () => { calls += 1; return HttpResponse.json([]); }));
+      const withRack = (diameter: string) =>
+        ({ ...statusWith('PLA'), nozzle_rack: [{ id: 16, nozzle_diameter: diameter, serial_number: 'S1', max_temp: 300 }] }) as unknown as PrinterStatus;
+
+      const { rerender } = render(<PrinterQueueWidget printerId={1} status={withRack('0.4')} />);
+      await waitFor(() => expect(calls).toBe(1));
+
+      rerender(<PrinterQueueWidget printerId={1} status={withRack('0.6')} />);
+      await waitFor(() => expect(calls).toBe(2));
+    });
+
     it('sends no request until the printer status is known, then one', async () => {
       let calls = 0;
       server.use(http.get('/api/v1/queue/', () => { calls += 1; return HttpResponse.json([mockQueueItems[0]]); }));

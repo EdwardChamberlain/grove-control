@@ -309,3 +309,59 @@ async def test_read_own_user_only_sees_their_own_compatible_items(async_client, 
     assert response.status_code == 200
     assert [i["id"] for i in response.json()] == [mine.id]
     assert theirs.id not in [i["id"] for i in response.json()]
+
+
+@pytest.mark.asyncio
+@pytest.mark.integration
+async def test_cross_model_item_shows_on_a_later_candidates_printer(
+    async_client, printer, variant_item, printer_factory, db_session
+):
+    # First candidate is for H2D (so the item's own target_model is H2D); the printer is an X1C.
+    item = await variant_item("H2D", PLA_RED, "first")
+    await variant_item(printer.model, PLA_RED, "second", item=item)
+    status = _status([_tray(0, "PLA", "FF0000FF", "GFA00")])
+
+    assert await _ids(async_client, printer, status) == [item.id]
+    # The unfiltered list keeps its old rule: the item is not listed for the X1C.
+    with patch("backend.app.services.print_scheduler.printer_manager.get_status", return_value=status):
+        plain = await async_client.get("/api/v1/queue/", params={"printer_id": printer.id, "status": "pending"})
+    assert item.id not in [i["id"] for i in plain.json()]
+
+
+@pytest.mark.asyncio
+@pytest.mark.integration
+async def test_variant_model_is_compared_case_insensitively(async_client, printer, variant_item):
+    item = await variant_item(printer.model.lower(), PLA_RED, "lower")
+
+    assert await _ids(async_client, printer, _status([_tray(0, "PLA", "FF0000FF", "GFA00")])) == [item.id]
+
+
+@pytest.mark.asyncio
+@pytest.mark.integration
+async def test_every_matching_candidate_is_tried_not_just_the_first(async_client, printer, variant_item):
+    # Two candidates for this model: the first misses on material, the second fits.
+    item = await variant_item(printer.model, PETG_GREEN, "miss")
+    await variant_item(printer.model, PLA_RED, "hit", item=item)
+
+    assert await _ids(async_client, printer, _status([_tray(0, "PLA", "FF0000FF", "GFA00")])) == [item.id]
+
+
+@pytest.mark.asyncio
+@pytest.mark.integration
+async def test_candidate_for_another_model_that_would_fit_is_ignored(async_client, printer, variant_item):
+    # Without the model comparison this would be shown: its file fits the loaded PLA.
+    first = await variant_item("H2D", PLA_RED, "h2d")
+    await variant_item("H2S", PLA_RED, "h2s", item=first)
+
+    assert await _ids(async_client, printer, _status([_tray(0, "PLA", "FF0000FF", "GFA00")])) == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.integration
+async def test_only_this_models_candidates_decide_when_another_models_would_fit(async_client, printer, variant_item):
+    # The item is listed (its X1C candidate is PETG, not loaded), but its H2D candidate would fit
+    # the loaded PLA. Dispatch would never put the H2D file on this printer, so the card must not either.
+    item = await variant_item(printer.model, PETG_GREEN, "x1c-miss")
+    await variant_item("H2D", PLA_RED, "h2d-fit", item=item)
+
+    assert await _ids(async_client, printer, _status([_tray(0, "PLA", "FF0000FF", "GFA00")])) == []

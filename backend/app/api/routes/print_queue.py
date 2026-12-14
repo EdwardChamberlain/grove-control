@@ -368,13 +368,20 @@ async def list_queue(
 
             if effective_model:
                 # Include both printer-specific items AND model-based (unassigned) items
+                model_based = func.lower(PrintQueueItem.target_model) == effective_model.lower()
+                if compatible and printer_model[0]:
+                    # A cross-model item (#671) carries its first candidate's model, but the
+                    # scheduler walks every candidate, so any candidate for this model counts.
+                    model_based = or_(
+                        model_based,
+                        PrintQueueItem.variants.any(
+                            func.lower(PrintQueueVariant.target_model) == printer_model[0].lower()
+                        ),
+                    )
                 query = query.where(
                     or_(
                         PrintQueueItem.printer_id == printer_id,
-                        and_(
-                            PrintQueueItem.printer_id.is_(None),
-                            func.lower(PrintQueueItem.target_model) == effective_model.lower(),
-                        ),
+                        and_(PrintQueueItem.printer_id.is_(None), model_based),
                     )
                 )
             else:
