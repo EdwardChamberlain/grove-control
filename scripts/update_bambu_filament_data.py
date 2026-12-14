@@ -12,8 +12,10 @@ Standard library only. Downloads two things from OrcaSlicer (AGPL-3.0, like Grov
 
 The output keeps only what Grove uses: English colour names, RGBA values, the colour type and the
 preset ID/name pairs of Bambu Lab's own presets. See the ``_meta`` block of the output for the
-provenance. After a refresh, run the backend tests: they fail if a colour-table ID has no series
-name in ``backend/app/utils/preset_names.py``, and the new name is then added there.
+provenance. Grove's own corrections live in ``backend/app/data/filament_corrections.json``, which this script
+never writes; it prints a warning for each correction that upstream now contains or contradicts, so it can
+be retired. After a refresh, run the backend tests: they fail if a colour-table ID has no series name (add a
+preset correction for it).
 """
 
 from __future__ import annotations
@@ -28,6 +30,9 @@ from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from backend.app.utils import filament_data  # noqa: E402 - needs the repo root on the path
 
 RAW = "https://raw.githubusercontent.com/SoftFever/OrcaSlicer/main/resources/profiles/"
 COLOURS_URL = RAW + "BBL/filament/filaments_color_codes.json"
@@ -145,6 +150,9 @@ def main() -> int:
         "colours": colours(json.loads(colours_bytes)),
     }
     OUTPUT.write_text(json.dumps(data, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+    corrections = json.loads(filament_data.CORRECTIONS_FILE.read_text(encoding="utf-8"))
+    for warning in filament_data.correction_warnings(data, corrections):
+        print("warning:", warning, file=sys.stderr)
     print(f"wrote {OUTPUT} ({sum(map(len, data['colours'].values()))} colours, {len(data['presets'])} presets)")
     return 0
 

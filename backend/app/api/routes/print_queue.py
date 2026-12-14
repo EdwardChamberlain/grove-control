@@ -1370,7 +1370,7 @@ async def preview_filament_match(
     Runs the same assignment function dispatch uses, on the printer's live trays, so the print
     dialog shows what dispatch would do. Nothing is stored.
     """
-    from backend.app.services.filament_label import load_label_lookups, resolve_label
+    from backend.app.services.filament_label import resolve_label
     from backend.app.services.filament_match_service import preview_match
 
     actor = current_user or api_key_owner
@@ -1415,14 +1415,12 @@ async def preview_filament_match(
     if matches is None:
         raise HTTPException(409, "Printer status is not available")
 
-    trays = [m.tray for m in matches if m.tray is not None]
-    lookups = await load_label_lookups(db, [t["color"] for t in trays])
     results = [
         FilamentMatchSlotResult(
             slot_id=m.slot.slot_id,
             tray=FilamentMatchTray(
                 global_tray_id=m.tray["global_tray_id"],
-                label=resolve_label(m.tray["type"], m.tray["tray_info_idx"], m.tray["color"], lookups),
+                label=resolve_label(m.tray["type"], m.tray["tray_info_idx"], m.tray["color"]),
                 color=m.tray["color"],
                 tray_info_idx=m.tray["tray_info_idx"] or "",
                 extruder_id=m.tray["extruder_id"],
