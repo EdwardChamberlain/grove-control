@@ -11,7 +11,7 @@ import type { FilamentMappingProps } from './types';
 
 /**
  * Filament mapping table: one row per sliced filament, with the tray to use
- * and the per-slot Match Finish / Match Colour checks. Which tray a slot
+ * and the per-slot Match Series / Match Colour checks. Which tray a slot
  * would get is decided by the backend matcher and passed in as `trayBySlot`;
  * picking a tray by hand skips both checks for that slot.
  */

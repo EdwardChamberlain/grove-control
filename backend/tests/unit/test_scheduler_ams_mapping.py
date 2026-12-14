@@ -33,7 +33,7 @@ def _match(
             tray_info_idx=r.get("tray_info_idx", ""),
             color=r.get("color", ""),
             nozzle_id=r.get("nozzle_id"),
-            match_finish=finish,
+            match_series=finish,
             match_colour=colour,
         )
         for r in required

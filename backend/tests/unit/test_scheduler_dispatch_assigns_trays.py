@@ -35,6 +35,8 @@ def _item(waiting_reason=None):
     ("reason", "cleared"),
     [
         ("Material not available: PLA", True),
+        ("Series not available: Bambu PLA Matte #FF0000", True),
+        ("Series not available: Bambu PLA Matte; Material not available: PETG", True),
         ("Filament requirements unavailable", True),
         ("Waiting for AMS drying to complete", False),
         ("Nozzle not available: 0.6 mm", True),
@@ -187,7 +189,7 @@ RED_PLA = {
     "type": "PLA",
     "color": "#FF0000",
     "force_color_match": True,
-    "force_finish_match": False,
+    "force_series_match": False,
 }
 
 

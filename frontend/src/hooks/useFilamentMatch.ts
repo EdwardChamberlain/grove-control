@@ -11,7 +11,7 @@ export type MatchedTray = NonNullable<FilamentMatchResponse['slots'][number]['tr
 
 /** The two per-slot checks a user can turn off. */
 export interface SlotChecksValue {
-  finish: boolean;
+  series: boolean;
   color: boolean;
 }
 
@@ -57,7 +57,7 @@ export function buildMatchSlots(
     const slotChecks = checks(req.slot_id);
     return {
       slot_id: req.slot_id,
-      force_finish_match: slotChecks.finish,
+      force_series_match: slotChecks.series,
       force_color_match: slotChecks.color,
       ...(pinned !== undefined ? { pinned_tray_id: pinned } : {}),
     };

@@ -76,13 +76,13 @@ function queueErrorOutcome(error: unknown): PrintModalResult['outcome'] {
 
 /**
  * Per-slot checks of a queue item being edited. Each flag is stored on its
- * own and a missing one means on, so finish and colour are independent.
+ * own and a missing one means on, so series and colour are independent.
  */
 function initialSlotChecks(item: PrintQueueItem | undefined): Record<number, SlotChecksValue> {
   const checks: Record<number, SlotChecksValue> = {};
   for (const override of item?.filament_overrides ?? []) {
     checks[override.slot_id] = {
-      finish: override.force_finish_match !== false,
+      series: override.force_series_match !== false,
       color: override.force_color_match !== false,
     };
   }
@@ -227,7 +227,7 @@ export function PrintModal({
     return DEFAULT_SCHEDULE_OPTIONS;
   });
 
-  // Per-slot Match Finish / Match Colour of the item being edited; a slot with
+  // Per-slot Match Series / Match Colour of the item being edited; a slot with
   // no entry has both on.
   const [slotChecksBySlot, setSlotChecksBySlot] = useState<Record<number, SlotChecksValue>>(
     () => initialSlotChecks(editingItem),
@@ -285,7 +285,7 @@ export function PrintModal({
   // Per-slot checks; a slot with no entry has both on. There is no job-level
   // switch: the table is where every slot is chosen on purpose.
   const slotChecks = (slotId: number): SlotChecksValue =>
-    slotChecksBySlot[slotId] ?? { finish: true, color: true };
+    slotChecksBySlot[slotId] ?? { series: true, color: true };
   const handleSlotChecksChange = (slotId: number, change: Partial<SlotChecksValue>) => {
     setSlotChecksBySlot((current) => ({ ...current, [slotId]: { ...slotChecks(slotId), ...change } }));
   };
@@ -868,14 +868,14 @@ export function PrintModal({
         color: string;
         color_name: string;
         force_color_match: boolean;
-        force_finish_match: boolean;
+        force_series_match: boolean;
         pinned_tray_id?: number;
       }> = [];
       // A tray picked by hand is a per-slot pin; a model-based job has no printer to pick on.
       const pinnedTrays: Record<number, number> = assignmentMode === 'printer' ? manualMappings : {};
       const checksFor = (slotId: number) => ({
         force_color_match: slotChecks(slotId).color,
-        force_finish_match: slotChecks(slotId).finish,
+        force_series_match: slotChecks(slotId).series,
         pinned_tray_id: pinnedTrays[slotId],
       });
 

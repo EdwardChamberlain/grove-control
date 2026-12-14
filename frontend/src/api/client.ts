@@ -2162,7 +2162,7 @@ export interface FilamentMatchRequest {
   slots?: Array<{
     slot_id: number;
     force_color_match?: boolean;
-    force_finish_match?: boolean;
+    force_series_match?: boolean;
     pinned_tray_id?: number;  // global tray ID picked by hand; always honoured, same material family only
   }>;
 }
@@ -2221,7 +2221,7 @@ export interface PrintQueueItem {
   // start route when skip_filament_check=true, or at queue creation if
   // PrintModal's deficit warning was acknowledged.
   skip_filament_check: boolean;
-  filament_overrides: Array<{ slot_id: number; type: string; color: string; color_name?: string; force_color_match?: boolean; force_finish_match?: boolean; pinned_tray_id?: number }> | null;  // Per-slot filament settings (flags, manual tray pick)
+  filament_overrides: Array<{ slot_id: number; type: string; color: string; color_name?: string; force_color_match?: boolean; force_series_match?: boolean; pinned_tray_id?: number }> | null;  // Per-slot filament settings (flags, manual tray pick)
   plate_id: number | null;  // Plate ID for multi-plate 3MF files
   // Print options
   bed_levelling: CalibrationMode;
@@ -2269,7 +2269,7 @@ export interface PrintQueueItemCreate {
   printer_id?: number | null;  // null = unassigned
   target_model?: string | null;  // Target printer model (mutually exclusive with printer_id)
   target_location?: string | null;  // Target location filter (only used with target_model)
-  filament_overrides?: Array<{ slot_id: number; type: string; color: string; color_name?: string; force_color_match?: boolean; force_finish_match?: boolean; pinned_tray_id?: number }> | null;
+  filament_overrides?: Array<{ slot_id: number; type: string; color: string; color_name?: string; force_color_match?: boolean; force_series_match?: boolean; pinned_tray_id?: number }> | null;
   archive_id?: number | null;
   library_file_id?: number | null;
   scheduled_time?: string | null;
@@ -2314,14 +2314,14 @@ export interface QueueVariantCreate {
   target_model?: string | null;
   plate_id?: number | null;
   nozzle_mapping?: number[] | null;
-  filament_overrides?: Array<{ slot_id: number; type: string; color: string; color_name?: string; force_color_match?: boolean; force_finish_match?: boolean; pinned_tray_id?: number }> | null;
+  filament_overrides?: Array<{ slot_id: number; type: string; color: string; color_name?: string; force_color_match?: boolean; force_series_match?: boolean; pinned_tray_id?: number }> | null;
 }
 
 export interface PrintQueueItemUpdate {
   printer_id?: number | null;  // null = unassign
   target_model?: string | null;  // Target printer model (mutually exclusive with printer_id)
   target_location?: string | null;  // Target location filter (only used with target_model)
-  filament_overrides?: Array<{ slot_id: number; type: string; color: string; color_name?: string; force_color_match?: boolean; force_finish_match?: boolean; pinned_tray_id?: number }> | null;
+  filament_overrides?: Array<{ slot_id: number; type: string; color: string; color_name?: string; force_color_match?: boolean; force_series_match?: boolean; pinned_tray_id?: number }> | null;
   position?: number;
   scheduled_time?: string | null;
   require_previous_success?: boolean;

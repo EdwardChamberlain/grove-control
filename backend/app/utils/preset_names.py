@@ -1,6 +1,8 @@
 """Built-in filament preset names, keyed by ``tray_info_idx``.
 
-Shared by the cloud routes and the filament label resolver so both read one table.
+Shared by the cloud routes and the filament label resolver so both read one table. The
+name is the series name shown to the user ("Bambu PLA Matte", "eSUN PLA+", "Generic PLA"), so
+it must be unique: a test checks that no two IDs share a name.
 """
 
 # Built-in filament ID → name mapping (fallback when cloud API and local profiles
@@ -92,102 +94,4 @@ BUILTIN_FILAMENT_NAMES: dict[str, str] = {
     "GFU02": "Bambu TPU for AMS",
     "GFU98": "Generic TPU for AMS",
     "GFU99": "Generic TPU",
-}
-
-
-# What a built-in ID adds to the family in a display label ("PLA" + "Matte"), written by
-# hand so the text is clear. Empty means the preset names no finish beyond its material.
-# Where two IDs would otherwise read the same (a Bambu and a Generic preset of one
-# material, or PAHT-CF and PA12-CF which share a family), the later one carries its vendor
-# or sub-type word. Filled variants (-CF, -GF) and the Support presets are distinct from their
-# base material too, because the type a printer reports for them is not proven in this repo
-# (a test enforces uniqueness for both the full and the base type). Keep this in step with BUILTIN_FILAMENT_NAMES: a test checks that
-# every ID has an entry and that no two entries of one family read the same.
-FILAMENT_FINISH: dict[str, str] = {
-    "GFA00": "Basic",
-    "GFA01": "Matte",
-    "GFA02": "Metal",
-    "GFA05": "Silk",
-    "GFA06": "Silk+",
-    "GFA07": "Marble",
-    "GFA08": "Sparkle",
-    "GFA09": "Tough",
-    "GFA11": "Aero",
-    "GFA12": "Glow",
-    "GFA13": "Dynamic",
-    "GFA15": "Galaxy",
-    "GFA16": "Wood",
-    "GFA50": "CF",
-    "GFB00": "",
-    "GFB01": "",
-    "GFB02": "Aero",
-    "GFB50": "GF",
-    "GFB51": "CF",
-    "GFB60": "PolyLite",
-    "GFB61": "PolyLite",
-    "GFB98": "Generic",
-    "GFB99": "Generic",
-    "GFC00": "",
-    "GFC01": "FR",
-    "GFC99": "Generic",
-    "GFG00": "Basic",
-    "GFG01": "Translucent",
-    "GFG02": "HF",
-    "GFG50": "CF",
-    "GFG60": "PolyLite",
-    "GFG96": "Generic HF",
-    "GFG97": "Generic",
-    "GFG98": "Generic CF",
-    "GFG99": "",
-    "GFL00": "PolyLite",
-    "GFL01": "PolyTerra",
-    "GFL03": "eSUN+",
-    "GFL04": "Overture",
-    "GFL05": "Overture Matte",
-    "GFL06": "ESD",
-    "GFL50": "Fiberon CF",
-    "GFL51": "Fiberon GF",
-    "GFL52": "PA12",
-    "GFL53": "PA612",
-    "GFL54": "Fiberon",
-    "GFL55": "rCF",
-    "GFL95": "High Speed",
-    "GFL96": "Generic Silk",
-    "GFL98": "Generic",
-    "GFL99": "",
-    "GFN03": "CF",
-    "GFN04": "PAHT",
-    "GFN05": "PA6 CF",
-    "GFN06": "CF",
-    "GFN08": "PA6 GF",
-    "GFN96": "GF",
-    "GFN97": "Generic",
-    "GFN98": "Generic",
-    "GFN99": "",
-    "GFP95": "GF",
-    "GFP96": "CF",
-    "GFP97": "",
-    "GFP98": "CF",
-    "GFP99": "",
-    "GFR98": "",
-    "GFR99": "",
-    "GFS00": "Support W",
-    "GFS01": "Support G",
-    "GFS02": "Support for PLA",
-    "GFS03": "Support for PA/PET",
-    "GFS04": "",
-    "GFS05": "Support for PLA/PETG",
-    "GFS06": "Support for ABS",
-    "GFS97": "",
-    "GFS98": "",
-    "GFS99": "Generic",
-    "GFT01": "",
-    "GFT02": "CF",
-    "GFT97": "",
-    "GFT98": "Generic",
-    "GFU00": "95A HF",
-    "GFU01": "95A",
-    "GFU02": "for AMS",
-    "GFU98": "Generic for AMS",
-    "GFU99": "",
 }

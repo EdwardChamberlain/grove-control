@@ -55,7 +55,7 @@ class PrintQueueItem(Base):
 
     # Per-slot filament settings: JSON array of objects
     # Format: '[{"slot_id": 1, "type": "PLA", "color": "#FFFFFF", "force_color_match": true,
-    #            "force_finish_match": true, "pinned_tray_id": 5}]'
+    #            "force_series_match": true, "pinned_tray_id": 5}]'
     # A missing flag means the check is on; pinned_tray_id is a manual tray pick. The queue stores no
     # tray assignment: dispatch assigns trays from the live printer state. null = use the 3MF values.
     filament_overrides: Mapped[str | None] = mapped_column(Text, nullable=True)

@@ -5,7 +5,7 @@
 - Queue: the printer card's "Next in queue" and its count now show exactly the
   jobs dispatch would consider for that printer (#451). The backend decides,
   with the same fit check as dispatch on the printer's live trays (nozzle,
-  material, finish, colour and pinned trays), instead of the browser comparing
+  series or material, colour and pinned trays), instead of the browser comparing
   material types alone. `GET /api/v1/queue/` takes a new `compatible=true`
   option, used with a `printer_id`, that keeps only the jobs that printer can
   take. A job whose file cannot be read is no longer shown on any printer card.
@@ -25,7 +25,7 @@
   that still sends one is rejected with a 422 that names the replacement. A
   tray picked by hand is now the per-slot `pinned_tray_id` in
   `filament_overrides`. Matching is set per slot only, with
-  `force_color_match` and `force_finish_match` both on for a new slot.
+  `force_color_match` and `force_series_match` both on for a new slot.
   Changing the plate of a job keeps its per-slot switches (not the picked
   trays).
   The database columns are dropped on the first start after the upgrade. Jobs
@@ -37,27 +37,46 @@
   stricter defaults (all checks on, no pinned tray) and a warning is logged.
   The queue label "Any H2D (PLA, PETG)" and the printer selector use the slot
   materials instead. A virtual printer's queue colour match setting still sets
-  the default of both checks (Match Colour and Match Finish) of the slots of
+  the default of both checks (Match Colour and Match Series) of the slots of
   its jobs. SQLite older than 3.35 keeps the unused columns and logs a warning.
 - Queue: the Filament Mapping panel in the print and edit queue item dialog is
-  now a table (#438) with Sliced Filament, Filament to use, Match Finish and
-  Match Colour columns. Each slot has its own Match Finish and Match Colour
+  now a table (#438) with Sliced Filament, Filament to use, Match Series and
+  Match Colour columns. Each slot has its own Match Series and Match Colour
   checkbox, both on for new jobs, in every panel (one printer, several
   printers, any printer of a model). Picking a tray by hand pins it to the slot,
   turns the select blue and greys out the slot's checkboxes; "Use Sliced
-  Filament" (was "Use Sliced Profile") restores them. Names such as "PLA Matte
-  Ivory White" come from the shared label, and dual-nozzle printers show an [L]
+  Filament" (was "Use Sliced Profile") restores them. Names such as "Bambu PLA
+  Matte Ivory White" come from the shared label, and dual-nozzle printers show an [L]
   or [R] badge after the name. The dialog no longer matches filaments itself:
   it asks the queue's matcher, so what it shows is what the queue does.
+- Queue: the per-slot "Match Finish" of this release is now "Match Series"
+  (#453), and each slot is compared on one of two levels. With Match Series on (the default) the series ID
+  the printer reports for the tray, the filament preset ID such as "Bambu PLA
+  Matte" or "eSUN PLA+", must equal the one in the file, and neither may be
+  empty; the ID names the product and its brand, so the material is not
+  compared separately. With it off, the material must be equal, so another
+  brand of the same material is accepted. Match Colour is unchanged. The column
+  has a tooltip with an example in all languages. A held job names the level
+  that failed: "Series not available: Bambu PLA Matte Ivory White" for slots
+  that match on series and "Material not available: PETG" for slots that match
+  on material only (both appear, separated by "; ", when a job has both). The
+  per-slot field is renamed `force_series_match` everywhere (queue API,
+  `filament_overrides`, the filament match preview and the upgrade conversion
+  of #446); the old name was never released, so it is not read and a development
+  database that stored `force_finish_match` treats it as
+  on. Names read "<series name> <colour name>" from one table keyed by the
+  series ID ("Bambu PLA Matte Ivory White"); an ID Grove does not know shows the
+  material and the raw ID ("PLA P4d64437"), and an empty one the material alone.
+  Bambu PAHT-CF colours now get their catalogue names.
 - Queue: one filament matcher now decides whether a job can start, why it
-  waits and which tray each slot uses (#435). Material (PA-CF, PA12-CF and
-  PAHT-CF are one family), the nozzle side on dual-nozzle printers, the
-  filament preset (Match Finish) and the exact colour (Match Colour) are yes or
-  no checks; near colours, type-only fallbacks and ranking by closeness are
+  waits and which tray each slot uses (#435). The series ID or
+  the material (PA-CF, PA12-CF and PAHT-CF are one family; Match Series), the
+  nozzle side on dual-nozzle printers and the exact colour (Match Colour) are
+  yes or no checks; near colours, type-only fallbacks and ranking by closeness are
   gone, and a clear spool is no longer taken for a black one. Each slot's
-  `filament_overrides` entry gains `force_finish_match` and `pinned_tray_id`
+  `filament_overrides` entry gains `force_series_match` and `pinned_tray_id`
   (a tray picked by hand, always honoured). A missing flag means the check is
-  on (the finish check no longer follows the colour check when a job is
+  on (the series check no longer follows the colour check when a job is
   queued), and a job without material information waits with "Filament
   requirements unavailable" (file unreadable) or "Filament requirements
   unavailable: no filament information in file" instead of being dispatched
@@ -68,11 +87,11 @@
   dispatched, from what is loaded then, and a job whose spool was swapped in
   the meantime returns to the queue held instead of failing. The queue no
   longer stores an AMS mapping for the job. A job with no usable tray waits
-  with "Material not available: PLA Matte Ivory White (Left Nozzle)". New
+  with "Series not available: Bambu PLA Matte Ivory White (Left Nozzle)". New
   `POST /api/v1/queue/filament-match` previews the result for a file and
-  printer. Vendor and brand are still not compared.
+  printer.
 - API: AMS trays in the printer status response and the filament requirements
-  of archives and library files now carry a `label` such as "PLA Matte Ivory
+  of archives and library files now carry a `label` such as "Bambu PLA Matte Ivory
   White" (#437). It is the same for a loaded tray and a 3MF slot, and a preset
   ID Grove does not know (a custom preset) is shown as the raw ID. No UI uses it yet.
 - Queue: the "Location Filter (optional)" dropdown no longer sits above the
