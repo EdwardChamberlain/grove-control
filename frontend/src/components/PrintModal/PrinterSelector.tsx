@@ -13,19 +13,11 @@ import {
 import { Spinner } from '../Spinner';
 import { effectiveState, isPlateClearTracked } from '../../utils/printerStatus';
 import { api, type PrinterStatus } from '../../api/client';
-import { getColorName } from '../../utils/colors';
 import { isGcodeCompatible } from '../../utils/printer';
-import {
-  normalizeColorForCompare,
-  colorsAreSimilar,
-  autoMatchFilament,
-  filterFilamentsByNozzle,
-  effectivePreferLowest,
-  canonicalFilamentType,
-} from '../../utils/amsHelpers';
+import { filterFilamentsByNozzle, canonicalFilamentType } from '../../utils/amsHelpers';
 import type { PrinterSelectorProps, AssignmentMode } from './types';
 import type { PrinterMappingResult, PerPrinterConfig } from '../../hooks/useMultiPrinterFilamentMapping';
-import type { FilamentRequirement, LoadedFilament } from '../../hooks/useFilamentMapping';
+import type { FilamentRequirement } from '../../hooks/useFilamentMapping';
 import { FilamentProfileRow } from './FilamentProfileRow';
 import { ReactSelect } from '../ToolbarControls';
 
@@ -101,45 +93,15 @@ function InlineMappingEditor({
     }
   };
 
-  // Compute current slot assignments
+  // What each slot uses: a manual pick, else the tray the backend matcher chose.
   const slotAssignments = filamentReqs.map((req) => {
     const slotId = req.slot_id || 0;
-    const currentMapping = printerResult.config.manualMappings[slotId];
-
-    let loaded: LoadedFilament | undefined;
-    let isManual = false;
-
-    if (currentMapping !== undefined) {
-      loaded = printerResult.loadedFilaments.find((f) => f.globalTrayId === currentMapping);
-      isManual = true;
-    } else {
-      const usedTrayIds = new Set<number>(Object.values(printerResult.config.manualMappings));
-      const cachedSettings = queryClient.getQueryData<{ prefer_lowest_filament?: boolean }>(['settings']);
-      loaded = autoMatchFilament(
-        req,
-        printerResult.loadedFilaments,
-        usedTrayIds,
-        effectivePreferLowest(cachedSettings?.prefer_lowest_filament, printerResult.status?.ams_filament_backup),
-        printerResult.inventoryByTrayId,
-      ) as LoadedFilament | undefined;
-    }
-
-    // Determine status
-    let status: 'match' | 'type_only' | 'mismatch' = 'mismatch';
-    if (loaded) {
-      const typeMatch = loaded.type?.toUpperCase() === req.type?.toUpperCase();
-      const colorMatch =
-        normalizeColorForCompare(loaded.color) === normalizeColorForCompare(req.color) ||
-        colorsAreSimilar(loaded.color, req.color);
-
-      if (typeMatch && colorMatch) {
-        status = 'match';
-      } else if (typeMatch) {
-        status = 'type_only';
-      }
-    }
-
-    return { req, loaded, status, isManual };
+    const manualTrayId = printerResult.config.manualMappings[slotId];
+    const trayId = manualTrayId ?? printerResult.trayBySlot.get(slotId)?.global_tray_id;
+    const loaded = trayId === undefined
+      ? undefined
+      : printerResult.loadedFilaments.find((f) => f.globalTrayId === trayId);
+    return { req, loaded, isManual: manualTrayId !== undefined };
   });
 
   return (
@@ -157,13 +119,13 @@ function InlineMappingEditor({
         </button>
       </div>
 
-      {slotAssignments.map(({ req, loaded, status, isManual }, idx) => (
+      {slotAssignments.map(({ req, loaded, isManual }, idx) => (
         <FilamentProfileRow
           key={req.slot_id || idx}
           requiredColor={req.color}
-          requiredLabel={req.type}
+          requiredLabel={req.label || req.type}
           usedGrams={req.used_grams}
-          requiredTitle={`${req.type} - ${getColorName(req.color)}`}
+          requiredTitle={`${req.label || req.type} - ${req.color}`}
           value={loaded ? String(loaded.globalTrayId) : ''}
           emptyLabel={t('printModal.selectFilamentSlot')}
           options={filterFilamentsByNozzle(printerResult.loadedFilaments, req.nozzle_id)
@@ -172,10 +134,9 @@ function InlineMappingEditor({
             )
             .map((filament) => ({
               value: String(filament.globalTrayId),
-              label: `${filament.label}: ${filament.traySubBrands || filament.type} (${filament.colorName})`,
+              label: `${filament.label}: ${filament.trayLabel || filament.traySubBrands || filament.type}`,
             }))}
           onChange={(value) => handleSlotChange(req.slot_id || 0, value)}
-          status={status}
           isManual={isManual}
           selectTitle={isManual ? t('printModal.manuallySelected') : t('printModal.automaticallyMatched')}
         />
@@ -609,13 +570,13 @@ export function PrinterSelector({
 
                   {/* Match status indicator */}
                   <span className={`text-xs ml-2 ${
-                    mappingResult.matchStatus === 'full'
-                      ? 'text-bambu-green'
-                      : mappingResult.matchStatus === 'partial'
-                      ? 'text-yellow-400'
-                      : 'text-orange-400'
+                    mappingResult.matchError
+                      ? 'text-bambu-gray'
+                      : mappingResult.matchStatus === 'full' ? 'text-bambu-green' : 'text-orange-400'
                   }`}>
-                    {t('printModal.printerSelector.matched', { matched: mappingResult.exactMatches, total: mappingResult.totalSlots })}
+                    {mappingResult.matchError
+                      ? t('printModal.matchUnavailable')
+                      : t('printModal.printerSelector.matched', { matched: mappingResult.matchedSlots, total: mappingResult.totalSlots })}
                   </span>
 
                   {/* Loading indicator */}

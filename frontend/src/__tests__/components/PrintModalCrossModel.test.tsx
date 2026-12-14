@@ -92,7 +92,7 @@ describe('PrintModal cross-model mode', () => {
 
     const filamentRequirements = await screen.findByRole('button', { name: 'Filament Requirements' });
     await userEvent.click(filamentRequirements);
-    const profile = await screen.findByRole('combobox', { name: /filament profile/i });
+    const profile = await screen.findByRole('combobox', { name: /Filament to use for/i });
     await userEvent.click(profile);
 
     // PLA Matte is loaded only on the H2D. It has to be offered anyway: the job

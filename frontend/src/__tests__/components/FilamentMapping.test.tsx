@@ -1,6 +1,10 @@
 /**
- * Tests for the FilamentMapping component's Filament Track Switch (FTS)
- * handling (#1162).
+ * Tests for the FilamentMapping table: its columns, the per-slot Match Finish
+ * and Match Colour checkboxes, manual picks, the L/R nozzle badge, and the
+ * Filament Track Switch (FTS) handling (#1162).
+ *
+ * Which tray a slot gets is decided by the backend matcher; the component is
+ * handed the result (`trayBySlot`), so these tests do not match anything.
  *
  * The FTS accessory routes any AMS slot to either extruder dynamically. When
  * present (printer status `fila_switch.installed === true`), the per-extruder
@@ -10,12 +14,13 @@
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { screen, waitFor, cleanup, fireEvent, within } from '@testing-library/react';
+import { screen, waitFor, cleanup, fireEvent } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { render } from '../utils';
 import { server } from '../mocks/server';
 import { FilamentMapping } from '../../components/PrintModal/FilamentMapping';
 import type { PrinterStatus } from '../../api/client';
+import type { MatchedTray } from '../../hooks/useFilamentMatch';
 
 const mockFilamentReqs = {
   filaments: [
@@ -53,55 +58,252 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-describe('FilamentMapping — FTS routing', () => {
-  beforeEach(() => {
-    server.use(
-      http.get('/api/v1/printers/:id/spool-assignments', () => HttpResponse.json([])),
-    );
+
+type Props = React.ComponentProps<typeof FilamentMapping>;
+
+function renderMapping(overrides: Partial<Props> = {}) {
+  const onManualMappingChange = vi.fn();
+  const onSlotChecksChange = vi.fn();
+  const props: Props = {
+    printerId: 1,
+    filamentReqs: mockFilamentReqs,
+    manualMappings: {},
+    onManualMappingChange,
+    slotChecks: () => ({ finish: true, color: true }),
+    onSlotChecksChange,
+    trayBySlot: new Map(),
+    currencySymbol: '$',
+    defaultCostPerKg: 0,
+    defaultExpanded: true,
+    ...overrides,
+  };
+  render(<FilamentMapping {...props} />);
+  return { onManualMappingChange, onSlotChecksChange };
+}
+
+function useStatus(overrides: Partial<PrinterStatus> = {}) {
+  server.use(
+    http.get('/api/v1/printers/:id/status', () => HttpResponse.json(createStatus(overrides))),
+  );
+}
+
+const petgTray: MatchedTray = {
+  global_tray_id: 1,
+  label: 'PETG Basic Green',
+  color: '#00FF00',
+  tray_info_idx: 'GFG00',
+  extruder_id: null,
+};
+
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+});
+
+beforeEach(() => {
+  server.use(
+    http.get('/api/v1/inventory/assignments', () => HttpResponse.json([])),
+  );
+});
+
+describe('FilamentMapping — table', () => {
+  it('has the four columns and no status, select-all or reset controls', async () => {
+    useStatus({ fila_switch: null });
+    renderMapping();
+
+    const headers = await screen.findAllByRole('columnheader');
+    expect(headers.map((h) => h.textContent)).toEqual([
+      'Sliced Filament',
+      'Filament to use',
+      'Match Finish',
+      'Match Colour',
+    ]);
+    // Two checkboxes per slot, none for "all"; no reset button, no status text.
+    expect(screen.getAllByRole('checkbox')).toHaveLength(2);
+    expect(screen.queryByRole('checkbox', { name: /all/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /reset/i })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Filament Available|Type not found|Color mismatch/)).not.toBeInTheDocument();
   });
 
-  it('shows same-material slots across FTS routes', async () => {
+  it('shows the label, grams, sliced ID and hex of each slot, and offers "Use Sliced Filament"', async () => {
+    useStatus({ fila_switch: null });
+    renderMapping({
+      filamentReqs: {
+        filaments: [{
+          slot_id: 1, type: 'PETG', color: '#00FF00', used_grams: 25, used_meters: 8.5,
+          tray_info_idx: 'GFG00', label: 'PETG Basic Green',
+        }],
+      },
+    });
+
+    const cell = (await screen.findByText(/PETG Basic Green/)).closest('td')!;
+    expect(cell).toHaveTextContent('PETG Basic Green (25g)');
+    expect(cell).toHaveTextContent('GFG00 · #00FF00');
+    expect(screen.getByRole('combobox')).toHaveTextContent('Use Sliced Filament');
+  });
+
+  it('checks both boxes for each slot by default and reports a change for that slot only', async () => {
+    useStatus({ fila_switch: null });
+    const { onSlotChecksChange } = renderMapping();
+
+    const finish = await screen.findByRole('checkbox', { name: 'Match Finish: PETG' });
+    const colour = screen.getByRole('checkbox', { name: 'Match Colour: PETG' });
+    expect(finish).toBeChecked();
+    expect(colour).toBeChecked();
+
+    fireEvent.click(finish);
+    expect(onSlotChecksChange).toHaveBeenCalledWith(1, { finish: false });
+    fireEvent.click(colour);
+    expect(onSlotChecksChange).toHaveBeenCalledWith(1, { color: false });
+  });
+
+  it('turns the select blue and greys out both checkboxes for a manually picked tray', async () => {
+    useStatus({ fila_switch: null });
+    renderMapping({ manualMappings: { 1: 1 } });
+
+    const combobox = await screen.findByRole('combobox');
+    await waitFor(() => expect(combobox).toHaveTextContent(/Bambu PETG/));
+    expect(combobox.className).toMatch(/text-blue-400/);
+    for (const name of ['Match Finish: PETG', 'Match Colour: PETG']) {
+      const box = screen.getByRole('checkbox', { name });
+      expect(box).toBeDisabled();
+      expect(box).not.toBeChecked();
+    }
+  });
+
+  it('keeps the select neutral and the checkboxes enabled with no manual pick', async () => {
+    useStatus({ fila_switch: null });
+    renderMapping();
+
+    const combobox = await screen.findByRole('combobox');
+    expect(combobox.className).not.toMatch(/text-blue-400/);
+    expect(screen.getByRole('checkbox', { name: 'Match Finish: PETG' })).toBeEnabled();
+    expect(screen.getByRole('checkbox', { name: 'Match Colour: PETG' })).toBeEnabled();
+  });
+
+  it('picks a tray, and clears the pick when "Use Sliced Filament" is chosen', async () => {
+    useStatus({ fila_switch: null });
+    const { onManualMappingChange } = renderMapping();
+
+    fireEvent.click(await screen.findByRole('combobox'));
+    fireEvent.click(await screen.findByRole('option', { name: /Bambu PETG/ }));
+    expect(onManualMappingChange).toHaveBeenCalledWith({ 1: 1 });
+
+    cleanup();
+    const second = renderMapping({ manualMappings: { 1: 1 } });
+    fireEvent.click(await screen.findByRole('combobox'));
+    fireEvent.click(await screen.findByRole('option', { name: 'Use Sliced Filament' }));
+    expect(second.onManualMappingChange).toHaveBeenCalledWith({});
+  });
+
+  it('lists loaded trays by the printer label', async () => {
+    useStatus({
+      fila_switch: null,
+      ams: [{
+        id: 0,
+        tray: [
+          { id: 0, tray_type: 'PETG', tray_color: '00FF00', tray_info_idx: 'GFG00', label: 'PETG Basic Green' },
+        ],
+      }],
+    } as Partial<PrinterStatus>);
+    renderMapping();
+
+    fireEvent.click(await screen.findByRole('combobox'));
+    expect(await screen.findByRole('option', { name: /PETG Basic Green/ })).toBeInTheDocument();
+  });
+
+  it('prices the tray the matcher chose', async () => {
+    useStatus({ fila_switch: null });
     server.use(
-      http.get(
-        '/api/v1/printers/:id/status',
-        () =>
-          HttpResponse.json(
-            createStatus({
-              fila_switch: {
-                installed: true,
-                in_slots: [-1, 1],
-                out_extruders: [0, 1],
-                stat: 0,
-                info: 2,
-              },
-            }),
-          ),
-      ),
+      http.get('/api/v1/inventory/assignments', () => HttpResponse.json([
+        { id: 1, printer_id: 1, ams_id: 0, tray_id: 1, spool_id: 1, spool: { id: 1, cost_per_kg: 20, label_weight: 1000, weight_used: 0 } },
+      ])),
     );
+    renderMapping({
+      defaultCostPerKg: 10,
+      trayBySlot: new Map([[1, petgTray]]),
+    });
 
-    render(
-      <FilamentMapping
-        printerId={1}
-        filamentReqs={mockFilamentReqs}
-        manualMappings={{}}
-        onManualMappingChange={() => {}}
-        currencySymbol="$"
-        defaultCostPerKg={0}
-        defaultExpanded
-      />,
-    );
+    // 25 g at 20 per kg from the matched tray's spool, not the 10 default.
+    await waitFor(() => expect(screen.getByText('$0.50')).toBeInTheDocument());
+  });
+});
 
-    const mappingButton = await screen.findByRole('button', { name: /Filament Mapping/i });
-    expect(mappingButton).toHaveTextContent('(Filament Available)');
-    expect(within(mappingButton).getByText('(Filament Available)')).toHaveClass('text-bambu-green');
-    expect(within(mappingButton).getByText('Filament Mapping')).not.toHaveClass('text-bambu-green');
+describe('FilamentMapping — matching unavailable', () => {
+  it('says so when the preview failed, and keeps the rows as they are', async () => {
+    useStatus({ fila_switch: null });
+    renderMapping({ matchError: true });
+
+    expect(await screen.findByRole('status')).toHaveTextContent('Filament matching unavailable');
+    expect(screen.getByRole('combobox')).toHaveTextContent('Use Sliced Filament');
+    expect(screen.getByRole('checkbox', { name: 'Match Colour: PETG' })).toBeEnabled();
+  });
+
+  it('shows no notice when the preview worked', async () => {
+    useStatus({ fila_switch: null });
+    renderMapping();
+
+    await screen.findByRole('combobox');
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+  });
+});
+
+describe('FilamentMapping — nozzle badge', () => {
+  const dualReqs = (nozzleId?: number) => ({
+    filaments: [{
+      slot_id: 1, type: 'PETG', color: '#00FF00', used_grams: 12, used_meters: 4,
+      label: 'PETG Basic Green', ...(nozzleId !== undefined ? { nozzle_id: nozzleId } : {}),
+    }],
+  });
+
+  it('shows [L] after the name and before the grams for the left nozzle', async () => {
+    useStatus({ fila_switch: null, ams_extruder_map: { '0': 1 } });
+    renderMapping({ filamentReqs: dualReqs(1) });
+
+    const cell = (await screen.findByText(/PETG Basic Green/)).closest('td')!;
+    expect(cell).toHaveTextContent('PETG Basic Green [L] (12g)');
+  });
+
+  it('shows [R] for the right nozzle', async () => {
+    useStatus({ fila_switch: null, ams_extruder_map: { '0': 0 } });
+    renderMapping({ filamentReqs: dualReqs(0) });
+
+    const cell = (await screen.findByText(/PETG Basic Green/)).closest('td')!;
+    expect(cell).toHaveTextContent('PETG Basic Green [R] (12g)');
+  });
+
+  it('shows no badge on a single-nozzle job', async () => {
+    useStatus({ fila_switch: null });
+    renderMapping({ filamentReqs: dualReqs() });
+
+    const cell = (await screen.findByText(/PETG Basic Green/)).closest('td')!;
+    expect(cell).toHaveTextContent('PETG Basic Green (12g)');
+    expect(cell).not.toHaveTextContent(/\[[LR]\]/);
+  });
+
+  it('shows no badge with a filament switcher, where the nozzle is not a constraint', async () => {
+    useStatus({
+      fila_switch: { installed: true, in_slots: [-1, 1], out_extruders: [0, 1], stat: 0, info: 2 },
+    });
+    renderMapping({ filamentReqs: dualReqs(1) });
+
+    const cell = (await screen.findByText(/PETG Basic Green/)).closest('td')!;
+    expect(cell).toHaveTextContent('PETG Basic Green (12g)');
+    expect(cell).not.toHaveTextContent(/\[[LR]\]/);
+  });
+});
+
+describe('FilamentMapping — FTS routing', () => {
+  it('shows same-material slots across FTS routes', async () => {
+    useStatus({
+      fila_switch: { installed: true, in_slots: [-1, 1], out_extruders: [0, 1], stat: 0, info: 2 },
+    });
+    renderMapping();
 
     // PETG remains available despite the route, while unrelated PLA must not
     // be offered as an unsafe manual override.
-    const combobox = await waitFor(() => screen.getByRole('combobox'));
-    await waitFor(() => {
-      expect(combobox).toHaveTextContent(/Use Sliced Profile/);
-    });
+    const combobox = await screen.findByRole('combobox');
+    await waitFor(() => expect(combobox).toHaveTextContent(/Use Sliced Filament/));
     fireEvent.click(combobox);
     expect(screen.getByRole('option', { name: /Bambu PETG/ })).toBeInTheDocument();
     expect(screen.queryByText(/Bambu PLA/)).not.toBeInTheDocument();
@@ -110,149 +312,18 @@ describe('FilamentMapping — FTS routing', () => {
     // (global tray ID 1) is in fila_switch.in_slots[1], whose track terminates
     // at extruder 1 → the LEFT-nozzle short label appears in that option.
     expect(screen.getByRole('option', { name: /\[L\]/ })).toBeInTheDocument();
-
-    // AMS-0 slot 0 (global tray ID 0) is NOT currently fed into any track —
-    // FTS routes it on demand, so no badge.
   });
 
   it('offers cross-extruder slots in the dropdown without FTS (#1722)', async () => {
-    // Before #1722 the dropdown filtered to only slots whose extruder matched
-    // the filament's slicer-assigned nozzle. On a dual-nozzle printer with one
-    // AMS per side, that prevented the user from picking a slot on the OTHER
-    // extruder even when they'd intentionally loaded the required filament
-    // there. The fix: trust the user, show every loaded slot regardless of
-    // which extruder it's wired to. The L/R badge on the filament row still
-    // tells the user what the slicer planned; the printer firmware accepts
-    // or rejects the cross-extruder ams_mapping at start-print.
-    server.use(
-      http.get(
-        '/api/v1/printers/:id/status',
-        () =>
-          HttpResponse.json(
-            createStatus({
-              fila_switch: null,
-              ams_extruder_map: { '0': 0 },  // AMS 0 → right nozzle (extruder 0)
-            }),
-          ),
-      ),
-    );
+    // The dropdown shows every same-material loaded slot regardless of which
+    // extruder it is wired to: the user may have loaded the filament on the
+    // other side on purpose, and the printer accepts or rejects the mapping.
+    useStatus({ fila_switch: null, ams_extruder_map: { '0': 0 } });  // AMS 0 → right nozzle
+    renderMapping();  // the slot requires nozzle 1 (left)
 
-    render(
-      <FilamentMapping
-        printerId={1}
-        filamentReqs={mockFilamentReqs}
-        manualMappings={{}}
-        onManualMappingChange={() => {}}
-        currencySymbol="$"
-        defaultCostPerKg={0}
-        defaultExpanded
-      />,
-    );
-
-    // Required nozzle is 1 (LEFT) and AMS 0 is wired to extruder 0 (RIGHT).
-    // The same-material PETG slot must still appear across extruders; the PLA
-    // slot remains excluded because manual mapping cannot cross materials.
     await waitFor(() => {
       expect(screen.getByText(/Bambu PETG/)).toBeInTheDocument();
     });
     expect(screen.queryByText(/Bambu PLA/)).not.toBeInTheDocument();
-  });
-
-  it('does not gate availability on colour when Match colour is disabled', async () => {
-    server.use(
-      http.get(
-        '/api/v1/printers/:id/status',
-        () =>
-          HttpResponse.json(
-            createStatus({
-              fila_switch: null,
-              ams_extruder_map: { '0': 1 },
-            }),
-          ),
-      ),
-    );
-
-    render(
-      <FilamentMapping
-        printerId={1}
-        filamentReqs={{
-          filaments: [
-            { ...mockFilamentReqs.filaments[0], color: '#FF0000' },
-          ],
-        }}
-        manualMappings={{}}
-        onManualMappingChange={() => {}}
-        currencySymbol="$"
-        defaultCostPerKg={0}
-        forceColorMatch={false}
-        onForceColorMatchChange={() => {}}
-      />,
-    );
-
-    const mappingButton = await screen.findByRole('button', { name: /Filament Mapping/i });
-    expect(mappingButton).toHaveTextContent('(Filament Available)');
-    expect(within(mappingButton).getByText('(Filament Available)')).toHaveClass('text-bambu-green');
-  });
-
-  it('renders sub-brand + material-disambiguated colour on the required side (#1718)', async () => {
-    // Same fix as FilamentOverride: required-side label was rendering the
-    // raw 3MF type ("PLA") and the generic getColorName bucket ("Black").
-    // After the shared useFilamentLabels hook it must now resolve
-    // tray_info_idx → "Bambu PLA Matte" and the material-disambiguated
-    // colour catalogue → "Charcoal" — the Specific-Printer panel matched
-    // the Any-Model panel that was already correct.
-    server.use(
-      http.get(
-        '/api/v1/printers/:id/status',
-        () =>
-          HttpResponse.json(
-            createStatus({
-              fila_switch: null,
-              ams_extruder_map: { '0': 1 },
-            }),
-          ),
-      ),
-      http.get('/api/v1/cloud/builtin-filaments', () =>
-        HttpResponse.json([{ filament_id: 'GFA01', name: 'Bambu PLA Matte' }]),
-      ),
-      http.get('/api/v1/cloud/filament-id-map', () => HttpResponse.json({})),
-      http.get('/api/v1/inventory/colors/by-material', ({ request }) => {
-        const url = new URL(request.url);
-        if (url.searchParams.get('hex') === '#000000' && url.searchParams.get('material') === 'PLA Matte') {
-          return HttpResponse.json({ color_name: 'Charcoal' });
-        }
-        return HttpResponse.json({ color_name: null });
-      }),
-    );
-
-    const charcoalReqs = {
-      filaments: [
-        { slot_id: 1, type: 'PLA', color: '#000000', used_grams: 25, used_meters: 8.5, nozzle_id: 1, tray_info_idx: 'GFA01' },
-      ],
-    };
-
-    render(
-      <FilamentMapping
-        printerId={1}
-        filamentReqs={charcoalReqs}
-        manualMappings={{}}
-        onManualMappingChange={() => {}}
-        currencySymbol="$"
-        defaultCostPerKg={0}
-        defaultExpanded
-      />,
-    );
-
-    // Required-side type text picks up the resolved sub-brand.
-    await waitFor(() => {
-      expect(screen.getByText(/Bambu PLA Matte/)).toBeInTheDocument();
-    });
-    // The swatch tooltip carries the disambiguated "Charcoal" instead of
-    // the generic "Black" bucket; check the title attr on the colour
-    // circle's parent span.
-    await waitFor(() => {
-      const swatch = screen.getByTitle(/Required: Bambu PLA Matte - Charcoal/);
-      expect(swatch).toBeInTheDocument();
-    });
   });
 });

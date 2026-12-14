@@ -3,23 +3,30 @@ import { AlertCircle, AlertTriangle, ChevronDown, ChevronUp, Palette, Pencil, Pr
 import { Spinner } from '../Spinner';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { PrintQueueItemCreate, PrintQueueItemCreateResponse, PrintQueueItemUpdate, SmartPlug, SpoolAssignment } from '../../api/client';
+import type { PrintQueueItem, PrintQueueItemCreate, PrintQueueItemCreateResponse, PrintQueueItemUpdate, SmartPlug, SpoolAssignment } from '../../api/client';
 import { ApiError, api } from '../../api/client';
 import { useAuth } from '../../contexts/AuthContext';
 import { Card, CardContent } from '../Card';
 import { Button } from '../Button';
 import { ConfirmModal } from '../ConfirmModal';
 import { useToast } from '../../contexts/ToastContext';
-import { buildLoadedFilaments, useFilamentMapping } from '../../hooks/useFilamentMapping';
-import { useMultiPrinterFilamentMapping, type PerPrinterConfig } from '../../hooks/useMultiPrinterFilamentMapping';
+import { buildLoadedFilaments } from '../../hooks/useFilamentMapping';
+import {
+  buildMatchRequest,
+  buildMatchSlots,
+  useFilamentMatch,
+  type SlotChecksValue,
+} from '../../hooks/useFilamentMatch';
+import { loadedTraysKey, useMultiPrinterFilamentMapping, type PerPrinterConfig } from '../../hooks/useMultiPrinterFilamentMapping';
 import { getColorName } from '../../utils/colors';
 import { getCurrencySymbol } from '../../utils/currency';
 import { getBedTypeInfo } from '../../utils/bedType';
 import { isGcodeCompatible } from '../../utils/printer';
 import { toDateTimeLocalValue, parseUTCDate } from '../../utils/date';
-import { getGlobalTrayId, effectivePreferLowest } from '../../utils/amsHelpers';
+import { getGlobalTrayId } from '../../utils/amsHelpers';
 import { FilamentMapping } from './FilamentMapping';
 import { FilamentOverride } from './FilamentOverride';
+import { FilamentSlotsTable } from './FilamentSlotsTable';
 import { PlateSelector } from './PlateSelector';
 import { PrinterSelector } from './PrinterSelector';
 import { getTargetLocations } from './locations';
@@ -65,6 +72,21 @@ function isUncertainQueueError(error: unknown): boolean {
 
 function queueErrorOutcome(error: unknown): PrintModalResult['outcome'] {
   return error instanceof ApiError && error.status === 401 ? 'session_expired' : 'failed';
+}
+
+/**
+ * Per-slot checks of a queue item being edited. Each flag is stored on its
+ * own and a missing one means on, so finish and colour are independent.
+ */
+function initialSlotChecks(item: PrintQueueItem | undefined): Record<number, SlotChecksValue> {
+  const checks: Record<number, SlotChecksValue> = {};
+  for (const override of item?.filament_overrides ?? []) {
+    checks[override.slot_id] = {
+      finish: override.force_finish_match !== false,
+      color: override.force_color_match !== false,
+    };
+  }
+  return checks;
 }
 
 /**
@@ -205,6 +227,12 @@ export function PrintModal({
     return DEFAULT_SCHEDULE_OPTIONS;
   });
 
+  // Per-slot Match Finish / Match Colour of the item being edited; a slot with
+  // no entry has both on.
+  const [slotChecksBySlot, setSlotChecksBySlot] = useState<Record<number, SlotChecksValue>>(
+    () => initialSlotChecks(editingItem),
+  );
+
   // Manual slot overrides: slot_id (1-indexed) -> globalTrayId (default mapping for single printer or all printers)
   const [manualMappings, setManualMappings] = useState<Record<number, number>>(() => {
     const mappings: Record<number, number> = {};
@@ -254,13 +282,13 @@ export function PrintModal({
     return {};
   });
 
-  // Matching is a job-level choice. The API persists it per slot as well for
-  // backwards compatibility, but users should not have to manage repeated
-  // checkboxes for what is conceptually one dispatch policy.
-  const [forceColorMatch, setForceColorMatch] = useState(() => {
-    if (!editingItem) return true;
-    return editingItem.filament_overrides?.some((override) => override.force_color_match !== false) ?? true;
-  });
+  // Per-slot checks; a slot with no entry has both on. There is no job-level
+  // switch: the table is where every slot is chosen on purpose.
+  const slotChecks = (slotId: number): SlotChecksValue =>
+    slotChecksBySlot[slotId] ?? { finish: true, color: true };
+  const handleSlotChecksChange = (slotId: number, change: Partial<SlotChecksValue>) => {
+    setSlotChecksBySlot((current) => ({ ...current, [slotId]: { ...slotChecks(slotId), ...change } }));
+  };
   const [isModelFilamentOptionsExpanded, setIsModelFilamentOptionsExpanded] = useState(false);
 
   // Track initial values for clearing mappings on change (edit mode only)
@@ -363,34 +391,6 @@ export function PrintModal({
     staleTime: 30 * 1000,
     enabled: assignmentMode === 'printer',
   });
-
-  // Fetch per-printer Map<globalTrayId, gramsRemaining> via the dedicated
-  // backend endpoint (#1766). Server-side mirrors `_build_inventory_remain_overrides`
-  // so internal and Spoolman modes both work uniformly, VT/external slots are
-  // excluded, and negative grams are clamped — single source of truth between
-  // the client-side preview and dispatch-time picks.
-  const inventoryRemainQueries = useQueries({
-    queries: selectedPrinters.map((printerId) => ({
-      queryKey: ['printer-inventory-remain', printerId],
-      queryFn: () => api.getInventoryRemain(printerId),
-      staleTime: 30 * 1000,
-      enabled: selectedPrinters.length > 0,
-    })),
-  });
-  const inventoryByTrayIdPerPrinter = useMemo(() => {
-    const result = new Map<number, Map<number, number>>();
-    selectedPrinters.forEach((printerId, idx) => {
-      const data = inventoryRemainQueries[idx]?.data?.inventory_remain_g;
-      if (!data) return;
-      const printerMap = new Map<number, number>();
-      Object.entries(data).forEach(([key, grams]) => {
-        const gtid = Number(key);
-        if (!Number.isNaN(gtid)) printerMap.set(gtid, grams);
-      });
-      result.set(printerId, printerMap);
-    });
-    return result;
-  }, [selectedPrinters, inventoryRemainQueries]);
 
   // Fetch archive details to get sliced_for_model
   const { data: archiveDetails } = useQuery({
@@ -516,22 +516,24 @@ export function PrintModal({
     enabled: !!effectivePrinterId,
   });
 
-  // Single-printer flow: gate prefer_lowest on this printer's backup state.
-  // Multi-printer flow gates per-printer inside the hook (different printers
-  // may have different backup states), so we pass the raw setting down.
-  const singlePrinterPreferLowest = effectivePreferLowest(
-    settings?.prefer_lowest_filament,
-    printerStatus?.ams_filament_backup,
-  );
-
-  // Get AMS mapping from hook (only when single printer selected)
-  const { amsMapping } = useFilamentMapping(
-    effectiveFilamentReqs,
-    printerStatus,
-    manualMappings,
-    singlePrinterPreferLowest,
-    effectivePrinterId ? inventoryByTrayIdPerPrinter.get(effectivePrinterId) : undefined,
-  );
+  // Single-printer flow: ask the backend matcher what each slot would use.
+  // The slots carry the per-slot checks and the manual picks (pins).
+  const matchSource = {
+    archiveId: isLibraryFile ? null : archiveId,
+    libraryFileId: isLibraryFile ? libraryFileId : null,
+    plateId: selectedPlate,
+  };
+  const singlePrinterMatch = useFilamentMatch({
+    id: effectivePrinterId ?? 0,
+    request: assignmentMode === 'printer' && selectedPrinters.length === 1 && printerStatus
+      ? buildMatchRequest(
+          effectivePrinterId,
+          matchSource,
+          buildMatchSlots(effectiveFilamentReqs?.filaments ?? [], slotChecks, manualMappings),
+        )
+      : null,
+    statusKey: loadedTraysKey(buildLoadedFilaments(printerStatus)),
+  });
 
   const handleManualMappingChange = (nextMappings: Record<number, number>) => {
     const loaded = buildLoadedFilaments(printerStatus);
@@ -566,11 +568,11 @@ export function PrintModal({
     selectedPrinters,
     printers,
     effectiveFilamentReqs,
+    matchSource,
     manualMappings,
     perPrinterConfigs,
     setPerPrinterConfigs,
-    settings?.prefer_lowest_filament,
-    inventoryByTrayIdPerPrinter,
+    slotChecks,
   );
 
   // Auto-select first plate when plates load (single or multi-plate)
@@ -757,10 +759,15 @@ export function PrintModal({
         };
 
         for (const printerId of selectedPrinters) {
-          const printerMapping = selectedPrinters.length > 1
-            ? multiPrinterMapping.getFinalMapping(printerId)
-            : amsMapping;
-          if (!printerMapping) continue;
+          // The tray each slot uses on this printer: a pick, else what the
+          // matcher chose.
+          const printerResult = selectedPrinters.length > 1
+            ? multiPrinterMapping.printerResults.find((result) => result.printerId === printerId)
+            : undefined;
+          const trayBySlot = printerResult ? printerResult.trayBySlot : singlePrinterMatch.trayBySlot;
+          const pins = printerResult
+            ? (printerResult.config.useDefault ? manualMappings : printerResult.config.manualMappings)
+            : manualMappings;
 
           const printerStatusForWarning = selectedPrinters.length > 1
             ? multiPrinterMapping.printerResults.find((result) => result.printerId === printerId)?.status
@@ -775,8 +782,8 @@ export function PrintModal({
 
           filamentReqs.forEach((req) => {
             if (!req.slot_id || req.slot_id <= 0) return;
-            const globalTrayId = printerMapping[req.slot_id - 1];
-            if (!Number.isFinite(globalTrayId) || globalTrayId < 0) return;
+            const globalTrayId = pins[req.slot_id] ?? trayBySlot.get(req.slot_id)?.global_tray_id;
+            if (globalTrayId === undefined) return;
 
             const assignment = assignments.get(globalTrayId);
             const spool = assignment?.spool;
@@ -855,9 +862,22 @@ export function PrintModal({
     // Include all slots that either have a user override or have force_color_match enabled
     // (which is the default for model-based assignment).
     const buildFilamentOverridesArray = () => {
-      const entries: Array<{ slot_id: number; type: string; color: string; color_name: string; force_color_match: boolean; force_finish_match: boolean; pinned_tray_id?: number }> = [];
+      const entries: Array<{
+        slot_id: number;
+        type: string;
+        color: string;
+        color_name: string;
+        force_color_match: boolean;
+        force_finish_match: boolean;
+        pinned_tray_id?: number;
+      }> = [];
       // A tray picked by hand is a per-slot pin; a model-based job has no printer to pick on.
       const pinnedTrays: Record<number, number> = assignmentMode === 'printer' ? manualMappings : {};
+      const checksFor = (slotId: number) => ({
+        force_color_match: slotChecks(slotId).color,
+        force_finish_match: slotChecks(slotId).finish,
+        pinned_tray_id: pinnedTrays[slotId],
+      });
 
       // Process all slots from filament requirements (to capture force_color_match defaults)
       if (effectiveFilamentReqs?.filaments) {
@@ -868,13 +888,13 @@ export function PrintModal({
 
           // Include every known slot so the job-level policy is explicit and
           // survives clients or API versions with different defaults.
-          entries.push({ slot_id: req.slot_id, type: effectiveType, color: effectiveColor, color_name: getColorName(effectiveColor), force_color_match: forceColorMatch, force_finish_match: forceColorMatch, pinned_tray_id: pinnedTrays[req.slot_id] });
+          entries.push({ slot_id: req.slot_id, type: effectiveType, color: effectiveColor, color_name: getColorName(effectiveColor), ...checksFor(req.slot_id) });
         }
       } else {
         // Fallback: no filament requirements data — only include explicit user overrides
         for (const [slotId, { type, color }] of Object.entries(filamentOverrides)) {
           const id = parseInt(slotId, 10);
-          entries.push({ slot_id: id, type, color, color_name: getColorName(color), force_color_match: forceColorMatch, force_finish_match: forceColorMatch, pinned_tray_id: pinnedTrays[id] });
+          entries.push({ slot_id: id, type, color, color_name: getColorName(color), ...checksFor(id) });
         }
       }
 
@@ -899,6 +919,7 @@ export function PrintModal({
         if (selectedTrayId == null) return override;
         const selected = result.loadedFilaments.find((filament) => filament.globalTrayId === selectedTrayId);
         if (!selected) return override;
+        // A tray picked for this printer is a manual pick: both checks are skipped.
         return {
           ...override,
           type: selected.type,
@@ -1473,27 +1494,13 @@ export function PrintModal({
 
                 {isModelFilamentOptionsExpanded && (
                   <div id="model-filament-options" className="mt-2 space-y-3 rounded-lg bg-bambu-dark p-3">
-                    <label className="group flex cursor-pointer items-center justify-between pb-2 border-b border-bambu-dark-tertiary">
-                      <div>
-                        <span className="text-sm text-white">{t('printModal.forceColorMatch')}</span>
-                        <p className="text-xs text-bambu-gray">{t('printModal.forceColorMatchHint')}</p>
-                      </div>
-                      <input
-                        type="checkbox"
-                        checked={forceColorMatch}
-                        onChange={(event) => setForceColorMatch(event.target.checked)}
-                        className="peer sr-only"
-                      />
-                      <div className={`relative w-10 h-5 rounded-full transition-colors ${forceColorMatch ? 'bg-bambu-green' : 'bg-bambu-dark-tertiary'}`}>
-                        <div className={`absolute top-0.5 w-4 h-4 rounded-full bg-white transition-transform ${forceColorMatch ? 'translate-x-5' : 'translate-x-0.5'}`} />
-                      </div>
-                    </label>
                     <FilamentOverride
                       filamentReqs={effectiveFilamentReqs}
                       availableFilaments={effectiveAvailableFilaments ?? []}
                       overrides={filamentOverrides}
                       onChange={setFilamentOverrides}
-                      forceColorMatch={forceColorMatch}
+                      slotChecks={slotChecks}
+                      onSlotChecksChange={handleSlotChecksChange}
                       currencySymbol={currencySymbol}
                       defaultCostPerKg={defaultCostPerKg}
                       embedded
@@ -1541,30 +1548,24 @@ export function PrintModal({
                 defaultExpanded={settings?.per_printer_mapping_expanded ?? false}
                 currencySymbol={currencySymbol}
                 defaultCostPerKg={defaultCostPerKg}
-                forceColorMatch={forceColorMatch}
-                onForceColorMatchChange={setForceColorMatch}
+                slotChecks={slotChecks}
+                onSlotChecksChange={handleSlotChecksChange}
+                trayBySlot={singlePrinterMatch.trayBySlot}
+                matchError={singlePrinterMatch.isError}
               />
             )}
 
-            {/* Multiple-printer assignments have no single filament mapping
-                panel, so retain this control alongside their filament UI. */}
+            {/* Several printers have no single mapping panel: the checks are
+                per slot and apply to every printer; trays are picked per printer above. */}
             {!!effectiveFilamentReqs?.filaments?.length && !archiveDataMissing &&
-              assignmentMode !== 'model' && selectedPrinters.length !== 1 && (
-                <label className="flex items-center justify-between bg-bambu-dark rounded-lg p-3 cursor-pointer">
-                  <div>
-                    <span className="text-sm text-white">{t('printModal.forceColorMatch')}</span>
-                    <p className="text-xs text-bambu-gray">{t('printModal.forceColorMatchHint')}</p>
-                  </div>
-                  <input
-                    type="checkbox"
-                    checked={forceColorMatch}
-                    onChange={(event) => setForceColorMatch(event.target.checked)}
-                    className="peer sr-only"
+              assignmentMode !== 'model' && selectedPrinters.length > 1 && (
+                <div className="mb-4 rounded-lg bg-bambu-dark p-3">
+                  <FilamentSlotsTable
+                    reqs={effectiveFilamentReqs.filaments}
+                    slotChecks={slotChecks}
+                    onSlotChecksChange={handleSlotChecksChange}
                   />
-                  <div className={`relative w-10 h-5 rounded-full transition-colors ${forceColorMatch ? 'bg-bambu-green' : 'bg-bambu-dark-tertiary'}`}>
-                    <div className={`absolute top-0.5 w-4 h-4 rounded-full bg-white transition-transform ${forceColorMatch ? 'translate-x-5' : 'translate-x-0.5'}`} />
-                  </div>
-                </label>
+                </div>
               )}
 
             {/* Print options — always shown so the layout doesn't jump while the

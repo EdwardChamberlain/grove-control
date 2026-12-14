@@ -32,6 +32,16 @@
   materials instead. A virtual printer's queue colour match setting still sets
   the default of both checks (Match Colour and Match Finish) of the slots of
   its jobs. SQLite older than 3.35 keeps the unused columns and logs a warning.
+- Queue: the Filament Mapping panel in the print and edit queue item dialog is
+  now a table (#438) with Sliced Filament, Filament to use, Match Finish and
+  Match Colour columns. Each slot has its own Match Finish and Match Colour
+  checkbox, both on for new jobs, in every panel (one printer, several
+  printers, any printer of a model). Picking a tray by hand pins it to the slot,
+  turns the select blue and greys out the slot's checkboxes; "Use Sliced
+  Filament" (was "Use Sliced Profile") restores them. Names such as "PLA Matte
+  Ivory White" come from the shared label, and dual-nozzle printers show an [L]
+  or [R] badge after the name. The dialog no longer matches filaments itself:
+  it asks the queue's matcher, so what it shows is what the queue does.
 - Queue: one filament matcher now decides whether a job can start, why it
   waits and which tray each slot uses (#435). Material (PA-CF, PA12-CF and
   PAHT-CF are one family), the nozzle side on dual-nozzle printers, the

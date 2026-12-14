@@ -1,5 +1,6 @@
 import type { PrintQueueItem, Printer, CalibrationMode } from '../../api/client';
 import type { VariantCandidate } from './VariantCandidates';
+import type { MatchedTray, SlotChecksValue } from '../../hooks/useFilamentMatch';
 
 export type { CalibrationMode };
 export type { VariantCandidate };
@@ -222,9 +223,10 @@ export interface FilamentReqsData {
     used_meters: number;
     nozzle_id?: number;
     /** Bambu SKU code from the 3MF (e.g. `GFA01` = Bambu PLA Matte, `P4d64437`
-     *  = user custom). Used to resolve the "original" filament label in
-     *  FilamentOverride against the builtin + cloud user-preset maps. #1718. */
+     *  = user custom). */
     tray_info_idx?: string;
+    /** Display name "{family} {finish} {colour}" from the shared label resolver. */
+    label?: string;
   }>;
 }
 
@@ -239,11 +241,15 @@ export interface FilamentMappingProps {
   onManualMappingChange: (mappings: Record<number, number>) => void;
   currencySymbol: string;
   defaultCostPerKg: number;
-  /** Whether the selected filament colour must match exactly. */
-  forceColorMatch?: boolean;
-  /** Updates the job-level colour matching requirement. */
-  onForceColorMatchChange?: (enabled: boolean) => void;
+  /** Which checks a slot has on (a manual pick skips both). */
+  slotChecks: (slotId: number) => SlotChecksValue;
+  onSlotChecksChange: (slotId: number, change: Partial<SlotChecksValue>) => void;
+  /** The tray the backend matcher picks for each slot, null when none passes. */
+  trayBySlot: Map<number, MatchedTray | null>;
+  /** The backend preview failed; the panel says matching is unavailable. */
+  matchError?: boolean;
 }
+
 
 /**
  * Props for the PrintOptions component.
