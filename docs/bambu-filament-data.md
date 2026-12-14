@@ -14,10 +14,12 @@ Two pieces of data feed them for Bambu Lab filament.
 
 - colours: `resources/profiles/BBL/filament/filaments_color_codes.json`
 - preset IDs and names: the `setting_id` and `name` of the `Bambu ...` profiles listed in
-  `resources/profiles/BBL.json` (`GFSA18_05` is the preset `GFA18`)
+  `resources/profiles/BBL.json` (`GFSA18_05` is the preset `GFA18`). Orca has stray profiles whose `setting_id` belongs to another
+  preset, so the script takes the ID that most of a preset's profiles agree on, prints a warning for any
+  disagreement and exits non-zero on a tie
 
 Both are read from `https://raw.githubusercontent.com/SoftFever/OrcaSlicer/main/resources/profiles/`. The
-file's `_meta` block records the source URLs, the retrieval date, the upstream commit (empty when GitHub's
+file's `_meta` block records the source URLs, the retrieval date, the SHA-256 of the upstream colour file, the upstream commit (empty when GitHub's
 API could not be reached, as for the first import), the licence and what was trimmed: English colour
 names only, colours as upper-case `RRGGBBAA`, the colour type reduced to single, gradient or multi, and
 only Bambu Lab's own presets.
@@ -44,6 +46,8 @@ is still its own value there.
 Multi-colour and gradient rows are used only through their first colour, and only when no other row of
 the series has that RGBA (a single-colour row wins over a multi-colour one). Series that are not in the
 file (eSUN, Overture, Polymaker, the Generic presets) still use `FILAMENT_COLOUR_ROWS` and the colour
-catalogue. The default colour catalogue is only seeded into an empty table, so changes to
+catalogue. For a Bambu ID that is in the file the colour catalogue is not consulted at all, so rows a
+user added to the catalogue for a Bambu series no longer name colours for it (a colour the file does not
+have shows as a hex). The default colour catalogue is only seeded into an empty table, so changes to
 `DEFAULT_COLOR_CATALOG` do not reach existing installs; the file is shipped with the code, which is why
 Bambu names come from it.

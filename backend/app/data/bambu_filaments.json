@@ -3,10 +3,11 @@
   "description": "Bambu Lab filament colour names and preset names, trimmed from OrcaSlicer.",
   "source": "https://raw.githubusercontent.com/SoftFever/OrcaSlicer/main/resources/profiles/BBL/filament/filaments_color_codes.json",
   "presets_source": "https://raw.githubusercontent.com/SoftFever/OrcaSlicer/main/resources/profiles/BBL.json and the BBL/filament profiles it lists (setting_id, name)",
+  "source_sha256": "5af6c01befa0a3cd67b604869671ce05a1caf4df2bf473df644554ce98d559b4",
   "upstream_commit": null,
   "retrieved": "2026-12-14",
   "licence": "AGPL-3.0 (OrcaSlicer, https://github.com/SoftFever/OrcaSlicer); Grove Control is AGPL-3.0 too",
-  "trimmed": "English colour names only (other languages and fila_color_code/color_code dropped); fila_color_type mapped to single/gradient/multi; colours upper-cased as RRGGBBAA without '#'; presets limited to Bambu Lab's own ('Bambu ...') with the ID derived from setting_id",
+  "trimmed": "English colour names only (other languages and fila_color_code/color_code dropped); fila_color_type mapped to single/gradient/multi; colours upper-cased as RRGGBBAA without '#'; presets limited to Bambu Lab's own ('Bambu ...') with the ID derived from setting_id by majority vote over each preset's profiles",
   "refresh": "python scripts/update_bambu_filament_data.py"
  },
  "presets": {

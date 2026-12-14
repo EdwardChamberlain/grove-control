@@ -17,11 +17,21 @@ def test_the_file_has_the_expected_shape():
     raw = json.loads(data.DATA_FILE.read_text(encoding="utf-8"))
     assert set(raw) == {"_meta", "presets", "colours"}
     meta = raw["_meta"]
-    for key in ("source", "presets_source", "upstream_commit", "retrieved", "licence", "trimmed", "refresh"):
+    for key in (
+        "source",
+        "presets_source",
+        "source_sha256",
+        "upstream_commit",
+        "retrieved",
+        "licence",
+        "trimmed",
+        "refresh",
+    ):
         assert key in meta
     assert meta["source"].startswith("https://raw.githubusercontent.com/SoftFever/OrcaSlicer/")
     assert "AGPL" in meta["licence"]
     assert re.fullmatch(r"\d{4}-\d{2}-\d{2}", meta["retrieved"])
+    assert re.fullmatch(r"[0-9a-f]{64}", meta["source_sha256"])
     assert raw["presets"] and raw["colours"]
     for series, name in raw["presets"].items():
         assert re.fullmatch(r"GF[A-Z]\d{2}", series), series
@@ -177,3 +187,35 @@ def test_the_refresh_script_trims_orca_rows_to_the_shipped_shape():
     }
     with pytest.raises(ValueError):
         script.colours({"data": [{**raw["data"][0], "fila_color": ["#abc"]}]})
+
+
+def _script():
+    import importlib.util
+    from pathlib import Path
+
+    path = Path(__file__).resolve().parents[3] / "scripts" / "update_bambu_filament_data.py"
+    spec = importlib.util.spec_from_file_location("update_bambu_filament_data", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_the_refresh_script_votes_the_preset_id_over_stray_profiles():
+    script = _script()
+    # Orca's "Bambu PLA Basic" has three profiles that carry another preset's setting_id, and the
+    # stray one can be listed first.
+    series, warnings = script.vote("Bambu PLA Basic", ["GFSA04_01", "GFSA00_04", "GFSA00_05", "GFSA00", "GFSA04_02"])
+    assert series == "GFA00"
+    assert len(warnings) == 1 and "GFA04" in warnings[0]
+    # No disagreement, no warning.
+    assert script.vote("Bambu ABS", ["GFSB00_07", "GFSB00"]) == ("GFB00", [])
+
+
+def test_the_refresh_script_refuses_a_tie_and_an_unexpected_setting_id():
+    script = _script()
+    with pytest.raises(ValueError, match="tie"):
+        script.vote("Bambu PA-CF", ["GFSN03_01", "GFSN00_01"])
+    with pytest.raises(ValueError, match="unexpected"):
+        script.vote("Bambu X", ["P123"])
+    with pytest.raises(ValueError, match="no setting_id"):
+        script.vote("Bambu X", [])
