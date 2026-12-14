@@ -35,6 +35,7 @@ from backend.app.models.spoolman_slot_assignment import SpoolmanSlotAssignment
 from backend.app.services.filament_label import load_label_lookups, resolve_label
 from backend.app.services.filament_matcher import JobSlot, SlotMatch, build_ams_mapping, match_slots
 from backend.app.services.printer_manager import printer_manager
+from backend.app.services.queue_waiting import PRINTER_STATUS_UNAVAILABLE_MESSAGE
 
 logger = logging.getLogger(__name__)
 
@@ -46,7 +47,7 @@ REQUIREMENTS_UNAVAILABLE = "Filament requirements unavailable"
 # The same hold when the file is readable but declares no filament at all.
 NO_FILAMENT_INFO = f"{REQUIREMENTS_UNAVAILABLE}: no filament information in file"
 # Dispatch could not read the printer's status. Cleared by the next fit check.
-PRINTER_STATUS_UNAVAILABLE = "Printer status unavailable"
+PRINTER_STATUS_UNAVAILABLE = PRINTER_STATUS_UNAVAILABLE_MESSAGE
 # Every waiting reason this module writes. The queue clears only these on a successful fit, so
 # drying, nozzle, busy and other holds are left to the gates that own them.
 _FIT_REASON_PREFIXES = (MATERIAL_UNAVAILABLE_PREFIX, REQUIREMENTS_UNAVAILABLE, PRINTER_STATUS_UNAVAILABLE)
@@ -485,6 +486,8 @@ async def check_fit(db: AsyncSession, printer_id: int, slots: list[JobSlot]) -> 
     """
     if not slots:
         return no_slots_reason(slots)
+    # Not held here (the queue pass must not flag a printer that is briefly silent); only dispatch,
+    # which cannot assign trays without a status, holds with PRINTER_STATUS_UNAVAILABLE.
     if not printer_manager.get_status(printer_id):
         return None
     unmatched = unmatched_slots(printer_id, slots)
