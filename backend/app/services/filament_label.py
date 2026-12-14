@@ -10,12 +10,13 @@ It is display only: matching compares the underlying fields and never the label.
   on who asks or on what has been imported. ``tray_sub_brands`` and
   ``filament_settings_id`` are deliberately not used: they can differ between the printer
   and the 3MF for the same ID.
-- colour name: the colour-catalogue name for the hex, "Clear" for alpha 00, or the
-  ``#RRGGBB`` hex when the catalogue has no entry. Never guessed: the same hex has
-  different names in different series, so a name comes only from the catalogue rows the
-  series lists in ``FILAMENT_COLOUR_ROWS`` ("Bambu PLA Matte" takes the Bambu Lab rows for
-  "PLA Matte"). A custom or empty ID, a series with no rows, or a slot that does not match
-  on series shows the hex.
+- colour name: Bambu series are named from ``data/bambu_filaments.json`` (OrcaSlicer's colour
+  table) by exact RGBA, where the series' own name beats the generic "Clear" for alpha 00.
+  Other series use the colour-catalogue name for the hex from the rows they list in
+  ``FILAMENT_COLOUR_ROWS`` ("Overture Matte PLA" takes Overture's "PLA Matte" rows), with "Clear"
+  for alpha 00 first. Otherwise "Clear" for alpha 00, or the ``#RRGGBB`` hex. Never guessed: the
+  same hex has different names in different series, so a name comes only from the series' own
+  rows. A custom or empty ID, a series with no rows, or a colour not in them shows the hex.
 
 ``resolve_label`` is pure. The colour catalogue is read up front by
 ``load_label_lookups`` and handed in as ``LabelLookups``.
@@ -32,6 +33,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.app.models.color_catalog import ColorCatalogEntry
+from backend.app.utils import bambu_filament_data
 from backend.app.utils.filament_types import canonical_filament_type
 from backend.app.utils.preset_names import ANY_MANUFACTURER, BUILTIN_FILAMENT_NAMES, FILAMENT_COLOUR_ROWS
 
@@ -142,16 +144,25 @@ def series_name(family: str | None, tray_info_idx: str | None) -> str:
 
 
 def resolve_color(color: str | None, tray_info_idx: str | None, colors: Mapping[str, Sequence[ColorCandidate]]) -> str:
-    """Colour text: "Clear" for alpha 00, the series' catalogue name, else ``#RRGGBB``.
+    """Colour text for a series: its own name for the exact colour, else "Clear" for alpha 00, else ``#RRGGBB``.
 
-    Only an ID in the series table looks up a name, and only in that series' own catalogue rows.
+    A series with rows in the Bambu colour file (``utils/bambu_filament_data``) is named from the file by
+    exact RGBA, so the series' own name wins over the generic "Clear" ("Bambu Support For PLA/PETG" at
+    ``00000000`` is "Nature"); a colour the file does not have shows "Clear" at alpha 00, else the hex.
+    Any other ID looks a name up in the catalogue rows of ``FILAMENT_COLOUR_ROWS``, after the alpha 00 rule.
     """
     rgb, alpha = normalize_hex(color)
     if not rgb:
         return ""
+    idx = (tray_info_idx or "").strip()
+    if bambu_filament_data.has_series(idx):
+        name = bambu_filament_data.colour_name(idx, rgb, alpha)
+        if name:
+            return name
+        return CLEAR if alpha == "00" else f"#{rgb.upper()}"
     if alpha == "00":
         return CLEAR
-    name = series_color_name(colors.get(rgb, ()), FILAMENT_COLOUR_ROWS.get((tray_info_idx or "").strip()))
+    name = series_color_name(colors.get(rgb, ()), FILAMENT_COLOUR_ROWS.get(idx))
     return name or f"#{rgb.upper()}"
 
 

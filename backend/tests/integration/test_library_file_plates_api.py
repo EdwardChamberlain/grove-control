@@ -215,9 +215,10 @@ class TestFilamentRequirements:
 
         body = await self._get(async_client, lib)
 
-        # Catalogue hit, no catalogue entry, and no ID at all.
+        # A Bambu series is named from the shipped Bambu colour file, not the catalogue: the catalogue's
+        # FF0000 "Red" is not a Bambu PLA Basic colour, so it shows as a hex. Then no entry, and no ID at all.
         assert [f["label"] for f in body["filaments"]] == [
-            "Bambu PLA Basic Red",
+            "Bambu PLA Basic #FF0000",
             "Bambu PETG Basic #00FF00",
             "ABS #FFFFFF",
         ]

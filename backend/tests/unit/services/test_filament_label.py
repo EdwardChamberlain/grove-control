@@ -15,6 +15,7 @@ from backend.app.services.filament_label import (
     series_color_name,
     series_name,
 )
+from backend.app.utils import bambu_filament_data
 from backend.app.utils.preset_names import ANY_MANUFACTURER, BUILTIN_FILAMENT_NAMES, FILAMENT_COLOUR_ROWS
 
 _COLORS = {
@@ -53,17 +54,20 @@ _LOOKUPS = LabelLookups(colors=_COLORS)
         ("PLA", "", "", "PLA"),
         # Known series with no catalogue row at that hex or none for the product: the hex.
         ("PETG", "GFG99", "#FFFFFF", "Generic PETG #FFFFFF"),
-        ("PLA", "GFA11", "#000000", "Bambu PLA Aero #000000"),
+        ("PLA", "GFA11", "#123456", "Bambu PLA Aero #123456"),
+        ("PLA", "GFA11", "#000000", "Bambu PLA Aero Black"),
         ("PLA", "GFL05", "#FFFFFF", "Overture Matte PLA Overture White"),
         # Alpha 00 is clear, whatever the RGB, for known, unknown and empty IDs.
         ("PETG", "GFG00", "FFFFFF00", "Bambu PETG Basic Clear"),
         ("PETG", "GFG00", "00000000", "Bambu PETG Basic Clear"),
         ("PLA", "P1234", "00000000", "PLA P1234 Clear"),
         ("PLA", "", "00000000", "PLA Clear"),
-        # No catalogue entry: the hex. 3MF Bambu Gold differs from the catalogue's.
-        ("PLA", "GFA05", "#E5B03D", "Bambu PLA Silk #E5B03D"),
-        ("PLA", "GFA05", "E5B03DFF", "Bambu PLA Silk #E5B03D"),
-        ("PLA", "GFA05", "#F4A925", "Bambu PLA Silk Gold"),
+        # Bambu series are named from the Bambu colour file by exact RGBA: Silk Gold is E5B03D, and
+        # the Silk+ gold (F4A925) is a different series' colour, so it is only a hex here.
+        ("PLA", "GFA05", "#E5B03D", "Bambu PLA Silk Gold"),
+        ("PLA", "GFA05", "E5B03DFF", "Bambu PLA Silk Gold"),
+        ("PLA", "GFA05", "#F4A925", "Bambu PLA Silk #F4A925"),
+        ("PLA", "GFA06", "#F4A925", "Bambu PLA Silk+ Gold"),
         # Hex must be exactly 6 digits (or 8 with alpha); anything else is no colour.
         ("PLA", "GFA01", "#GGGGGG", "Bambu PLA Matte"),
         ("PLA", "GFA01", "FFFFFF0", "Bambu PLA Matte"),
@@ -130,30 +134,12 @@ def test_a_default_row_beats_a_custom_row_of_the_same_manufacturer_and_material(
 
 
 _EXPECTED_KEYS = {
-    "GFA00": ("Bambu Lab", "PLA Basic"),
-    "GFA01": ("Bambu Lab", "PLA Matte"),
-    "GFA02": ("Bambu Lab", "PLA Metal"),
-    "GFA05": ("Bambu Lab", "PLA Silk"),
-    "GFA07": ("Bambu Lab", "PLA Marble"),
-    "GFA08": ("Bambu Lab", "PLA Sparkle"),
-    "GFA09": ("Bambu Lab", "PLA Tough"),
-    "GFA12": ("Bambu Lab", "PLA Glow"),
-    "GFA15": ("Bambu Lab", "PLA Galaxy"),
-    "GFA16": ("Bambu Lab", "PLA Wood"),
-    "GFA50": ("Bambu Lab", "PLA-CF"),
-    "GFB00": ("Bambu Lab", "ABS"),
-    "GFB01": ("Bambu Lab", "ASA"),
-    "GFG01": ("Bambu Lab", "PETG Translucent"),
-    "GFG02": ("Bambu Lab", "PETG HF"),
-    "GFG50": ("Bambu Lab", "PETG-CF"),
     "GFG99": (ANY_MANUFACTURER, "PETG"),
     "GFL01": ("Polymaker", "PolyTerra PLA"),
     "GFL03": ("eSUN", "PLA+"),
     "GFL04": ("Overture", "PLA"),
     "GFL05": ("Overture", "PLA Matte"),
     "GFL99": (ANY_MANUFACTURER, "PLA"),
-    "GFN04": ("Bambu Lab", "PAHT-CF"),
-    "GFU01": ("Bambu Lab", "TPU 95A"),
 }
 
 
@@ -197,8 +183,6 @@ _NO_SERIES = {
     ("3DXTECH", "Carbon Fiber PLA"),
     ("3DXTECH", "ECOMAX PLA"),
     ("3DXTECH", "rPETG"),
-    ("Bambu Lab", "PLA Translucent"),
-    ("Bambu Lab", "TPU 90A"),
     ("ColorFabb", "PLA/PHA"),
     ("ColorFabb", "XT"),
     ("Creality", "Hyper PLA"),
@@ -246,12 +230,35 @@ _NO_SERIES = {
     ("eSUN", "PLA-ST"),
     ("eSUN", "Pro PLA+"),
 }
-# Not claimed because the series it could belong to is not verified: the catalogue says "Support"
-# and the preset names ("Bambu Support For PLA", "Bambu PVA") do not say the same thing.
-_AMBIGUOUS = {
-    ("Bambu Lab", "PLA Support"),
-    ("Bambu Lab", "PVA Support"),
+# Bambu Lab catalogue groups that no FILAMENT_COLOUR_ROWS key claims, on purpose: their series is named
+# from the shipped Bambu colour file (data/bambu_filaments.json) by exact RGBA, never from the catalogue.
+# Group material -> the series ID the file names it under. The catalogue says "PLA Support"/"PVA Support";
+# the file's series are "Bambu Support For PLA" and "Bambu PVA".
+_NAMED_FROM_FILE = {
+    "ABS": "GFB00",
+    "ASA": "GFB01",
+    "PAHT-CF": "GFN04",
+    "PETG HF": "GFG02",
+    "PETG Translucent": "GFG01",
+    "PETG-CF": "GFG50",
+    "PLA Basic": "GFA00",
+    "PLA Galaxy": "GFA15",
+    "PLA Glow": "GFA12",
+    "PLA Marble": "GFA07",
+    "PLA Matte": "GFA01",
+    "PLA Metal": "GFA02",
+    "PLA Silk": "GFA05",
+    "PLA Sparkle": "GFA08",
+    "PLA Support": "GFS02",
+    "PLA Tough": "GFA09",
+    "PLA Translucent": "GFA17",
+    "PLA Wood": "GFA16",
+    "PLA-CF": "GFA50",
+    "PVA Support": "GFS04",
+    "TPU 90A": "GFU03",
+    "TPU 95A": "GFU01",
 }
+_FROM_FILE = {("Bambu Lab", material) for material in _NAMED_FROM_FILE}
 
 
 def _claimed_groups() -> set[tuple[str, str]]:
@@ -266,11 +273,20 @@ def _claimed_groups() -> set[tuple[str, str]]:
 def test_every_catalogue_group_is_claimed_or_listed_as_unclaimed():
     groups = {(m, mat) for m, _n, _h, mat in DEFAULT_COLOR_CATALOG}
     claimed = _claimed_groups()
-    listed = _NO_SERIES | _AMBIGUOUS
+    listed = _NO_SERIES | _FROM_FILE
     assert not groups - claimed - listed, f"catalogue groups with no series: {sorted(groups - claimed - listed)}"
     # A listed group that is claimed, or that is not in the catalogue, is a stale entry.
     assert not listed & claimed, sorted(listed & claimed)
     assert not listed - groups, sorted(listed - groups)
+    # Every Bambu Lab group is either named from the file (its series has colour rows there) or has no series.
+    assert {g for g in groups if g[0] == "Bambu Lab"} <= _FROM_FILE | _NO_SERIES
+
+
+@pytest.mark.parametrize(("material", "idx"), sorted(_NAMED_FROM_FILE.items()))
+def test_a_bambu_group_named_from_the_file_has_a_series_with_rows_there(material, idx):
+    assert bambu_filament_data.has_series(idx)
+    assert FILAMENT_COLOUR_ROWS[idx] is None  # the catalogue is not consulted for it
+    assert BUILTIN_FILAMENT_NAMES[idx].startswith("Bambu ")
 
 
 def test_generic_pla_and_petg_keep_naming_colours_from_any_manufacturer():
@@ -298,7 +314,6 @@ def test_generic_pla_and_petg_keep_naming_colours_from_any_manufacturer():
         ("GFL04", "PLA", "Overture"),
         ("GFL05", "PLA Matte", "Overture"),
         ("GFL01", "PolyTerra PLA", "Polymaker"),
-        ("GFN04", "PAHT-CF", "Bambu Lab"),
     ],
 )
 def test_third_party_and_awkward_series_point_at_their_own_rows(idx, material, manufacturer):
@@ -321,6 +336,7 @@ def _possible_labels(idx: str) -> set[str]:
     """Every label a built-in ID can render: with each catalogue colour name, with a hex and bare."""
     name = BUILTIN_FILAMENT_NAMES[idx]
     colours = {"#000000", "#FFFFFF", "Clear", ""}
+    colours |= {row["name"] for row in bambu_filament_data.load()["colours"].get(idx, [])}
     for manufacturer, colour, _hex, material in DEFAULT_COLOR_CATALOG:
         if series_color_name([ColorCandidate(colour, manufacturer, material, True)], FILAMENT_COLOUR_ROWS[idx]):
             colours.add(colour)
@@ -388,11 +404,13 @@ async def test_colour_lookup_and_same_label_for_tray_and_slot(db_session):
         # Whatever family is reported, the ID decides: "PLA" no longer hides the CF row.
         ("PLA", "GFA50", "#951E23", "Bambu PLA-CF Burgundy Red"),
         # The known PAHT-CF gap is closed: the family collapses to PA-CF but the series does not.
-        ("PAHT-CF", "GFN04", "#1A1A1A", "Bambu PAHT-CF Black"),
-        ("PA-CF", "GFN04", "1A1A1AFF", "Bambu PAHT-CF Black"),
-        # No catalogue rows for ASA-CF, so the hex shows.
-        ("ASA-CF", "GFB51", "#000000", "Bambu ASA-CF #000000"),
-        # A different product: no rows at this hex for it.
+        ("PAHT-CF", "GFN04", "#000000", "Bambu PAHT-CF Black"),
+        ("PA-CF", "GFN04", "000000FF", "Bambu PAHT-CF Black"),
+        # The catalogue's 1A1A1A is not a colour of the Bambu file: the hex.
+        ("PA-CF", "GFN04", "#1A1A1A", "Bambu PAHT-CF #1A1A1A"),
+        # ASA-CF now has rows (the Bambu colour file).
+        ("ASA-CF", "GFB51", "#000000", "Bambu ASA-CF Black"),
+        # A series with no rows in the file: no name at this hex for it.
         ("PA-CF", "GFN03", "#1A1A1A", "Bambu PA-CF #1A1A1A"),
     ],
 )

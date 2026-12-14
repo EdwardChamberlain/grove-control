@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Filament labels: Bambu Lab filament is now named from a shipped copy of OrcaSlicer's
+  Bambu colour table (#455). New series: Bambu PLA Lite, Tough+, Translucent, Pure, PETG Matte
+  and TPU 90A/85A. Silk+, the Support filaments, PVA and TPU 95A HF now name their colours, so a
+  Bambu Support For PLA/PETG tray at `00000000` reads "Nature" instead of "Clear", Silk gold reads
+  "Gold" and Support For PLA white reads "White". The colour is looked up by exact RGBA for the
+  series, which beats the generic "Clear" for alpha 00. Matching is unchanged. Some names follow
+  Bambu's spelling (for example "Blue Gray" for "Blue Grey").
 - Queue: the printer card's "Next in queue" and its count now show exactly the
   jobs dispatch would consider for that printer (#451). The backend decides,
   with the same fit check as dispatch on the printer's live trays (nozzle,
