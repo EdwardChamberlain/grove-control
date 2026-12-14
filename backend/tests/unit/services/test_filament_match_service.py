@@ -13,6 +13,7 @@ from backend.app.services import filament_match_service as svc
 from backend.app.services.filament_match_service import (
     MATERIAL_UNAVAILABLE_PREFIX,
     NO_FILAMENT_INFO,
+    NOZZLE_UNAVAILABLE_PREFIX,
     PRINTER_STATUS_UNAVAILABLE,
     REQUIREMENTS_UNAVAILABLE,
     assign_trays,
@@ -64,10 +65,11 @@ def _slot(slot_id=1, *, finish=False, colour=True, color="#FF0000", pin=None, ty
 
 
 class TestIsFitReason:
-    def test_only_the_material_hold_is_a_fit_reason(self):
+    def test_only_the_job_fit_holds_are_fit_reasons(self):
         assert is_fit_reason(f"{MATERIAL_UNAVAILABLE_PREFIX} PLA")
+        assert is_fit_reason(f"{NOZZLE_UNAVAILABLE_PREFIX} 0.6 mm")
         assert is_fit_reason(REQUIREMENTS_UNAVAILABLE)
-        for other in (None, "", "Waiting for AMS drying to complete", "Nozzle not available: 0.6", "Busy: P1"):
+        for other in (None, "", "Waiting for AMS drying to complete", "Busy: P1"):
             assert not is_fit_reason(other)
 
 

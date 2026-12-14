@@ -28,7 +28,7 @@ from backend.app.services.print_scheduler import PrintScheduler
 
 
 def _item(waiting_reason=None):
-    return SimpleNamespace(id=1, waiting_reason=waiting_reason, ams_mapping=None)
+    return SimpleNamespace(id=1, waiting_reason=waiting_reason, ams_mapping=None, target_model=None)
 
 
 @pytest.mark.parametrize(
@@ -37,7 +37,7 @@ def _item(waiting_reason=None):
         ("Material not available: PLA", True),
         ("Filament requirements unavailable", True),
         ("Waiting for AMS drying to complete", False),
-        ("Nozzle not available: 0.6 mm", False),
+        ("Nozzle not available: 0.6 mm", True),
         ("Waiting for printer reservation on P1", False),
         (None, True),
     ],

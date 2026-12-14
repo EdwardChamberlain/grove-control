@@ -52,15 +52,31 @@ no longer fits, the slot has no tray: the job waits and is never silently
 matched to another tray. The print dialog preview uses the same function and
 the same rule.
 
+**Nozzle diameter** is checked first, before any material, because it is a
+property of the printer and not of a tray. The size the file was sliced for
+must be mounted or sit in an H2C rack position, compared by equality after
+rounding both sizes to 0.01 mm (0.45 mm is not 0.4 mm). On a dual-nozzle
+printer either mounted nozzle passes. A file with no sliced size, or a printer
+that has not reported its nozzles, never holds a job. If the nozzle is not fitted,
+the job waits, still pending, with `Nozzle not available: 0.4 mm`, and the
+hold clears when a matching nozzle is fitted. It is shown even while the printer
+is busy, and a printer that cannot take the job is not powered on for it. A job for a model rather than
+one printer is only offered printers that have the nozzle, and the message is
+shown only when none of them do. A job pinned to one printer waits until the
+nozzle is fitted.
+
 **The queue checks compatibility; dispatch assigns.** Each scheduler pass asks
-one question: can this printer give every slot a tray? If not, the job waits
+one question: can this printer take the job, and can it give every slot a
+tray? If the nozzle is fine but a slot has no tray, the job waits
 with `Material not available: <material finish colour>` (plus `(Left Nozzle)`
 or `(Right Nozzle)` on dual-nozzle printers). A check that is turned off for
 that slot is left out of the name. The message does not say which check
 failed. The queue never stores a tray assignment. When the job is dispatched,
 the trays are chosen from what is loaded at that moment. If a slot no longer
-has a tray (a spool was swapped meanwhile) the job goes back to the queue,
-pending and held with the same message; it is not a failed print.
+has a tray (a spool was swapped meanwhile), or the nozzle was changed, the job
+goes back to the queue, pending and held with the same message; it is not a
+failed print. After a chamber heat soak this is a plain hold: the heaters are
+switched off but the job needs no manual start and shows no error.
 
 A missing per-slot flag means the check is on, and a new queue item's missing
 `force_finish_match` is on whatever the colour flag says. A job without

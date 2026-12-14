@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- Queue: a job sliced for a nozzle size that is not fitted is now held in the
+  queue with "Nozzle not available: 0.4 mm" instead of failing when it reaches
+  the printer (#436). It is the first step of the same fit check as the
+  material, so it is also checked at dispatch, where the job returns to the
+  queue held. The hold clears once a matching mounted or H2C rack nozzle is
+  fitted. A job for a model, rather than one printer, only goes to printers
+  that have the nozzle. Sizes are compared exactly after rounding to 0.01 mm,
+  so a 0.45 mm nozzle no longer counts as 0.4 mm. A job pinned to one printer
+  waits until the nozzle is fitted.
 - Queue: one filament matcher now decides whether a job can start, why it
   waits and which tray each slot uses (#435). Material (PA-CF, PA12-CF and
   PAHT-CF are one family), the nozzle side on dual-nozzle printers, the
