@@ -3,14 +3,14 @@
 The scheduler used to own this logic (`PrintScheduler._get_filament_requirements`)
 because it ran during dispatch decisions. Extracted here so the VP queue-mode
 write path can use the same parser to populate `filament_overrides` /
-`required_filament_types` at upload time (#1188 — Grove Control was creating queue
+per-slot `filament_overrides` at upload time (#1188 — Grove Control was creating queue
 items with no filament fields, which made the scheduler fall through to
 model-only matching and dispatch onto whatever printer happened to be free
 regardless of loaded colour).
 
 The shape returned here matches the `filament_overrides` JSON shape the
-scheduler validates against, minus the `force_color_match` / `force_finish_match` flags — callers
-add that themselves based on their own setting.
+scheduler validates against, minus the `force_color_match` / `force_finish_match` flags, which
+`build_queue_filament_overrides` adds.
 """
 
 from __future__ import annotations
@@ -117,16 +117,13 @@ def build_queue_filament_overrides(
     requirements: list[dict],
     provided_overrides: list[dict] | None = None,
     *,
-    force_color_match: bool = True,
+    default_match: bool = True,
 ) -> list[dict]:
     """Merge source requirements with client overrides for queue persistence.
 
-    Exact colour matching is the safe default. Clients may opt out globally
-    with ``force_color_match=False`` or per slot by explicitly providing
-    ``force_color_match: false``. Explicit per-slot values always win.
-
-    ``force_finish_match`` is its own flag and is on unless the client turns it off for the
-    slot, so both flags are always persisted.
+    Both ``force_color_match`` and ``force_finish_match`` are persisted for every slot. A slot the
+    client does not set takes ``default_match`` for both flags (on, unless the caller is a virtual
+    printer whose ``queue_force_color_match`` setting is off); a value the client sets always wins.
     """
     provided_by_slot = {
         override.get("slot_id"): override
@@ -164,10 +161,10 @@ def build_queue_filament_overrides(
                 f"{sliced_type or 'unknown'} to {filament_type}"
             )
 
-        provided_force_color_match = provided.get("force_color_match", force_color_match)
+        provided_force_color_match = provided.get("force_color_match", default_match)
         if type(provided_force_color_match) is not bool:
             raise ValueError(f"Filament slot {slot_id} force_color_match must be a boolean")
-        provided_force_finish_match = provided.get("force_finish_match", True)
+        provided_force_finish_match = provided.get("force_finish_match", default_match)
         if type(provided_force_finish_match) is not bool:
             raise ValueError(f"Filament slot {slot_id} force_finish_match must be a boolean")
 

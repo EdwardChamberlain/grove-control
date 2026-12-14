@@ -125,7 +125,7 @@ class TestPrinterTargetedJobs:
         await env.run()
 
         assert env.dispatched == [item.id]
-        assert (await env.get(item)).ams_mapping is None, "the queue assigns nothing; dispatch picks the trays"
+        assert not hasattr(await env.get(item), "ams_mapping"), "the queue stores no tray assignment"
 
     async def test_future_and_manual_items_wait(self, env, printer_factory):
         printer = await printer_factory()

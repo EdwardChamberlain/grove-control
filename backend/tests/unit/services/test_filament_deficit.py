@@ -101,13 +101,11 @@ async def _queue_item(
     *,
     printer_id: int | None,
     archive: PrintArchive | None,
-    ams_mapping: list[int] | None,
     plate_id: int | None = None,
 ) -> PrintQueueItem:
     item = PrintQueueItem(
         printer_id=printer_id,
         archive_id=archive.id if archive else None,
-        ams_mapping=json.dumps(ams_mapping) if ams_mapping is not None else None,
         plate_id=plate_id,
         status="pending",
         manual_start=True,
@@ -130,10 +128,10 @@ class TestFilamentDeficit:
         )
         spool = await _spool(db_session, label_weight=1000, weight_used=970.0)  # 30g left
         await _assign(db_session, printer_id=printer.id, spool_id=spool.id, ams_id=0, tray_id=0)
-        item = await _queue_item(db_session, printer_id=printer.id, archive=archive, ams_mapping=[0])
+        item = await _queue_item(db_session, printer_id=printer.id, archive=archive)
 
         with patch("backend.app.services.filament_deficit.app_settings.base_dir", Path("/")):
-            deficit = await compute_deficit_for_queue_item(db_session, item)
+            deficit = await compute_deficit_for_queue_item(db_session, item, mapping=[0])
 
         assert len(deficit) == 1
         assert isinstance(deficit[0], FilamentDeficit)
@@ -143,7 +141,7 @@ class TestFilamentDeficit:
         assert deficit[0].filament_type == "PLA"
 
     @pytest.mark.asyncio
-    async def test_explicit_mapping_is_used_instead_of_the_stored_one(self, db_session, printer_factory, tmp_path):
+    async def test_the_given_mapping_is_the_one_checked(self, db_session, printer_factory, tmp_path):
         """The scheduler passes the trays dispatch would pick; the queue stores none."""
         printer = await printer_factory()
         archive = await _setup_archive_3mf(
@@ -153,7 +151,7 @@ class TestFilamentDeficit:
         )
         light = await _spool(db_session, label_weight=1000, weight_used=970.0)  # 30g left
         await _assign(db_session, printer_id=printer.id, spool_id=light.id, ams_id=0, tray_id=1)
-        item = await _queue_item(db_session, printer_id=printer.id, archive=archive, ams_mapping=None)
+        item = await _queue_item(db_session, printer_id=printer.id, archive=archive)
 
         with patch("backend.app.services.filament_deficit.app_settings.base_dir", Path("/")):
             deficit = await compute_deficit_for_queue_item(db_session, item, mapping=[1])
@@ -172,23 +170,23 @@ class TestFilamentDeficit:
         )
         spool = await _spool(db_session, label_weight=1000, weight_used=200.0)  # 800g left
         await _assign(db_session, printer_id=printer.id, spool_id=spool.id, ams_id=0, tray_id=0)
-        item = await _queue_item(db_session, printer_id=printer.id, archive=archive, ams_mapping=[0])
+        item = await _queue_item(db_session, printer_id=printer.id, archive=archive)
 
         with patch("backend.app.services.filament_deficit.app_settings.base_dir", Path("/")):
-            deficit = await compute_deficit_for_queue_item(db_session, item)
+            deficit = await compute_deficit_for_queue_item(db_session, item, mapping=[0])
 
         assert deficit == []
 
     @pytest.mark.asyncio
-    async def test_returns_empty_when_ams_mapping_missing(self, db_session, printer_factory, tmp_path):
-        """No mapping yet = scheduler hasn't decided which slot maps where."""
+    async def test_returns_empty_when_no_mapping_is_given(self, db_session, printer_factory, tmp_path):
+        """No mapping given = no slot to tray assignment to check."""
         printer = await printer_factory()
         archive = await _setup_archive_3mf(
             db_session,
             tmp_path,
             [{"id": "1", "type": "PLA", "color": "#FFFFFF", "used_g": "100.0"}],
         )
-        item = await _queue_item(db_session, printer_id=printer.id, archive=archive, ams_mapping=None)
+        item = await _queue_item(db_session, printer_id=printer.id, archive=archive)
 
         with patch("backend.app.services.filament_deficit.app_settings.base_dir", Path("/")):
             deficit = await compute_deficit_for_queue_item(db_session, item)
@@ -203,10 +201,10 @@ class TestFilamentDeficit:
             tmp_path,
             [{"id": "1", "type": "PLA", "color": "#FFFFFF", "used_g": "100.0"}],
         )
-        item = await _queue_item(db_session, printer_id=None, archive=archive, ams_mapping=[0])
+        item = await _queue_item(db_session, printer_id=None, archive=archive)
 
         with patch("backend.app.services.filament_deficit.app_settings.base_dir", Path("/")):
-            deficit = await compute_deficit_for_queue_item(db_session, item)
+            deficit = await compute_deficit_for_queue_item(db_session, item, mapping=[0])
 
         assert deficit == []
 
@@ -221,12 +219,12 @@ class TestFilamentDeficit:
         )
         spool = await _spool(db_session, label_weight=1000, weight_used=970.0)
         await _assign(db_session, printer_id=printer.id, spool_id=spool.id)
-        item = await _queue_item(db_session, printer_id=printer.id, archive=archive, ams_mapping=[0])
+        item = await _queue_item(db_session, printer_id=printer.id, archive=archive)
         db_session.add(Settings(key="disable_filament_warnings", value="true"))
         await db_session.commit()
 
         with patch("backend.app.services.filament_deficit.app_settings.base_dir", Path("/")):
-            deficit = await compute_deficit_for_queue_item(db_session, item)
+            deficit = await compute_deficit_for_queue_item(db_session, item, mapping=[0])
 
         assert deficit == []
 
@@ -239,10 +237,10 @@ class TestFilamentDeficit:
             tmp_path,
             [{"id": "1", "type": "PLA", "color": "#FFFFFF", "used_g": "100.0"}],
         )
-        item = await _queue_item(db_session, printer_id=printer.id, archive=archive, ams_mapping=[0])
+        item = await _queue_item(db_session, printer_id=printer.id, archive=archive)
 
         with patch("backend.app.services.filament_deficit.app_settings.base_dir", Path("/")):
-            deficit = await compute_deficit_for_queue_item(db_session, item)
+            deficit = await compute_deficit_for_queue_item(db_session, item, mapping=[0])
 
         assert deficit == []
 
@@ -258,9 +256,9 @@ class TestFilamentDeficit:
         db_session.add(archive)
         await db_session.commit()
         await db_session.refresh(archive)
-        item = await _queue_item(db_session, printer_id=printer.id, archive=archive, ams_mapping=[0])
+        item = await _queue_item(db_session, printer_id=printer.id, archive=archive)
 
-        deficit = await compute_deficit_for_queue_item(db_session, item)
+        deficit = await compute_deficit_for_queue_item(db_session, item, mapping=[0])
 
         assert deficit == []
 
@@ -280,15 +278,10 @@ class TestFilamentDeficit:
         shorted = await _spool(db_session, label_weight=1000, weight_used=950.0)  # 50g
         await _assign(db_session, printer_id=printer.id, spool_id=plenty.id, ams_id=0, tray_id=0)
         await _assign(db_session, printer_id=printer.id, spool_id=shorted.id, ams_id=0, tray_id=1)
-        item = await _queue_item(
-            db_session,
-            printer_id=printer.id,
-            archive=archive,
-            ams_mapping=[0, 1],  # slot 1 -> tray 0, slot 2 -> tray 1
-        )
+        item = await _queue_item(db_session, printer_id=printer.id, archive=archive)
 
         with patch("backend.app.services.filament_deficit.app_settings.base_dir", Path("/")):
-            deficit = await compute_deficit_for_queue_item(db_session, item)
+            deficit = await compute_deficit_for_queue_item(db_session, item, mapping=[0, 1])
 
         assert [d.slot_id for d in deficit] == [2]
         assert deficit[0].remaining_grams == 50.0
@@ -350,19 +343,14 @@ class TestFilamentDeficitBackupAware:
         peer = await _spool(db_session, label_weight=1000, weight_used=500.0, slicer_filament="GFA00")
         await _assign(db_session, printer_id=printer.id, spool_id=short.id, ams_id=0, tray_id=0)
         await _assign(db_session, printer_id=printer.id, spool_id=peer.id, ams_id=1, tray_id=0)
-        item = await _queue_item(
-            db_session,
-            printer_id=printer.id,
-            archive=archive,
-            ams_mapping=[0],
-        )
+        item = await _queue_item(db_session, printer_id=printer.id, archive=archive)
 
         patches = TestFilamentDeficitBackupAware._patch_status(printer_id=printer.id, backup_on=True, model="X1C")
         with patch("backend.app.services.filament_deficit.app_settings.base_dir", Path("/")):
             for p in patches:
                 p.start()
             try:
-                deficit = await compute_deficit_for_queue_item(db_session, item)
+                deficit = await compute_deficit_for_queue_item(db_session, item, mapping=[0])
             finally:
                 for p in patches:
                     p.stop()
@@ -384,19 +372,14 @@ class TestFilamentDeficitBackupAware:
         b = await _spool(db_session, label_weight=1000, weight_used=700.0, slicer_filament="GFA00")  # 300g
         await _assign(db_session, printer_id=printer.id, spool_id=a.id, ams_id=0, tray_id=0)
         await _assign(db_session, printer_id=printer.id, spool_id=b.id, ams_id=1, tray_id=0)
-        item = await _queue_item(
-            db_session,
-            printer_id=printer.id,
-            archive=archive,
-            ams_mapping=[0],
-        )
+        item = await _queue_item(db_session, printer_id=printer.id, archive=archive)
 
         patches = TestFilamentDeficitBackupAware._patch_status(printer_id=printer.id, backup_on=True, model="X1C")
         with patch("backend.app.services.filament_deficit.app_settings.base_dir", Path("/")):
             for p in patches:
                 p.start()
             try:
-                deficit = await compute_deficit_for_queue_item(db_session, item)
+                deficit = await compute_deficit_for_queue_item(db_session, item, mapping=[0])
             finally:
                 for p in patches:
                     p.stop()
@@ -421,19 +404,14 @@ class TestFilamentDeficitBackupAware:
         peer = await _spool(db_session, label_weight=1000, weight_used=500.0, color="#000000", slicer_filament="GFA00")
         await _assign(db_session, printer_id=printer.id, spool_id=short.id, ams_id=0, tray_id=0)
         await _assign(db_session, printer_id=printer.id, spool_id=peer.id, ams_id=1, tray_id=0)
-        item = await _queue_item(
-            db_session,
-            printer_id=printer.id,
-            archive=archive,
-            ams_mapping=[0],
-        )
+        item = await _queue_item(db_session, printer_id=printer.id, archive=archive)
 
         patches = TestFilamentDeficitBackupAware._patch_status(printer_id=printer.id, backup_on=True, model="X1C")
         with patch("backend.app.services.filament_deficit.app_settings.base_dir", Path("/")):
             for p in patches:
                 p.start()
             try:
-                deficit = await compute_deficit_for_queue_item(db_session, item)
+                deficit = await compute_deficit_for_queue_item(db_session, item, mapping=[0])
             finally:
                 for p in patches:
                     p.stop()
@@ -458,19 +436,14 @@ class TestFilamentDeficitBackupAware:
         peer = await _spool(db_session, label_weight=1000, weight_used=500.0, slicer_filament="GFA00")
         await _assign(db_session, printer_id=printer.id, spool_id=short.id, ams_id=0, tray_id=0)
         await _assign(db_session, printer_id=printer.id, spool_id=peer.id, ams_id=1, tray_id=0)
-        item = await _queue_item(
-            db_session,
-            printer_id=printer.id,
-            archive=archive,
-            ams_mapping=[0],
-        )
+        item = await _queue_item(db_session, printer_id=printer.id, archive=archive)
 
         patches = TestFilamentDeficitBackupAware._patch_status(printer_id=printer.id, backup_on=False, model="X1C")
         with patch("backend.app.services.filament_deficit.app_settings.base_dir", Path("/")):
             for p in patches:
                 p.start()
             try:
-                deficit = await compute_deficit_for_queue_item(db_session, item)
+                deficit = await compute_deficit_for_queue_item(db_session, item, mapping=[0])
             finally:
                 for p in patches:
                     p.stop()
@@ -494,12 +467,7 @@ class TestFilamentDeficitBackupAware:
         # AMS 0 is on extruder 0 (right). AMS 1 is on extruder 1 (left).
         await _assign(db_session, printer_id=printer.id, spool_id=short.id, ams_id=0, tray_id=0)
         await _assign(db_session, printer_id=printer.id, spool_id=peer_other_side.id, ams_id=1, tray_id=0)
-        item = await _queue_item(
-            db_session,
-            printer_id=printer.id,
-            archive=archive,
-            ams_mapping=[0],
-        )
+        item = await _queue_item(db_session, printer_id=printer.id, archive=archive)
 
         patches = TestFilamentDeficitBackupAware._patch_status(
             printer_id=printer.id,
@@ -511,7 +479,7 @@ class TestFilamentDeficitBackupAware:
             for p in patches:
                 p.start()
             try:
-                deficit = await compute_deficit_for_queue_item(db_session, item)
+                deficit = await compute_deficit_for_queue_item(db_session, item, mapping=[0])
             finally:
                 for p in patches:
                     p.stop()
@@ -538,19 +506,14 @@ class TestFilamentDeficitBackupAware:
         peer_no_preset = await _spool(db_session, label_weight=1000, weight_used=500.0)
         await _assign(db_session, printer_id=printer.id, spool_id=short.id, ams_id=0, tray_id=0)
         await _assign(db_session, printer_id=printer.id, spool_id=peer_no_preset.id, ams_id=1, tray_id=0)
-        item = await _queue_item(
-            db_session,
-            printer_id=printer.id,
-            archive=archive,
-            ams_mapping=[0],
-        )
+        item = await _queue_item(db_session, printer_id=printer.id, archive=archive)
 
         patches = TestFilamentDeficitBackupAware._patch_status(printer_id=printer.id, backup_on=True, model="X1C")
         with patch("backend.app.services.filament_deficit.app_settings.base_dir", Path("/")):
             for p in patches:
                 p.start()
             try:
-                deficit = await compute_deficit_for_queue_item(db_session, item)
+                deficit = await compute_deficit_for_queue_item(db_session, item, mapping=[0])
             finally:
                 for p in patches:
                     p.stop()
@@ -581,19 +544,14 @@ class TestFilamentDeficitBackupAware:
         )
         await _assign(db_session, printer_id=printer.id, spool_id=short.id, ams_id=0, tray_id=0)
         await _assign(db_session, printer_id=printer.id, spool_id=peer_diff_color.id, ams_id=1, tray_id=0)
-        item = await _queue_item(
-            db_session,
-            printer_id=printer.id,
-            archive=archive,
-            ams_mapping=[0],
-        )
+        item = await _queue_item(db_session, printer_id=printer.id, archive=archive)
 
         patches = TestFilamentDeficitBackupAware._patch_status(printer_id=printer.id, backup_on=True, model="X1C")
         with patch("backend.app.services.filament_deficit.app_settings.base_dir", Path("/")):
             for p in patches:
                 p.start()
             try:
-                deficit = await compute_deficit_for_queue_item(db_session, item)
+                deficit = await compute_deficit_for_queue_item(db_session, item, mapping=[0])
             finally:
                 for p in patches:
                     p.stop()
@@ -620,19 +578,14 @@ class TestFilamentDeficitBackupAware:
         )
         await _assign(db_session, printer_id=printer.id, spool_id=short.id, ams_id=0, tray_id=0)
         await _assign(db_session, printer_id=printer.id, spool_id=peer.id, ams_id=1, tray_id=0)
-        item = await _queue_item(
-            db_session,
-            printer_id=printer.id,
-            archive=archive,
-            ams_mapping=[0],
-        )
+        item = await _queue_item(db_session, printer_id=printer.id, archive=archive)
 
         patches = TestFilamentDeficitBackupAware._patch_status(printer_id=printer.id, backup_on=True, model="X1C")
         with patch("backend.app.services.filament_deficit.app_settings.base_dir", Path("/")):
             for p in patches:
                 p.start()
             try:
-                deficit = await compute_deficit_for_queue_item(db_session, item)
+                deficit = await compute_deficit_for_queue_item(db_session, item, mapping=[0])
             finally:
                 for p in patches:
                     p.stop()

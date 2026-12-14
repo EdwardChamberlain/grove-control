@@ -2186,7 +2186,6 @@ export interface PrintQueueItem {
   printer_id: number | null;  // null = unassigned
   target_model: string | null;  // Target printer model for model-based assignment
   target_location: string | null;  // Target location filter for model-based assignment
-  required_filament_types: string[] | null;  // Required filament types for model-based assignment
   waiting_reason: string | null;  // Why a model-based job hasn't started yet
   // False while the wait clears by itself (printer busy, upload slot, AMS
   // drying), so the queue only highlights jobs a person has to act on.
@@ -2222,9 +2221,7 @@ export interface PrintQueueItem {
   // start route when skip_filament_check=true, or at queue creation if
   // PrintModal's deficit warning was acknowledged.
   skip_filament_check: boolean;
-  ams_mapping: number[] | null;  // AMS slot mapping for multi-color prints
-  filament_overrides: Array<{ slot_id: number; type: string; color: string; color_name?: string; force_color_match?: boolean; force_finish_match?: boolean; pinned_tray_id?: number }> | null;  // Per-slot filament requirements and force-colour preferences
-  force_color_match: boolean;  // Queue-level fail-closed preference
+  filament_overrides: Array<{ slot_id: number; type: string; color: string; color_name?: string; force_color_match?: boolean; force_finish_match?: boolean; pinned_tray_id?: number }> | null;  // Per-slot filament settings (flags, manual tray pick)
   plate_id: number | null;  // Plate ID for multi-plate 3MF files
   // Print options
   bed_levelling: CalibrationMode;
@@ -2273,7 +2270,6 @@ export interface PrintQueueItemCreate {
   target_model?: string | null;  // Target printer model (mutually exclusive with printer_id)
   target_location?: string | null;  // Target location filter (only used with target_model)
   filament_overrides?: Array<{ slot_id: number; type: string; color: string; color_name?: string; force_color_match?: boolean; force_finish_match?: boolean; pinned_tray_id?: number }> | null;
-  force_color_match?: boolean;  // Defaults true server-side; false is an explicit global opt-out
   archive_id?: number | null;
   library_file_id?: number | null;
   scheduled_time?: string | null;
@@ -2289,7 +2285,6 @@ export interface PrintQueueItemCreate {
   // PrintModal "Print Anyway" on the deficit warning — persisted so the
   // scheduler doesn't immediately re-flag this item (#1698-followup).
   skip_filament_check?: boolean;
-  ams_mapping?: number[] | null;  // AMS slot mapping for multi-color prints
   plate_id?: number | null;  // Plate ID for multi-plate 3MF files
   // Print options
   bed_levelling?: CalibrationMode;
@@ -2318,7 +2313,6 @@ export interface QueueVariantCreate {
   /** Read from the file's own sliced_for_model unless it declares none. */
   target_model?: string | null;
   plate_id?: number | null;
-  ams_mapping?: number[] | null;
   nozzle_mapping?: number[] | null;
   filament_overrides?: Array<{ slot_id: number; type: string; color: string; color_name?: string; force_color_match?: boolean; force_finish_match?: boolean; pinned_tray_id?: number }> | null;
 }
@@ -2328,7 +2322,6 @@ export interface PrintQueueItemUpdate {
   target_model?: string | null;  // Target printer model (mutually exclusive with printer_id)
   target_location?: string | null;  // Target location filter (only used with target_model)
   filament_overrides?: Array<{ slot_id: number; type: string; color: string; color_name?: string; force_color_match?: boolean; force_finish_match?: boolean; pinned_tray_id?: number }> | null;
-  force_color_match?: boolean;
   position?: number;
   scheduled_time?: string | null;
   require_previous_success?: boolean;
@@ -2339,7 +2332,6 @@ export interface PrintQueueItemUpdate {
   auto_off_after?: boolean;
   manual_start?: boolean;
   skip_filament_check?: boolean;  // "Print Anyway" acknowledged from the edit dialog
-  ams_mapping?: number[] | null;
   plate_id?: number | null;  // Plate ID for multi-plate 3MF files
   // Print options
   bed_levelling?: CalibrationMode;

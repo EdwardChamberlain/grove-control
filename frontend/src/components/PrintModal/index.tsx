@@ -207,16 +207,13 @@ export function PrintModal({
 
   // Manual slot overrides: slot_id (1-indexed) -> globalTrayId (default mapping for single printer or all printers)
   const [manualMappings, setManualMappings] = useState<Record<number, number>>(() => {
-    if (editingItem?.ams_mapping && Array.isArray(editingItem.ams_mapping)) {
-      const mappings: Record<number, number> = {};
-      editingItem.ams_mapping.forEach((globalTrayId, idx) => {
-        if (globalTrayId !== -1) {
-          mappings[idx + 1] = globalTrayId;
-        }
-      });
-      return mappings;
+    const mappings: Record<number, number> = {};
+    for (const override of editingItem?.filament_overrides ?? []) {
+      if (typeof override.pinned_tray_id === 'number') {
+        mappings[override.slot_id] = override.pinned_tray_id;
+      }
     }
-    return {};
+    return mappings;
   });
 
   // Per-printer override configs (for multi-printer selection)
@@ -262,7 +259,6 @@ export function PrintModal({
   // checkboxes for what is conceptually one dispatch policy.
   const [forceColorMatch, setForceColorMatch] = useState(() => {
     if (!editingItem) return true;
-    if (typeof editingItem.force_color_match === 'boolean') return editingItem.force_color_match;
     return editingItem.filament_overrides?.some((override) => override.force_color_match !== false) ?? true;
   });
   const [isModelFilamentOptionsExpanded, setIsModelFilamentOptionsExpanded] = useState(false);
@@ -855,26 +851,13 @@ export function PrintModal({
     let uncertainOutcome = false;
     let sessionExpired = false;
 
-    // Get mapping for a specific printer (per-printer override or default)
-    const getMappingForPrinter = (printerId: number): number[] | undefined => {
-      // For multi-printer selection, check if this printer has an override
-      if (selectedPrinters.length > 1) {
-        const printerConfig = perPrinterConfigs[printerId];
-        if (printerConfig && !printerConfig.useDefault) {
-          return multiPrinterMapping.getFinalMapping(printerId);
-        }
-      }
-      // An automatically suggested mapping reflects the printer's current
-      // load, not a user decision. Leave it out of the queue payload so a job
-      // queued ahead of loading is resolved again when the printer is ready.
-      return Object.keys(manualMappings).length > 0 ? amsMapping : undefined;
-    };
-
     // Convert filament overrides from Record to array format for API.
     // Include all slots that either have a user override or have force_color_match enabled
     // (which is the default for model-based assignment).
     const buildFilamentOverridesArray = () => {
-      const entries: Array<{ slot_id: number; type: string; color: string; color_name: string; force_color_match: boolean }> = [];
+      const entries: Array<{ slot_id: number; type: string; color: string; color_name: string; force_color_match: boolean; force_finish_match: boolean; pinned_tray_id?: number }> = [];
+      // A tray picked by hand is a per-slot pin; a model-based job has no printer to pick on.
+      const pinnedTrays: Record<number, number> = assignmentMode === 'printer' ? manualMappings : {};
 
       // Process all slots from filament requirements (to capture force_color_match defaults)
       if (effectiveFilamentReqs?.filaments) {
@@ -885,13 +868,13 @@ export function PrintModal({
 
           // Include every known slot so the job-level policy is explicit and
           // survives clients or API versions with different defaults.
-          entries.push({ slot_id: req.slot_id, type: effectiveType, color: effectiveColor, color_name: getColorName(effectiveColor), force_color_match: forceColorMatch });
+          entries.push({ slot_id: req.slot_id, type: effectiveType, color: effectiveColor, color_name: getColorName(effectiveColor), force_color_match: forceColorMatch, force_finish_match: forceColorMatch, pinned_tray_id: pinnedTrays[req.slot_id] });
         }
       } else {
         // Fallback: no filament requirements data — only include explicit user overrides
         for (const [slotId, { type, color }] of Object.entries(filamentOverrides)) {
           const id = parseInt(slotId, 10);
-          entries.push({ slot_id: id, type, color, color_name: getColorName(color), force_color_match: forceColorMatch });
+          entries.push({ slot_id: id, type, color, color_name: getColorName(color), force_color_match: forceColorMatch, force_finish_match: forceColorMatch, pinned_tray_id: pinnedTrays[id] });
         }
       }
 
@@ -921,6 +904,7 @@ export function PrintModal({
           type: selected.type,
           color: selected.color,
           color_name: selected.colorName,
+          pinned_tray_id: selectedTrayId,
         };
       });
     };
@@ -1005,7 +989,6 @@ export function PrintModal({
         target_model: assignmentMode === 'model' ? targetModel : null,
         target_location: assignmentMode === 'model' ? targetLocation : null,
         filament_overrides: getFilamentOverridesForPrinter(printerId) || null,
-        force_color_match: forceColorMatch,
         require_previous_success: scheduleOptions.requirePreviousSuccess,
         wait_for_drying_complete: scheduleOptions.waitForDryingComplete,
         chamber_heat_soak: scheduleOptions.chamberHeatSoak,
@@ -1014,9 +997,6 @@ export function PrintModal({
         auto_off_after: canAutoOffAfterPrint ? scheduleOptions.autoOffAfter : false,
         gcode_injection: scheduleOptions.gcodeInjection,
         manual_start: scheduleOptions.requireManualStart,
-        // A model-based item gets null so the scheduler maps against whichever
-        // printer picks it up, rather than a previous printer's slots (#184).
-        ams_mapping: printerId ? getMappingForPrinter(printerId) ?? null : null,
         plate_id: selectedPlate,
         scheduled_time: scheduleOptions.postponePrint && scheduleOptions.scheduledTime
           ? new Date(scheduleOptions.scheduledTime).toISOString()
@@ -1066,7 +1046,6 @@ export function PrintModal({
         // assigned printers. Multi-printer manual mappings become each job's
         // enforced profile rather than only an AMS slot hint.
         filament_overrides: printerOverrides,
-        force_color_match: forceColorMatch,
         // Use library_file_id for library files, archive_id for archives
         archive_id: isLibraryFile ? undefined : archiveId,
         library_file_id: isLibraryFile ? libraryFileId : undefined,
@@ -1082,7 +1061,6 @@ export function PrintModal({
         // persist that acknowledgement so the scheduler doesn't immediately
         // re-flag the item on its first dispatch tick (#1698-followup).
         skip_filament_check: options?.skipFilamentCheck === true ? true : undefined,
-        ams_mapping: printerId ? getMappingForPrinter(printerId) : undefined,
         plate_id: plateOverride !== undefined ? plateOverride : selectedPlate,
         scheduled_time: scheduleOptions.postponePrint && scheduleOptions.scheduledTime
           ? new Date(scheduleOptions.scheduledTime).toISOString()

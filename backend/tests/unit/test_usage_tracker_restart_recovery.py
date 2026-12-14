@@ -68,10 +68,9 @@ def _make_archive(archive_id=1, plate_id=None, file_path="archives/1/multi_plate
     return archive
 
 
-def _make_queue_item(item_id=629, ams_mapping=None, plate_id=None):
+def _make_queue_item(item_id=629, plate_id=None):
     item = MagicMock()
     item.id = item_id
-    item.ams_mapping = ams_mapping
     item.plate_id = plate_id
     item.status = "printing"
     return item
@@ -379,14 +378,13 @@ class TestMappingPriority:
     print, not the one the slicer assigned."""
 
     @pytest.mark.asyncio
-    async def test_queue_mapping_beats_the_live_mqtt_mapping(self):
+    async def test_print_command_mapping_beats_the_live_mqtt_mapping(self):
         archive = _make_archive(archive_id=312, plate_id=1)
         # Dispatched against AMS0-T2 (global tray 2); the printer now reports
         # tray 3 because backup swapped in the neighbouring spool.
-        queue_item = _make_queue_item(ams_mapping="[2]")
         spool_69 = _make_spool(spool_id=69)
         assign_69 = _make_assignment(spool_id=69, ams_id=0, tray_id=2)
-        db = _mock_db_sequential([archive, queue_item, assign_69, spool_69])
+        db = _mock_db_sequential([archive, assign_69, spool_69])
 
         printer_manager = MagicMock()
         printer_manager.get_status.return_value = SimpleNamespace(
@@ -415,8 +413,8 @@ class TestMappingPriority:
                 handled_trays=set(),
                 printer_manager=printer_manager,
                 db=db,
-                queue_item_id=queue_item.id,
                 plate_id=1,
+                ams_mapping=[2],
             )
 
         assert len(results) == 1

@@ -23,7 +23,6 @@ function queueItem(overrides: Record<string, unknown>) {
     require_previous_success: false,
     auto_off_after: false,
     manual_start: false,
-    ams_mapping: null,
     plate_id: null,
     bed_levelling: 'auto',
     flow_cali: 'auto',
