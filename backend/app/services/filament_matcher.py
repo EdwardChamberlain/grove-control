@@ -5,25 +5,27 @@ scheduler uses it for eligibility, hold messages and the final AMS mapping, and
 the preview endpoint uses it for the print dialog, so there is one answer.
 
 Every check is a plain yes or no. Nothing is ranked by closeness, and there is no
-type-only or similar-colour fallback:
+similar-colour fallback. Each slot is compared on one of two levels, then on colour:
 
-- Material family: always checked. PA-CF, PA12-CF and PAHT-CF are one family.
+- Series (``match_series`` on): the series ID, ``tray_info_idx``, is equal and neither
+  side is empty. The ID names the product, so the material is implied and not compared.
+- Material (``match_series`` off): the material family is equal. PA-CF, PA12-CF and
+  PAHT-CF are one family.
 - Nozzle position: the tray must feed the extruder the slot is sliced for
   (dual-nozzle only; skipped when a filament switcher is installed).
-- Finish (``match_finish``): ``tray_info_idx`` is equal and neither side is empty.
 - Colour (``match_colour``): the six RGB hex digits are equal. Alpha ``00`` (clear)
   is its own value: a clear tray never equals a job colour, which has no alpha.
 
-A manual pin is an override. The pinned tray only has to be in the same family and
-not used by another slot; the nozzle, finish and colour checks are skipped.
+A manual pin is an override. The pinned tray only has to be in the same material family
+and not used by another slot; the series, nozzle and colour checks are skipped.
 
 Among the trays that pass, the one with the lowest ``prefer_key`` wins (the
 "prefer lowest remaining" ordering, when the caller enables it), then the lowest
 global tray ID. All slots are solved together, so a tray is never used twice and
 a slot is only left without a tray when no assignment gives every slot one.
 
-Vendor and brand are not compared: Grove matches how a slot is declared, not what
-is physically loaded.
+The series ID is how a slot is declared, not a reading of what is physically loaded:
+two spools entered as the same preset are interchangeable.
 """
 
 from __future__ import annotations
@@ -53,7 +55,7 @@ class JobSlot:
     tray_info_idx: str = ""
     color: str = ""
     nozzle_id: int | None = None
-    match_finish: bool = True
+    match_series: bool = True
     match_colour: bool = True
     pinned_tray_id: int | None = None  # a tray picked by hand: only the material family is checked
 
@@ -71,7 +73,7 @@ def _same_family(slot: JobSlot, tray: Tray) -> bool:
     return canonical_filament_type(slot.type or "") == canonical_filament_type(tray.get("type") or "")
 
 
-def _finish_matches(slot: JobSlot, tray: Tray) -> bool:
+def _series_matches(slot: JobSlot, tray: Tray) -> bool:
     wanted = (slot.tray_info_idx or "").strip()
     return bool(wanted) and wanted == (tray.get("tray_info_idx") or "").strip()
 
@@ -85,12 +87,11 @@ def _colour_matches(slot: JobSlot, tray: Tray) -> bool:
 
 
 def _passes(slot: JobSlot, tray: Tray, fts_installed: bool) -> bool:
-    if not _same_family(slot, tray):
+    # The series ID implies the material, so the family is only compared when the series is not.
+    if not (_series_matches(slot, tray) if slot.match_series else _same_family(slot, tray)):
         return False
     # nozzle_id is only set by the 3MF parser for dual-nozzle files, so single-nozzle jobs skip this.
     if slot.nozzle_id is not None and not fts_installed and tray.get("extruder_id") != slot.nozzle_id:
-        return False
-    if slot.match_finish and not _finish_matches(slot, tray):
         return False
     return not slot.match_colour or _colour_matches(slot, tray)
 

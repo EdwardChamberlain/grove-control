@@ -225,7 +225,7 @@ export interface FilamentReqsData {
     /** Bambu SKU code from the 3MF (e.g. `GFA01` = Bambu PLA Matte, `P4d64437`
      *  = user custom). */
     tray_info_idx?: string;
-    /** Display name "{family} {finish} {colour}" from the shared label resolver. */
+    /** Display name "{series name} {colour name}" from the shared label resolver, e.g. "Bambu PLA Matte Ivory White". */
     label?: string;
   }>;
 }

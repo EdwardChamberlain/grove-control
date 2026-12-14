@@ -68,7 +68,7 @@ async def test_webhook_queue_defaults_both_slot_checks_on(async_client: AsyncCli
     item = await db_session.get(PrintQueueItem, response.json()["id"], populate_existing=True)
     assert item is not None
     assert json.loads(item.filament_overrides) == [
-        {"slot_id": 1, "type": "PLA", "color": "#00FF00", "force_color_match": True, "force_finish_match": True}
+        {"slot_id": 1, "type": "PLA", "color": "#00FF00", "force_color_match": True, "force_series_match": True}
     ]
 
 
@@ -77,7 +77,7 @@ async def test_webhook_queue_defaults_both_slot_checks_on(async_client: AsyncCli
 @pytest.mark.parametrize(
     ("field", "value", "replacement"),
     [
-        ("force_color_match", False, "force_finish_match"),
+        ("force_color_match", False, "force_series_match"),
         ("ams_mapping", [5], "pinned_tray_id"),
         ("required_filament_types", ["PLA"], "no longer accepted"),
     ],
@@ -115,7 +115,7 @@ async def test_webhook_queue_accepts_per_slot_opt_out(async_client: AsyncClient,
                     "type": "PLA",
                     "color": "#00FF00",
                     "force_color_match": False,
-                    "force_finish_match": False,
+                    "force_series_match": False,
                 }
             ],
         },
@@ -125,7 +125,7 @@ async def test_webhook_queue_accepts_per_slot_opt_out(async_client: AsyncClient,
     item = await db_session.get(PrintQueueItem, response.json()["id"], populate_existing=True)
     assert item is not None
     assert json.loads(item.filament_overrides) == [
-        {"slot_id": 1, "type": "PLA", "color": "#00FF00", "force_color_match": False, "force_finish_match": False}
+        {"slot_id": 1, "type": "PLA", "color": "#00FF00", "force_color_match": False, "force_series_match": False}
     ]
 
 

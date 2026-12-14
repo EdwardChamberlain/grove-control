@@ -4148,7 +4148,7 @@ class TestPrinterStatusTrayLabel:
 
         assert response.status_code == 200
         labels = [t["label"] for t in response.json()["ams"][0]["tray"]]
-        assert labels == ["PLA Matte Clear", "PETG GFX99 #123456", ""]
+        assert labels == ["Bambu PLA Matte Clear", "PETG GFX99 #123456", ""]
 
     @pytest.mark.asyncio
     @pytest.mark.integration

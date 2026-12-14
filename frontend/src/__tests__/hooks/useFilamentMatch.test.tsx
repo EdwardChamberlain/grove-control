@@ -41,7 +41,7 @@ const trayOf = (result: { trayBySlot: Map<number, { global_tray_id: number } | n
   result.trayBySlot.get(1)?.global_tray_id;
 
 describe('buildMatchRequest', () => {
-  const slots = [{ slot_id: 1, force_color_match: true, force_finish_match: true }];
+  const slots = [{ slot_id: 1, force_color_match: true, force_series_match: true }];
 
   it('names the printer, the archive and the plate', () => {
     expect(buildMatchRequest(3, { archiveId: 7, plateId: 2 }, slots)).toEqual({
@@ -69,19 +69,19 @@ describe('buildMatchRequest', () => {
 
 describe('buildMatchSlots', () => {
   it('sends each slot\'s own checks', () => {
-    const checks = (slotId: number) => (slotId === 1 ? { finish: true, color: false } : { finish: false, color: true });
+    const checks = (slotId: number) => (slotId === 1 ? { series: true, color: false } : { series: false, color: true });
     expect(buildMatchSlots([{ slot_id: 1 }, { slot_id: 2 }], checks, {})).toEqual([
-      { slot_id: 1, force_finish_match: true, force_color_match: false },
-      { slot_id: 2, force_finish_match: false, force_color_match: true },
+      { slot_id: 1, force_series_match: true, force_color_match: false },
+      { slot_id: 2, force_series_match: false, force_color_match: true },
     ]);
   });
 
   it('sends a manual pick as the pinned tray together with the slot\'s real checks', () => {
     // The backend always honours a pin, so the checks are not touched.
-    const checks = (slotId: number) => (slotId === 2 ? { finish: false, color: true } : { finish: true, color: true });
+    const checks = (slotId: number) => (slotId === 2 ? { series: false, color: true } : { series: true, color: true });
     expect(buildMatchSlots([{ slot_id: 1 }, { slot_id: 2 }], checks, { 2: 5 })).toEqual([
-      { slot_id: 1, force_finish_match: true, force_color_match: true },
-      { slot_id: 2, force_finish_match: false, force_color_match: true, pinned_tray_id: 5 },
+      { slot_id: 1, force_series_match: true, force_color_match: true },
+      { slot_id: 2, force_series_match: false, force_color_match: true, pinned_tray_id: 5 },
     ]);
   });
 });
@@ -90,7 +90,7 @@ describe('useFilamentMatch', () => {
   const request = buildMatchRequest(
     1,
     { archiveId: 5 },
-    [{ slot_id: 1, force_color_match: true, force_finish_match: true }],
+    [{ slot_id: 1, force_color_match: true, force_series_match: true }],
   );
   const response = {
     slots: [{
@@ -145,31 +145,31 @@ describe('useFilamentMatch', () => {
   });
 
   it('waits for a burst of changes to settle before asking again', async () => {
-    const bodies: Array<{ slots: Array<{ force_finish_match: boolean }> }> = [];
+    const bodies: Array<{ slots: Array<{ force_series_match: boolean }> }> = [];
     server.use(
       http.post('/api/v1/queue/filament-match', async ({ request: req }) => {
         bodies.push((await req.json()) as (typeof bodies)[number]);
         return HttpResponse.json(response);
       }),
     );
-    const withFinish = (finish: boolean): FilamentMatchInput => ({
+    const withSeries = (series: boolean): FilamentMatchInput => ({
       id: 1,
       request: buildMatchRequest(1, { archiveId: 5 }, [
-        { slot_id: 1, force_color_match: true, force_finish_match: finish },
+        { slot_id: 1, force_color_match: true, force_series_match: series },
       ]),
     });
     const { result, rerender } = renderHook(({ input }) => useFilamentMatch(input), {
       wrapper: makeWrapper(),
-      initialProps: { input: withFinish(true) },
+      initialProps: { input: withSeries(true) },
     });
     await waitFor(() => expect(bodies).toHaveLength(1));
 
     // Flip the box quickly several times; only the last state is asked about.
-    rerender({ input: withFinish(false) });
-    rerender({ input: withFinish(true) });
-    rerender({ input: withFinish(false) });
+    rerender({ input: withSeries(false) });
+    rerender({ input: withSeries(true) });
+    rerender({ input: withSeries(false) });
     await waitFor(() => expect(bodies).toHaveLength(2));
-    expect(bodies[1].slots[0].force_finish_match).toBe(false);
+    expect(bodies[1].slots[0].force_series_match).toBe(false);
     await new Promise((resolve) => setTimeout(resolve, 400));
     expect(bodies).toHaveLength(2);
     expect(trayOf(result.current)).toBe(2);
@@ -238,25 +238,25 @@ describe('useFilamentMatches', () => {
   it('drops the answer to an older request when a newer one has been asked', async () => {
     server.use(
       http.post('/api/v1/queue/filament-match', async ({ request: req }) => {
-        const body = (await req.json()) as { slots: Array<{ force_finish_match: boolean }> };
-        const finish = body.slots[0].force_finish_match;
-        // The first (finish on) answer arrives after the second one.
-        if (finish) await new Promise((resolve) => setTimeout(resolve, 600));
-        return HttpResponse.json(previewWith(finish ? 1 : 2));
+        const body = (await req.json()) as { slots: Array<{ force_series_match: boolean }> };
+        const series = body.slots[0].force_series_match;
+        // The first (series on) answer arrives after the second one.
+        if (series) await new Promise((resolve) => setTimeout(resolve, 600));
+        return HttpResponse.json(previewWith(series ? 1 : 2));
       }),
     );
-    const withFinish = (finish: boolean): FilamentMatchInput => ({
+    const withSeries = (series: boolean): FilamentMatchInput => ({
       id: 1,
       request: buildMatchRequest(1, { archiveId: 5 }, [
-        { slot_id: 1, force_color_match: true, force_finish_match: finish },
+        { slot_id: 1, force_color_match: true, force_series_match: series },
       ]),
     });
     const { result, rerender } = renderHook(({ input }) => useFilamentMatch(input), {
       wrapper: makeWrapper(),
-      initialProps: { input: withFinish(true) },
+      initialProps: { input: withSeries(true) },
     });
     await new Promise((resolve) => setTimeout(resolve, 50));
-    rerender({ input: withFinish(false) });
+    rerender({ input: withSeries(false) });
     await waitFor(() => expect(trayOf(result.current)).toBe(2));
 
     await new Promise((resolve) => setTimeout(resolve, 800));

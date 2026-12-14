@@ -30,7 +30,7 @@ const mockOnChange = vi.fn();
 function Override(props: Partial<ComponentProps<typeof FilamentOverride>> & Pick<ComponentProps<typeof FilamentOverride>, 'filamentReqs' | 'availableFilaments' | 'overrides' | 'onChange'>) {
   return (
     <FilamentOverride
-      slotChecks={() => ({ finish: true, color: true })}
+      slotChecks={() => ({ series: true, color: true })}
       onSlotChecksChange={vi.fn()}
       {...props}
     />
@@ -403,14 +403,14 @@ describe('FilamentOverride', () => {
         />,
       );
 
-      const finish = screen.getByRole('checkbox', { name: 'Match Finish: PLA' });
+      const series = screen.getByRole('checkbox', { name: 'Match Series: PLA' });
       const colour = screen.getByRole('checkbox', { name: 'Match Colour: PLA' });
-      expect(finish).toBeChecked();
+      expect(series).toBeChecked();
       expect(colour).toBeChecked();
 
       fireEvent.click(colour);
       expect(onSlotChecksChange).toHaveBeenCalledWith(1, { color: false });
-      expect(onSlotChecksChange).not.toHaveBeenCalledWith(1, expect.objectContaining({ finish: expect.anything() }));
+      expect(onSlotChecksChange).not.toHaveBeenCalledWith(1, expect.objectContaining({ series: expect.anything() }));
     });
 
     it('keeps the checks usable when an override is picked (there is no pin in model mode)', () => {
@@ -423,7 +423,7 @@ describe('FilamentOverride', () => {
         />,
       );
 
-      expect(screen.getByRole('checkbox', { name: 'Match Finish: PLA' })).toBeEnabled();
+      expect(screen.getByRole('checkbox', { name: 'Match Series: PLA' })).toBeEnabled();
       expect(screen.getByRole('checkbox', { name: 'Match Colour: PLA' })).toBeEnabled();
     });
 
@@ -434,11 +434,11 @@ describe('FilamentOverride', () => {
           availableFilaments={defaultAvailable}
           overrides={{}}
           onChange={mockOnChange}
-          slotChecks={() => ({ finish: false, color: true })}
+          slotChecks={() => ({ series: false, color: true })}
         />,
       );
 
-      expect(screen.getByRole('checkbox', { name: 'Match Finish: PLA' })).not.toBeChecked();
+      expect(screen.getByRole('checkbox', { name: 'Match Series: PLA' })).not.toBeChecked();
       expect(screen.getByRole('checkbox', { name: 'Match Colour: PLA' })).toBeChecked();
     });
   });

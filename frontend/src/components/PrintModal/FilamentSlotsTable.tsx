@@ -23,7 +23,7 @@ interface FilamentSlotsTableProps {
 
 /**
  * One row per sliced filament: its name, the optional "Filament to use" choice,
- * and the per-slot Match Finish and Match Colour checkboxes. Every panel of the
+ * and the per-slot Match Series and Match Colour checkboxes. Every panel of the
  * print dialog shows its slots through this table.
  */
 export function FilamentSlotsTable({
@@ -41,7 +41,13 @@ export function FilamentSlotsTable({
         <tr className="text-left text-bambu-gray">
           <th scope="col" className="font-normal pr-2">{t('printModal.slicedFilamentColumn')}</th>
           {renderChoice && <th scope="col" className="font-normal pr-2">{t('printModal.filamentToUseColumn')}</th>}
-          <th scope="col" className="font-normal px-2 text-center">{t('printModal.matchFinishColumn')}</th>
+          <th
+            scope="col"
+            className="font-normal px-2 text-center"
+            title={t('printModal.matchSeriesTooltip')}
+          >
+            {t('printModal.matchSeriesColumn')}
+          </th>
           <th scope="col" className="font-normal pl-2 text-center">{t('printModal.matchColourColumn')}</th>
         </tr>
       </thead>
@@ -82,10 +88,11 @@ export function FilamentSlotsTable({
               <td className="px-2 text-center align-middle">
                 <input
                   type="checkbox"
-                  checked={!pinned && checks.finish}
+                  checked={!pinned && checks.series}
                   disabled={pinned}
-                  onChange={(event) => onSlotChecksChange(slotId, { finish: event.target.checked })}
-                  aria-label={`${t('printModal.matchFinishColumn')}: ${name}`}
+                  onChange={(event) => onSlotChecksChange(slotId, { series: event.target.checked })}
+                  aria-label={`${t('printModal.matchSeriesColumn')}: ${name}`}
+                  title={t('printModal.matchSeriesTooltip')}
                   className={checkboxClasses}
                 />
               </td>

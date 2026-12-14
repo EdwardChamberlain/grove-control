@@ -94,7 +94,7 @@ export interface LoadedFilament {
   trayInfoIdx?: string;
   /** Filament subtype name (e.g., "PLA Basic", "PLA Matte", "PETG HF") */
   traySubBrands?: string;
-  /** Display name from the printer, "{family} {finish} {colour}" (e.g. "PLA Matte Ivory White"). */
+  /** Display name from the printer, "{series name} {colour name}" (e.g. "Bambu PLA Matte Ivory White"). */
   trayLabel?: string;
   /** Extruder ID for dual-nozzle printers (0=right, 1=left) */
   extruderId?: number;

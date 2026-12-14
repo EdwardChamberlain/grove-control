@@ -159,21 +159,21 @@ class TestSlotsWithOverrides:
                 job_colour=0,
                 overrides=[
                     _slot(1),  # nothing set: both follow the job flag (off)
-                    _slot(2, force_color_match=True),  # colour on: finish follows it
-                    _slot(3, force_color_match=False, force_finish_match=True),  # explicit finish kept
-                    _slot(4, force_finish_match=False),  # colour from the job flag, finish kept
+                    _slot(2, force_color_match=True),  # colour on: series follows it
+                    _slot(3, force_color_match=False, force_series_match=True),  # explicit series kept
+                    _slot(4, force_series_match=False),  # colour from the job flag, series kept
                 ],
             )
             await _add_item(conn, 2, job_colour=1, overrides=[_slot(1), _slot(2, force_color_match=False)])
             await _migrate_drop_legacy_match_columns(conn)
 
             flags = {
-                row["slot_id"]: (row["force_color_match"], row["force_finish_match"])
+                row["slot_id"]: (row["force_color_match"], row["force_series_match"])
                 for row in await _overrides(conn, 1)
             }
             assert flags == {1: (False, False), 2: (True, True), 3: (False, True), 4: (False, False)}
             flags = {
-                row["slot_id"]: (row["force_color_match"], row["force_finish_match"])
+                row["slot_id"]: (row["force_color_match"], row["force_series_match"])
                 for row in await _overrides(conn, 2)
             }
             assert flags == {1: (True, True), 2: (False, False)}
@@ -191,10 +191,10 @@ class TestSlotsWithOverrides:
     @pytest.mark.asyncio
     async def test_a_non_boolean_flag_counts_as_missing(self, engine):
         async with engine.begin() as conn:
-            await _add_item(conn, 1, job_colour=0, overrides=[_slot(1, force_color_match="yes", force_finish_match=1)])
+            await _add_item(conn, 1, job_colour=0, overrides=[_slot(1, force_color_match="yes", force_series_match=1)])
             await _migrate_drop_legacy_match_columns(conn)
             (slot,) = await _overrides(conn, 1)
-            assert (slot["force_color_match"], slot["force_finish_match"]) == (False, False)
+            assert (slot["force_color_match"], slot["force_series_match"]) == (False, False)
 
     @pytest.mark.asyncio
     async def test_unparseable_overrides_leave_the_row(self, engine):
@@ -231,7 +231,7 @@ class TestSlotsWithoutOverrides:
                 (1, "PLA", "#FF0000"),
                 (2, "PETG", "#00FF00"),
             ]
-            assert all(not s["force_color_match"] and not s["force_finish_match"] for s in slots)
+            assert all(not s["force_color_match"] and not s["force_series_match"] for s in slots)
 
     @pytest.mark.asyncio
     async def test_job_colour_off_builds_slots_from_a_library_file(self, engine, base_dir):
@@ -241,7 +241,7 @@ class TestSlotsWithoutOverrides:
             await _add_item(conn, 1, job_colour=0, library_file_id=1)
             await _migrate_drop_legacy_match_columns(conn)
             (slot,) = await _overrides(conn, 1)
-            assert slot["force_color_match"] is False and slot["force_finish_match"] is False
+            assert slot["force_color_match"] is False and slot["force_series_match"] is False
 
     @pytest.mark.asyncio
     async def test_job_colour_off_with_an_unreadable_file_leaves_the_row(self, engine, base_dir):
@@ -272,7 +272,7 @@ class TestSparseOverrides:
             await _migrate_drop_legacy_match_columns(conn)
             slots = {s["slot_id"]: s for s in await _overrides(conn, 1)}
             assert sorted(slots) == [1, 2, 3]
-            assert {i: (s["force_color_match"], s["force_finish_match"]) for i, s in slots.items()} == {
+            assert {i: (s["force_color_match"], s["force_series_match"]) for i, s in slots.items()} == {
                 1: (False, False),
                 2: (False, False),
                 3: (False, False),
@@ -304,12 +304,12 @@ class TestStoredMapping:
                 # Position slot_id - 1; -1 and null mean unassigned.
                 mapping=[5, 6, -1, None, 9],
                 overrides=[
-                    _slot(1, force_color_match=False, force_finish_match=False),  # pin to 5
-                    _slot(2, force_color_match=True, force_finish_match=False),  # colour on: no pin
-                    _slot(3, force_color_match=False, force_finish_match=False),  # -1: no pin
-                    _slot(4, force_color_match=False, force_finish_match=False),  # null: no pin
-                    _slot(5, force_color_match=False, force_finish_match=False),  # pin to 9
-                    _slot(6, force_color_match=False, force_finish_match=False),  # beyond the list
+                    _slot(1, force_color_match=False, force_series_match=False),  # pin to 5
+                    _slot(2, force_color_match=True, force_series_match=False),  # colour on: no pin
+                    _slot(3, force_color_match=False, force_series_match=False),  # -1: no pin
+                    _slot(4, force_color_match=False, force_series_match=False),  # null: no pin
+                    _slot(5, force_color_match=False, force_series_match=False),  # pin to 9
+                    _slot(6, force_color_match=False, force_series_match=False),  # beyond the list
                 ],
             )
             await _migrate_drop_legacy_match_columns(conn)
@@ -373,7 +373,7 @@ class TestWhichRowsAreMigrated:
             await _migrate_drop_legacy_match_columns(conn)
             for item_id, tray in ((1, 4), (2, 9)):
                 (slot,) = await _overrides(conn, item_id)
-                assert (slot["force_color_match"], slot["force_finish_match"]) == (False, False)
+                assert (slot["force_color_match"], slot["force_series_match"]) == (False, False)
                 assert slot["pinned_tray_id"] == tray
 
     @pytest.mark.asyncio
@@ -403,7 +403,7 @@ class TestWhichRowsAreMigrated:
             await _migrate_drop_legacy_match_columns(conn)
 
             (first,) = await _overrides(conn, 1, "print_queue_variants")
-            assert (first["force_color_match"], first["force_finish_match"], first["pinned_tray_id"]) == (
+            assert (first["force_color_match"], first["force_series_match"], first["pinned_tray_id"]) == (
                 False,
                 False,
                 7,
@@ -611,7 +611,7 @@ class TestCrossDatabaseRestore:
         try:
             converted = json.loads(src.execute("SELECT filament_overrides FROM print_queue WHERE id = 1").fetchone()[0])
             assert converted[0]["pinned_tray_id"] == 4
-            assert (converted[0]["force_color_match"], converted[0]["force_finish_match"]) == (False, False)
+            assert (converted[0]["force_color_match"], converted[0]["force_series_match"]) == (False, False)
         finally:
             src.close()
 
@@ -646,7 +646,7 @@ class TestCrossDatabaseRestore:
                 src.execute("SELECT filament_overrides FROM print_queue_variants WHERE id = 1").fetchone()[0]
             )
             assert job[0]["pinned_tray_id"] == 5 and job[0]["force_color_match"] is False
-            assert variant[0]["pinned_tray_id"] == 6 and variant[0]["force_finish_match"] is False
+            assert variant[0]["pinned_tray_id"] == 6 and variant[0]["force_series_match"] is False
             assert src.execute("SELECT filament_overrides FROM print_queue WHERE id = 3").fetchone()[0] is None
         finally:
             src.close()

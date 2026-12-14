@@ -252,7 +252,7 @@ class TestPrinterTargetedJobs:
                         "type": "PETG",
                         "color": "#00FF00",
                         "force_color_match": False,
-                        "force_finish_match": False,
+                        "force_series_match": False,
                     }
                 ]
             ),
@@ -278,7 +278,7 @@ class TestPrinterTargetedJobs:
                         "color": "#FF0000",
                         "color_name": "Red",
                         "force_color_match": True,
-                        "force_finish_match": False,
+                        "force_series_match": False,
                     }
                 ]
             ),
@@ -290,6 +290,31 @@ class TestPrinterTargetedJobs:
 
         # No catalogue entry for the colour, so the label shows its hex.
         assert (await env.get(item)).waiting_reason == "Material not available: PLA #FF0000"
+        assert env.dispatched == []
+
+    async def test_series_slot_without_a_matching_series_holds_by_series(self, env, printer_factory):
+        printer = await printer_factory()
+        env.printer_state(printer.id, trays=[("PLA", "FF0000FF")])
+        item = await env.item(
+            printer_id=printer.id,
+            filament_overrides=json.dumps(
+                [
+                    {
+                        "slot_id": 1,
+                        "type": "PLA",
+                        "color": "#FF0000",
+                        "force_color_match": True,
+                        "force_series_match": True,
+                    }
+                ]
+            ),
+        )
+        env.use_real_matcher()
+
+        await env.run()
+
+        # The slot has no series ID to compare (nothing from a 3MF here), so it is held at the series level.
+        assert (await env.get(item)).waiting_reason == "Series not available: PLA #FF0000"
         assert env.dispatched == []
 
 

@@ -45,25 +45,25 @@ class TestJobSlots:
         slots = await _slots(reqs, overrides)
 
         # Slot 1 turned colour off only: finish is not derived from it. Slot 2 has no entry: both on.
-        assert [(s.match_colour, s.match_finish) for s in slots] == [(False, True), (True, True)]
+        assert [(s.match_colour, s.match_series) for s in slots] == [(False, True), (True, True)]
 
     async def test_explicit_finish_flag_is_kept(self):
         reqs = [{"slot_id": 1, "type": "PLA", "color": "#000000", "tray_info_idx": "GFA00"}]
         overrides = [
-            {"slot_id": 1, "type": "PLA", "color": "#000000", "force_color_match": True, "force_finish_match": False}
+            {"slot_id": 1, "type": "PLA", "color": "#000000", "force_color_match": True, "force_series_match": False}
         ]
 
         slots = await _slots(reqs, overrides)
 
-        assert (slots[0].match_colour, slots[0].match_finish) == (True, False)
+        assert (slots[0].match_colour, slots[0].match_series) == (True, False)
 
     async def test_a_malformed_flag_means_on(self):
         reqs = [{"slot_id": 1, "type": "PLA", "color": "#000000", "tray_info_idx": "GFA00"}]
-        overrides = [{"slot_id": 1, "force_color_match": "false", "force_finish_match": 0}]
+        overrides = [{"slot_id": 1, "force_color_match": "false", "force_series_match": 0}]
 
         slots = await _slots(reqs, overrides)
 
-        assert (slots[0].match_colour, slots[0].match_finish) == (True, True)
+        assert (slots[0].match_colour, slots[0].match_series) == (True, True)
 
     async def test_pinned_tray_is_a_strict_non_negative_int(self):
         reqs = [{"slot_id": i, "type": "PLA", "color": "#000000"} for i in (1, 2, 3, 4)]
@@ -91,11 +91,11 @@ class TestJobSlots:
 
         assert _map(await _slots(reqs), loaded) == [-1]
         assert _map(await _slots(reqs, overrides), loaded) == [-1]  # finish idx empty
-        assert _map(await _slots(reqs, [{**overrides[0], "force_finish_match": False}]), loaded) == [0]
+        assert _map(await _slots(reqs, [{**overrides[0], "force_series_match": False}]), loaded) == [0]
 
     async def test_nozzle_position_still_applies_to_an_overridden_slot(self):
         reqs = [{"slot_id": 1, "type": "PLA", "color": "#000000", "tray_info_idx": "", "nozzle_id": 1}]
-        overrides = [{"slot_id": 1, "type": "PETG", "color": "#FF0000", "force_finish_match": False}]
+        overrides = [{"slot_id": 1, "type": "PETG", "color": "#FF0000", "force_series_match": False}]
         loaded = [
             {"type": "PETG", "color": "#FF0000", "global_tray_id": 0, "extruder_id": 0},
             {"type": "PLA", "color": "#00FF00", "global_tray_id": 4, "extruder_id": 1},

@@ -629,7 +629,7 @@ describe('PrintModal', () => {
       expect(capturedBody).not.toHaveProperty('force_color_match');
       expect(capturedBody?.filament_overrides).toEqual([
         expect.objectContaining({
-          slot_id: 1, type: 'PLA', color: '#00FF00', force_color_match: false, force_finish_match: true,
+          slot_id: 1, type: 'PLA', color: '#00FF00', force_color_match: false, force_series_match: true,
         }),
       ]);
     });
@@ -667,7 +667,7 @@ describe('PrintModal', () => {
       expect(capturedBody).not.toHaveProperty('force_color_match');
       expect(capturedBody?.filament_overrides).toEqual([
         expect.objectContaining({
-          slot_id: 1, type: 'PLA', color: '#FF0000', force_color_match: true, force_finish_match: true,
+          slot_id: 1, type: 'PLA', color: '#FF0000', force_color_match: true, force_series_match: true,
         }),
       ]);
     });
@@ -702,7 +702,7 @@ describe('PrintModal', () => {
 
       await user.click(await screen.findByRole('button', { name: /Filament Mapping/i }));
       // One row per sliced filament; both checks are on by default.
-      expect(await screen.findByRole('checkbox', { name: 'Match Finish: PLA' })).toBeChecked();
+      expect(await screen.findByRole('checkbox', { name: 'Match Series: PLA' })).toBeChecked();
       expect(screen.getByRole('checkbox', { name: 'Match Colour: PLA' })).toBeChecked();
       expect(screen.queryByLabelText(/^Match colour$/)).not.toBeInTheDocument();
 
@@ -717,7 +717,7 @@ describe('PrintModal', () => {
           type: 'PLA',
           color: '#FF0000',
           force_color_match: true,
-          force_finish_match: true,
+          force_series_match: true,
         }),
       ]);
     });
@@ -767,7 +767,7 @@ describe('PrintModal', () => {
       expect(capturedBody).not.toHaveProperty('ams_mapping');
       expect(capturedBody?.filament_overrides).toEqual([
         expect.objectContaining({
-          slot_id: 1, type: 'PLA', color: '#FF0000', force_color_match: true, force_finish_match: true,
+          slot_id: 1, type: 'PLA', color: '#FF0000', force_color_match: true, force_series_match: true,
         }),
       ]);
     });
@@ -804,12 +804,12 @@ describe('PrintModal', () => {
       const matchColour = await screen.findByRole('checkbox', { name: 'Match Colour: PLA' });
       await user.click(matchColour);
       expect(matchColour).not.toBeChecked();
-      expect(screen.getByRole('checkbox', { name: 'Match Finish: PLA' })).toBeChecked();
+      expect(screen.getByRole('checkbox', { name: 'Match Series: PLA' })).toBeChecked();
       await user.click(screen.getByRole('button', { name: /^print$/i }));
 
       await waitFor(() => expect(capturedBody).not.toBeNull());
       expect(capturedBody?.filament_overrides).toEqual([
-        expect.objectContaining({ slot_id: 1, force_color_match: false, force_finish_match: true }),
+        expect.objectContaining({ slot_id: 1, force_color_match: false, force_series_match: true }),
       ]);
     });
 
@@ -876,7 +876,7 @@ describe('PrintModal', () => {
           color: '#FFFFFF',
           // A pin is always honoured, so the slot's real checks go with it.
           force_color_match: true,
-          force_finish_match: true,
+          force_series_match: true,
           pinned_tray_id: 1,
         }),
       ]);
@@ -2127,12 +2127,12 @@ describe('PrintModal', () => {
       const printerTwo = capturedBodies.find((body) => body.printer_id === 2);
       expect(printerOne?.filament_overrides).toEqual([
         expect.objectContaining({
-          type: 'PLA', color: '#FFFFFF', force_color_match: false, force_finish_match: true, pinned_tray_id: 1,
+          type: 'PLA', color: '#FFFFFF', force_color_match: false, force_series_match: true, pinned_tray_id: 1,
         }),
       ]);
       expect(printerTwo?.filament_overrides).toEqual([
         expect.objectContaining({
-          type: 'PLA', color: '#000000', force_color_match: false, force_finish_match: true,
+          type: 'PLA', color: '#000000', force_color_match: false, force_series_match: true,
         }),
       ]);
     });
@@ -2204,16 +2204,16 @@ describe('PrintModal', () => {
         printer_id: 1,
         archive_id: 1,
         slots: [
-          { slot_id: 1, force_finish_match: true, force_color_match: true },
-          { slot_id: 2, force_finish_match: true, force_color_match: true },
+          { slot_id: 1, force_series_match: true, force_color_match: true },
+          { slot_id: 2, force_series_match: true, force_color_match: true },
         ],
       });
 
-      await user.click(screen.getByRole('checkbox', { name: 'Match Finish: PETG Basic Green' }));
+      await user.click(screen.getByRole('checkbox', { name: 'Match Series: PETG Basic Green' }));
       await waitFor(() => {
         expect(previews[previews.length - 1].slots).toEqual([
-          { slot_id: 1, force_finish_match: true, force_color_match: true },
-          { slot_id: 2, force_finish_match: false, force_color_match: true },
+          { slot_id: 1, force_series_match: true, force_color_match: true },
+          { slot_id: 2, force_series_match: false, force_color_match: true },
         ]);
       });
     });
@@ -2233,8 +2233,8 @@ describe('PrintModal', () => {
       expect(screen.getByRole('checkbox', { name: 'Match Colour: PETG Basic Green' })).toBeEnabled();
       await waitFor(() => {
         expect(previews[previews.length - 1].slots).toEqual([
-          { slot_id: 1, force_finish_match: true, force_color_match: true, pinned_tray_id: 1 },
-          { slot_id: 2, force_finish_match: true, force_color_match: true },
+          { slot_id: 1, force_series_match: true, force_color_match: true, pinned_tray_id: 1 },
+          { slot_id: 2, force_series_match: true, force_color_match: true },
         ]);
       });
 
@@ -2243,8 +2243,8 @@ describe('PrintModal', () => {
       // Slot 1 carries the pick; the dispatcher assigns slot 2, so no mapping is sent.
       expect(queued[0]).not.toHaveProperty('ams_mapping');
       expect(queued[0].filament_overrides).toEqual([
-        expect.objectContaining({ slot_id: 1, color: '#FFFFFF', pinned_tray_id: 1, force_color_match: true, force_finish_match: true }),
-        expect.objectContaining({ slot_id: 2, color: '#00FF00', force_color_match: true, force_finish_match: true }),
+        expect.objectContaining({ slot_id: 1, color: '#FFFFFF', pinned_tray_id: 1, force_color_match: true, force_series_match: true }),
+        expect.objectContaining({ slot_id: 2, color: '#00FF00', force_color_match: true, force_series_match: true }),
       ]);
     });
 
@@ -2262,20 +2262,20 @@ describe('PrintModal', () => {
       await waitFor(() => expect(queued).toHaveLength(1));
     });
 
-    it('saves each slot\'s own finish and colour flags', async () => {
+    it('saves each slot\'s own series and colour flags', async () => {
       const { queued } = useRequirementsAndTrays();
       const user = userEvent.setup();
       renderForPrinterOne();
 
       await user.click(await screen.findByRole('button', { name: /Filament Mapping/i }));
-      await user.click(await screen.findByRole('checkbox', { name: 'Match Finish: PLA Basic Red' }));
+      await user.click(await screen.findByRole('checkbox', { name: 'Match Series: PLA Basic Red' }));
       await user.click(screen.getByRole('checkbox', { name: 'Match Colour: PETG Basic Green' }));
       await user.click(screen.getByRole('button', { name: /^print$/i }));
 
       await waitFor(() => expect(queued).toHaveLength(1));
       expect(queued[0].filament_overrides).toEqual([
-        expect.objectContaining({ slot_id: 1, force_color_match: true, force_finish_match: false }),
-        expect.objectContaining({ slot_id: 2, force_color_match: false, force_finish_match: true }),
+        expect.objectContaining({ slot_id: 1, force_color_match: true, force_series_match: false }),
+        expect.objectContaining({ slot_id: 2, force_color_match: false, force_series_match: true }),
       ]);
       expect(queued[0].ams_mapping).toBeUndefined();
     });
@@ -2302,15 +2302,15 @@ describe('PrintModal', () => {
           printer_id: 1,
           filament_overrides: overrides([
             { slot_id: 1, force_color_match: false },
-            { slot_id: 2, type: 'PETG', color: '#00FF00', force_finish_match: false },
+            { slot_id: 2, type: 'PETG', color: '#00FF00', force_series_match: false },
           ]),
         }));
 
         await user.click(await screen.findByRole('button', { name: /Filament Mapping/i }));
         expect(await screen.findByRole('checkbox', { name: 'Match Colour: PLA Basic Red' })).not.toBeChecked();
-        expect(screen.getByRole('checkbox', { name: 'Match Finish: PLA Basic Red' })).toBeChecked();
+        expect(screen.getByRole('checkbox', { name: 'Match Series: PLA Basic Red' })).toBeChecked();
         expect(screen.getByRole('checkbox', { name: 'Match Colour: PETG Basic Green' })).toBeChecked();
-        expect(screen.getByRole('checkbox', { name: 'Match Finish: PETG Basic Green' })).not.toBeChecked();
+        expect(screen.getByRole('checkbox', { name: 'Match Series: PETG Basic Green' })).not.toBeChecked();
       });
 
       it('shows a slot with neither flag stored with both on', async () => {
@@ -2323,10 +2323,10 @@ describe('PrintModal', () => {
 
         await user.click(await screen.findByRole('button', { name: /Filament Mapping/i }));
         expect(await screen.findByRole('checkbox', { name: 'Match Colour: PLA Basic Red' })).toBeChecked();
-        expect(screen.getByRole('checkbox', { name: 'Match Finish: PLA Basic Red' })).toBeChecked();
+        expect(screen.getByRole('checkbox', { name: 'Match Series: PLA Basic Red' })).toBeChecked();
       });
 
-      it('keeps a stored finish flag that differs from the colour flag, and saves it', async () => {
+      it('keeps a stored series flag that differs from the colour flag, and saves it', async () => {
         useRequirementsAndTrays();
         const captured: { body: Record<string, unknown> | null } = { body: null };
         server.use(
@@ -2339,21 +2339,21 @@ describe('PrintModal', () => {
         renderEdit(createMockQueueItem({
           printer_id: 1,
           filament_overrides: overrides([
-            { slot_id: 1, force_color_match: true, force_finish_match: false },
-            { slot_id: 2, type: 'PETG', color: '#00FF00', force_color_match: false, force_finish_match: true },
+            { slot_id: 1, force_color_match: true, force_series_match: false },
+            { slot_id: 2, type: 'PETG', color: '#00FF00', force_color_match: false, force_series_match: true },
           ]),
         }));
 
         await user.click(await screen.findByRole('button', { name: /Filament Mapping/i }));
-        expect(await screen.findByRole('checkbox', { name: 'Match Finish: PLA Basic Red' })).not.toBeChecked();
+        expect(await screen.findByRole('checkbox', { name: 'Match Series: PLA Basic Red' })).not.toBeChecked();
         expect(screen.getByRole('checkbox', { name: 'Match Colour: PETG Basic Green' })).not.toBeChecked();
-        expect(screen.getByRole('checkbox', { name: 'Match Finish: PETG Basic Green' })).toBeChecked();
+        expect(screen.getByRole('checkbox', { name: 'Match Series: PETG Basic Green' })).toBeChecked();
 
         await user.click(screen.getByRole('button', { name: /save/i }));
         await waitFor(() => expect(captured.body).not.toBeNull());
         expect(captured.body?.filament_overrides).toEqual([
-          expect.objectContaining({ slot_id: 1, force_color_match: true, force_finish_match: false }),
-          expect.objectContaining({ slot_id: 2, force_color_match: false, force_finish_match: true }),
+          expect.objectContaining({ slot_id: 1, force_color_match: true, force_series_match: false }),
+          expect.objectContaining({ slot_id: 2, force_color_match: false, force_series_match: true }),
         ]);
       });
 
@@ -2370,8 +2370,8 @@ describe('PrintModal', () => {
         renderEdit(createMockQueueItem({
           printer_id: 1,
           filament_overrides: overrides([
-            { slot_id: 1, color: '#FFFFFF', pinned_tray_id: 1, force_color_match: true, force_finish_match: false },
-            { slot_id: 2, type: 'PETG', color: '#00FF00', force_color_match: true, force_finish_match: true },
+            { slot_id: 1, color: '#FFFFFF', pinned_tray_id: 1, force_color_match: true, force_series_match: false },
+            { slot_id: 2, type: 'PETG', color: '#00FF00', force_color_match: true, force_series_match: true },
           ]),
         }));
 
@@ -2387,8 +2387,8 @@ describe('PrintModal', () => {
         await user.click(screen.getByRole('button', { name: /save/i }));
         await waitFor(() => expect(captured.body).not.toBeNull());
         expect(captured.body?.filament_overrides).toEqual([
-          expect.objectContaining({ slot_id: 1, pinned_tray_id: 1, force_color_match: true, force_finish_match: false }),
-          expect.objectContaining({ slot_id: 2, force_color_match: true, force_finish_match: true }),
+          expect.objectContaining({ slot_id: 1, pinned_tray_id: 1, force_color_match: true, force_series_match: false }),
+          expect.objectContaining({ slot_id: 2, force_color_match: true, force_series_match: true }),
         ]);
       });
     });

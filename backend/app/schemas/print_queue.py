@@ -19,7 +19,7 @@ UTCDatetime = Annotated[datetime | None, PlainSerializer(serialize_utc_datetime)
 # is rejected (422) instead of being silently ignored, so a script that relied on it finds out.
 REMOVED_MATCH_FIELDS: dict[str, str] = {
     "ams_mapping": "set `pinned_tray_id` on the slot in `filament_overrides` instead",
-    "force_color_match": ("set `force_color_match` and `force_finish_match` per slot in `filament_overrides` instead"),
+    "force_color_match": ("set `force_color_match` and `force_series_match` per slot in `filament_overrides` instead"),
     "required_filament_types": "it is no longer accepted: the types come from the file's sliced filaments",
 }
 
@@ -60,7 +60,7 @@ class FilamentOverride(BaseModel):
     force_color_match: Any = None
     # Same policy as ``force_color_match``. When absent it defaults to on,
     # independently of the colour flag.
-    force_finish_match: Any = None
+    force_series_match: Any = None
     # A tray picked by hand (global tray ID). Always honoured when present; validated as a strict
     # integer by ``build_queue_filament_overrides``.
     pinned_tray_id: Any = None
@@ -71,7 +71,7 @@ class FilamentMatchSlot(BaseModel):
 
     slot_id: int = Field(gt=0)
     force_color_match: bool = True
-    force_finish_match: bool = True
+    force_series_match: bool = True
     # Global tray ID picked by hand; always honoured, same material family only. Strict like the
     # queue writes: a string, a bool or a negative number is a 422, not a silently different pick.
     pinned_tray_id: StrictInt | None = Field(default=None, ge=0)

@@ -1,5 +1,5 @@
 /**
- * Tests for the FilamentMapping table: its columns, the per-slot Match Finish
+ * Tests for the FilamentMapping table: its columns, the per-slot Match Series
  * and Match Colour checkboxes, manual picks, the L/R nozzle badge, and the
  * Filament Track Switch (FTS) handling (#1162).
  *
@@ -69,7 +69,7 @@ function renderMapping(overrides: Partial<Props> = {}) {
     filamentReqs: mockFilamentReqs,
     manualMappings: {},
     onManualMappingChange,
-    slotChecks: () => ({ finish: true, color: true }),
+    slotChecks: () => ({ series: true, color: true }),
     onSlotChecksChange,
     trayBySlot: new Map(),
     currencySymbol: '$',
@@ -115,7 +115,7 @@ describe('FilamentMapping — table', () => {
     expect(headers.map((h) => h.textContent)).toEqual([
       'Sliced Filament',
       'Filament to use',
-      'Match Finish',
+      'Match Series',
       'Match Colour',
     ]);
     // Two checkboxes per slot, none for "all"; no reset button, no status text.
@@ -146,15 +146,42 @@ describe('FilamentMapping — table', () => {
     useStatus({ fila_switch: null });
     const { onSlotChecksChange } = renderMapping();
 
-    const finish = await screen.findByRole('checkbox', { name: 'Match Finish: PETG' });
+    const series = await screen.findByRole('checkbox', { name: 'Match Series: PETG' });
     const colour = screen.getByRole('checkbox', { name: 'Match Colour: PETG' });
-    expect(finish).toBeChecked();
+    expect(series).toBeChecked();
     expect(colour).toBeChecked();
 
-    fireEvent.click(finish);
-    expect(onSlotChecksChange).toHaveBeenCalledWith(1, { finish: false });
+    fireEvent.click(series);
+    expect(onSlotChecksChange).toHaveBeenCalledWith(1, { series: false });
     fireEvent.click(colour);
     expect(onSlotChecksChange).toHaveBeenCalledWith(1, { color: false });
+  });
+
+  it('names the column Match Series and explains it with an example', async () => {
+    useStatus({ fila_switch: null });
+    renderMapping();
+
+    const tooltip = 'Same series, such as Bambu PLA Matte. Turn off to accept another brand of the same material.';
+    const header = await screen.findByRole('columnheader', { name: 'Match Series' });
+    expect(header).toHaveAttribute('title', tooltip);
+    expect(screen.getByRole('checkbox', { name: 'Match Series: PETG' })).toHaveAttribute('title', tooltip);
+    expect(screen.queryByText(/Match Finish/)).not.toBeInTheDocument();
+  });
+
+  it('shows a long series and colour name whole, beside the nozzle badge', async () => {
+    useStatus({ fila_switch: null });
+    renderMapping({
+      filamentReqs: {
+        ...mockFilamentReqs,
+        filaments: [{
+          slot_id: 1, type: 'PLA', color: '#FFFFFF', used_grams: 25, used_meters: 8, nozzle_id: 1,
+          tray_info_idx: 'GFL05', label: 'Overture Matte PLA Ivory White Deluxe Edition',
+        }],
+      },
+    });
+
+    const cell = (await screen.findByText(/Overture Matte PLA Ivory White Deluxe Edition/)).closest('td')!;
+    expect(cell).toHaveTextContent('Overture Matte PLA Ivory White Deluxe Edition [L] (25g)');
   });
 
   it('turns the select blue and greys out both checkboxes for a manually picked tray', async () => {
@@ -164,7 +191,7 @@ describe('FilamentMapping — table', () => {
     const combobox = await screen.findByRole('combobox');
     await waitFor(() => expect(combobox).toHaveTextContent(/Bambu PETG/));
     expect(combobox.className).toMatch(/text-blue-400/);
-    for (const name of ['Match Finish: PETG', 'Match Colour: PETG']) {
+    for (const name of ['Match Series: PETG', 'Match Colour: PETG']) {
       const box = screen.getByRole('checkbox', { name });
       expect(box).toBeDisabled();
       expect(box).not.toBeChecked();
@@ -177,7 +204,7 @@ describe('FilamentMapping — table', () => {
 
     const combobox = await screen.findByRole('combobox');
     expect(combobox.className).not.toMatch(/text-blue-400/);
-    expect(screen.getByRole('checkbox', { name: 'Match Finish: PETG' })).toBeEnabled();
+    expect(screen.getByRole('checkbox', { name: 'Match Series: PETG' })).toBeEnabled();
     expect(screen.getByRole('checkbox', { name: 'Match Colour: PETG' })).toBeEnabled();
   });
 

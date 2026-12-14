@@ -1178,7 +1178,7 @@ async def update_queue_item(
         previous_by_slot = {o.get("slot_id"): o for o in previous if isinstance(o, dict)}
         for override in resolved_overrides:
             old = previous_by_slot.get(override["slot_id"], {})
-            for flag in ("force_color_match", "force_finish_match"):
+            for flag in ("force_color_match", "force_series_match"):
                 if type(old.get(flag)) is bool:
                     override[flag] = old[flag]
         update_data["filament_overrides"] = json.dumps(resolved_overrides) if resolved_overrides else None
@@ -1406,7 +1406,7 @@ async def preview_filament_match(
             {
                 "slot_id": s.slot_id,
                 "force_color_match": s.force_color_match,
-                "force_finish_match": s.force_finish_match,
+                "force_series_match": s.force_series_match,
                 "pinned_tray_id": s.pinned_tray_id,
             }
             for s in data.slots

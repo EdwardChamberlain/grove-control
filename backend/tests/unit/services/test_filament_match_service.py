@@ -16,6 +16,7 @@ from backend.app.services.filament_match_service import (
     NOZZLE_UNAVAILABLE_PREFIX,
     PRINTER_STATUS_UNAVAILABLE,
     REQUIREMENTS_UNAVAILABLE,
+    SERIES_UNAVAILABLE_PREFIX,
     assign_trays,
     check_fit,
     is_fit_reason,
@@ -52,13 +53,13 @@ def printer():
         yield holder
 
 
-def _slot(slot_id=1, *, finish=False, colour=True, color="#FF0000", pin=None, type="PLA", idx=""):
+def _slot(slot_id=1, *, series=False, colour=True, color="#FF0000", pin=None, type="PLA", idx=""):
     return JobSlot(
         slot_id=slot_id,
         type=type,
         tray_info_idx=idx,
         color=color,
-        match_finish=finish,
+        match_series=series,
         match_colour=colour,
         pinned_tray_id=pin,
     )
@@ -67,10 +68,23 @@ def _slot(slot_id=1, *, finish=False, colour=True, color="#FF0000", pin=None, ty
 class TestIsFitReason:
     def test_only_the_job_fit_holds_are_fit_reasons(self):
         assert is_fit_reason(f"{MATERIAL_UNAVAILABLE_PREFIX} PLA")
+        assert is_fit_reason(f"{SERIES_UNAVAILABLE_PREFIX} Bambu PLA Matte")
+        assert is_fit_reason("Series not available: Bambu PLA Matte #FF0000; Material not available: PETG")
         assert is_fit_reason(f"{NOZZLE_UNAVAILABLE_PREFIX} 0.6 mm")
         assert is_fit_reason(REQUIREMENTS_UNAVAILABLE)
-        for other in (None, "", "Waiting for AMS drying to complete", "Busy: P1"):
+        for other in (
+            None,
+            "",
+            "Waiting for AMS drying to complete",
+            "Busy: P1",
+            "Series unavailable",
+            "Waiting on PLA",
+        ):
             assert not is_fit_reason(other)
+
+    def test_the_prefixes_are_the_texts_the_service_writes(self):
+        assert SERIES_UNAVAILABLE_PREFIX == "Series not available:"
+        assert MATERIAL_UNAVAILABLE_PREFIX == "Material not available:"
 
 
 class TestCheckFit:
@@ -101,6 +115,181 @@ class TestCheckFit:
         assert await check_fit(db_session, 1, [_slot(pin=9)]) == "Material not available: PLA #FF0000"
 
 
+class TestStoredSlotFlags:
+    def test_a_missing_or_non_boolean_series_flag_means_on(self):
+        from backend.app.services.filament_match_service import parse_filament_overrides
+
+        raw = (
+            '[{"slot_id": 1}, {"slot_id": 2, "force_series_match": false},'
+            ' {"slot_id": 3, "force_series_match": "no"}, {"slot_id": 4, "force_color_match": false}]'
+        )
+
+        flags = {o["slot_id"]: (o["force_series_match"], o["force_color_match"]) for o in parse_filament_overrides(raw)}
+
+        assert flags == {1: (True, True), 2: (False, True), 3: (True, True), 4: (True, False)}
+
+    def test_the_pre_rename_key_is_not_read_and_defaults_to_on(self):
+        from backend.app.services.filament_match_service import parse_filament_overrides
+
+        (slot,) = parse_filament_overrides('[{"slot_id": 1, "force_finish_match": false}]')
+
+        assert slot["force_series_match"] is True
+
+    async def test_job_slots_carry_the_flag_to_the_matcher(self, db_session):
+        requirements = [{"slot_id": 1, "type": "PLA", "color": "#FF0000", "tray_info_idx": "GFA01"}]
+        with patch.object(svc, "job_requirements", return_value=requirements):
+            slots = await job_slots(
+                db_session,
+                archive_id=1,
+                library_file_id=None,
+                plate_id=None,
+                filament_overrides='[{"slot_id": 1, "force_series_match": false}]',
+            )
+
+        assert [(s.match_series, s.match_colour, s.tray_info_idx) for s in slots] == [(False, True, "GFA01")]
+
+
+class TestHoldNamesTheFailingLevel:
+    """Series slots read ``Series not available``, material-only slots ``Material not available``."""
+
+    async def test_a_series_slot_names_the_series_and_colour(self, printer, db_session):
+        printer.status = _status(_tray(0, color=RED, idx="GFA00"))
+        slot = _slot(series=True, idx="GFA01")
+
+        assert await check_fit(db_session, 1, [slot]) == "Series not available: Bambu PLA Matte #FF0000"
+        assert await assign_trays(db_session, 1, [slot]) == (None, "Series not available: Bambu PLA Matte #FF0000")
+
+    async def test_a_series_slot_with_colour_off_names_only_the_series(self, printer, db_session):
+        printer.status = _status(_tray(0, color=RED, idx="GFA00"))
+
+        reason = await check_fit(db_session, 1, [_slot(series=True, colour=False, idx="GFL03")])
+
+        assert reason == "Series not available: eSUN PLA+"
+
+    async def test_the_series_is_named_even_when_the_colour_is_what_missed(self, printer, db_session):
+        printer.status = _status(_tray(0, color=GREEN, idx="GFA01"))
+
+        assert await check_fit(db_session, 1, [_slot(series=True, idx="GFA01")]) == (
+            "Series not available: Bambu PLA Matte #FF0000"
+        )
+
+    async def test_a_material_slot_does_not_name_a_series(self, printer, db_session):
+        printer.status = _status(_tray(0, color=RED, idx="GFA00"))
+        slot = _slot(series=False, idx="GFA01", type="PETG")
+
+        assert await check_fit(db_session, 1, [slot]) == "Material not available: PETG #FF0000"
+        assert await check_fit(db_session, 1, [_slot(series=False, colour=False, type="PETG")]) == (
+            "Material not available: PETG"
+        )
+
+    async def test_a_custom_series_shows_the_material_and_its_raw_id(self, printer, db_session):
+        printer.status = _status(_tray(0, color=RED, idx="GFA00"))
+
+        assert await check_fit(db_session, 1, [_slot(series=True, idx="P4d64437")]) == (
+            "Series not available: PLA P4d64437 #FF0000"
+        )
+
+    async def test_a_series_slot_whose_file_has_no_id_is_held_by_series(self, printer, db_session):
+        printer.status = _status(_tray(0, color=RED, idx="GFA00"))
+
+        assert await check_fit(db_session, 1, [_slot(series=True, idx="")]) == "Series not available: PLA #FF0000"
+
+    async def test_both_levels_in_one_job_read_as_two_clauses(self, printer, db_session):
+        printer.status = _status(_tray(0, color=GREEN, idx="GFA00"))
+        slots = [
+            _slot(1, series=True, idx="GFA01"),
+            _slot(2, series=False, type="PETG", color="#0000FF"),
+            _slot(3, series=True, idx="GFL03", color="#00FF00"),
+            _slot(4, series=False, type="TPU", color="#0000FF"),
+        ]
+
+        assert await check_fit(db_session, 1, slots) == (
+            "Series not available: Bambu PLA Matte #FF0000, eSUN PLA+ #00FF00; "
+            "Material not available: PETG #0000FF, TPU #0000FF"
+        )
+
+    async def test_identical_slots_are_listed_once(self, printer, db_session):
+        printer.status = _status(_tray(0, color=GREEN, idx="GFA00"))
+        slots = [_slot(1, series=True, idx="GFA01"), _slot(2, series=True, idx="GFA01")]
+
+        assert await check_fit(db_session, 1, slots) == "Series not available: Bambu PLA Matte #FF0000"
+
+    @pytest.mark.parametrize(("nozzle", "side"), [(1, "Left"), (0, "Right")])
+    async def test_dual_nozzle_slots_keep_their_nozzle_suffix_at_both_levels(self, printer, db_session, nozzle, side):
+        printer.status = _status(_tray(0, color=RED, idx="GFA00"))
+        series = JobSlot(1, "PLA", "GFA01", "#FF0000", nozzle, True, True)
+        material = JobSlot(2, "PETG", "", "#FF0000", nozzle, False, False)
+
+        assert await check_fit(db_session, 1, [series, material]) == (
+            f"Series not available: Bambu PLA Matte #FF0000 ({side} Nozzle); Material not available: PETG ({side} Nozzle)"
+        )
+
+    async def test_the_colour_is_named_from_the_catalogue(self, printer, db_session):
+        from backend.app.models.color_catalog import ColorCatalogEntry
+
+        db_session.add(
+            ColorCatalogEntry(
+                manufacturer="Bambu Lab", color_name="Ivory White", hex_color="#FFFFFF", material="PLA Matte"
+            )
+        )
+        await db_session.commit()
+        printer.status = _status(_tray(0, color=RED, idx="GFA00"))
+        slot = _slot(series=True, idx="GFA01", color="#FFFFFF")
+
+        assert await check_fit(db_session, 1, [slot]) == "Series not available: Bambu PLA Matte Ivory White"
+
+    async def test_a_pin_that_cannot_be_honoured_follows_the_slots_level(self, printer, db_session):
+        printer.status = _status(_tray(0, "PETG", color=RED, idx="GFA01"))
+
+        assert await check_fit(db_session, 1, [_slot(series=True, idx="GFA01", pin=0)]) == (
+            "Series not available: Bambu PLA Matte #FF0000"
+        )
+        assert await check_fit(db_session, 1, [_slot(series=False, idx="GFA01", pin=0)]) == (
+            "Material not available: PLA #FF0000"
+        )
+
+
+class TestSeriesVersusMaterialFit:
+    """One path decides the fit: the same trays pass or fail by the slot's level."""
+
+    @pytest.mark.parametrize(
+        ("series", "slot_type", "tray_type", "tray_idx", "fits"),
+        [
+            (True, "PLA", "PLA", "GFA01", True),
+            (True, "PLA", "PLA", "GFA00", False),  # same material, another series
+            (True, "PLA", "PLA", "GFL03", False),  # same material, another brand
+            (True, "PLA", "PLA", "", False),  # tray without a series ID
+            (False, "PLA", "PLA", "GFA00", True),
+            (False, "PLA", "PLA", "GFL03", True),
+            (False, "PLA", "PLA", "", True),
+            (False, "PLA", "PETG", "GFA01", False),  # the ID is not compared when series is off
+        ],
+    )
+    async def test_fit_and_assignment_agree(self, printer, db_session, series, slot_type, tray_type, tray_idx, fits):
+        printer.status = _status(_tray(0, tray_type, color=RED, idx=tray_idx))
+        slot = _slot(series=series, idx="GFA01", type=slot_type)
+
+        fit = await check_fit(db_session, 1, [slot])
+        mapping, reason = await assign_trays(db_session, 1, [slot])
+
+        assert (fit is None) is fits
+        assert (mapping == [0]) is fits
+        assert reason == fit
+
+    @pytest.mark.parametrize("colour", [True, False])
+    @pytest.mark.parametrize("series", [True, False])
+    async def test_series_and_colour_are_independent(self, printer, db_session, series, colour):
+        printer.status = _status(_tray(0, color=GREEN, idx="GFA01"), _tray(1, color=RED, idx="GFA00"))
+        slot = _slot(series=series, colour=colour, idx="GFA01")
+
+        mapping, reason = await assign_trays(db_session, 1, [slot])
+
+        # Tray 0: right series, wrong colour. Tray 1: right colour, wrong series. Both are PLA.
+        expected = {(True, True): None, (True, False): [0], (False, True): [1], (False, False): [0]}[(series, colour)]
+        assert mapping == expected
+        assert (reason is None) is (expected is not None)
+
+
 class TestAssignTrays:
     async def test_assigns_from_the_live_trays(self, printer, db_session):
         printer.status = _status(_tray(0, color=GREEN), _tray(1, color=RED))
@@ -120,7 +309,7 @@ class TestAssignTrays:
         printer.status = _status(_tray(0, color=RED), _tray(1, color=GREEN))
 
         # The slot wants red, the pin says the green tray: the pin wins.
-        assert await assign_trays(db_session, 1, [_slot(finish=True, colour=True, pin=1, idx="GFA00")]) == ([1], None)
+        assert await assign_trays(db_session, 1, [_slot(series=True, colour=True, pin=1, idx="GFA00")]) == ([1], None)
 
     async def test_a_pin_of_another_material_is_unmatched_not_rematched(self, printer, db_session):
         printer.status = _status(_tray(0, color=RED), _tray(1, "PETG", color=RED))
@@ -160,11 +349,13 @@ class TestPreviewParity:
         "settings",
         [
             [],
-            [{"slot_id": 1, "force_color_match": False, "force_finish_match": False}],
+            [{"slot_id": 1, "force_color_match": False, "force_series_match": False}],
             [{"slot_id": 1, "pinned_tray_id": 1}],
-            [{"slot_id": 1, "pinned_tray_id": 1, "force_color_match": False, "force_finish_match": False}],
+            [{"slot_id": 1, "pinned_tray_id": 1, "force_color_match": False, "force_series_match": False}],
             [{"slot_id": 1, "pinned_tray_id": 2}],
             [{"slot_id": 1, "pinned_tray_id": 9}],
+            [{"slot_id": 1, "force_series_match": True, "force_color_match": False}],
+            [{"slot_id": 1, "force_series_match": False, "force_color_match": True}],
         ],
     )
     async def test_preview_and_dispatch_choose_the_same_trays(self, printer, db_session, settings):

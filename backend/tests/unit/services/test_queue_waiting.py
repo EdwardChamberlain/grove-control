@@ -48,6 +48,10 @@ def test_self_resolving_waits_need_no_action(reason):
         "Incompatible sliced file: sliced for X1C, printer is P1S",
         "Waiting on door sensor interlock",
         "Offline: P1S - 1",
+        "Series not available: Bambu PLA Matte Ivory White",
+        "Material not available: PLA #FF0000",
+        "Series not available: Bambu PLA Matte #FF0000; Material not available: PETG",
+        f"H2S: {BUSY_PREFIX} Bay 1; H2C: Series not available: Bambu PLA Matte",
         "No available P1S printers",
         # A busy printer does not hide a clause that still needs attention.
         f"Waiting for filament: P1S (needs PLA) | {BUSY_PREFIX} X1C",

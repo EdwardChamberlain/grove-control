@@ -73,7 +73,7 @@ async def test_returns_the_chosen_tray_and_the_mapping(async_client, printer, so
     assert first["tray"]["global_tray_id"] == 1
     assert first["tray"]["color"] == "#FF0000FF"
     assert first["tray"]["tray_info_idx"] == "GFA01"
-    assert first["tray"]["label"].startswith("PLA")
+    assert first["tray"]["label"] == "Bambu PLA Matte #FF0000"
 
 
 @pytest.mark.asyncio
@@ -88,7 +88,7 @@ async def test_slot_without_a_tray_is_null_and_flags_relax_the_checks(async_clie
             printer,
             source,
             status,
-            slots=[{"slot_id": 1, "force_color_match": False, "force_finish_match": False}],
+            slots=[{"slot_id": 1, "force_color_match": False, "force_series_match": False}],
         )
     ).json()
 
@@ -100,7 +100,25 @@ async def test_slot_without_a_tray_is_null_and_flags_relax_the_checks(async_clie
 
 @pytest.mark.asyncio
 @pytest.mark.integration
-async def test_a_pinned_tray_is_always_honoured_and_only_needs_the_same_family(async_client, printer, source):
+async def test_match_series_compares_the_series_and_off_compares_the_material(async_client, printer, source):
+    # Slot 1 is Bambu PLA Matte, red. Tray 0: another PLA series, red. Tray 1: its series, green.
+    status = _status([_tray(0, "PLA", "FF0000FF", "GFA00"), _tray(1, "PLA", "00FF00FF", "GFA01")])
+
+    async def chosen(**flags):
+        slots = [{"slot_id": 1, **flags}]
+        body = (await _post(async_client, printer, source, status, slots=slots)).json()
+        tray = body["slots"][0]["tray"]
+        return tray and tray["global_tray_id"]
+
+    assert await chosen() is None  # series and colour both on: nothing is both
+    assert await chosen(force_series_match=False) == 0  # any PLA of this colour
+    assert await chosen(force_color_match=False) == 1  # this series, any colour
+    assert await chosen(force_series_match=False, force_color_match=False) == 0  # any PLA
+
+
+@pytest.mark.asyncio
+@pytest.mark.integration
+async def test_a_pinned_tray_is_always_honoured_and_only_needs_the_same_material(async_client, printer, source):
     status = _status(
         [
             _tray(0, "PLA", "0000FFFF", "GFA00"),
@@ -115,7 +133,7 @@ async def test_a_pinned_tray_is_always_honoured_and_only_needs_the_same_family(a
 
     # The job is red and no tray is, yet the pin wins with both checks on and with them off.
     assert (await pick(1))["global_tray_id"] == 1
-    assert (await pick(1, force_color_match=False, force_finish_match=False))["global_tray_id"] == 1
+    assert (await pick(1, force_color_match=False, force_series_match=False))["global_tray_id"] == 1
     # A pin of the wrong family, or to a tray that is not loaded, leaves the slot without a tray.
     assert await pick(2) is None
     assert await pick(7) is None
