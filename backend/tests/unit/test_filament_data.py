@@ -11,6 +11,7 @@ from backend.app.utils import filament_data as data
 from backend.app.utils.preset_names import BUILTIN_FILAMENT_NAMES
 
 _SERIES = re.compile(r"GF[A-Z]\d{2}")
+_CORRECTED = re.compile(r"O?GF[A-Z]\d{2}")  # Orca generates OGFL99 at runtime
 
 
 def _orca(**colours):
@@ -54,7 +55,7 @@ def test_the_corrections_file_has_the_expected_shape():
     for kind in ("presets", "colours"):
         for entry in raw[kind]:
             assert entry["action"] in data.ACTIONS, entry
-            assert _SERIES.fullmatch(entry["series"]), entry
+            assert _CORRECTED.fullmatch(entry["series"]), entry
             for key in ("reason", "source", "date"):
                 assert entry[key].strip(), f"{key} is required: {entry}"
             assert re.fullmatch(r"\d{4}-\d{2}-\d{2}", entry["date"]), entry
@@ -424,3 +425,16 @@ def test_the_refresh_script_refuses_a_tie_and_an_unexpected_setting_id():
         script.vote("Bambu X", ["P123"])
     with pytest.raises(ValueError, match="no setting_id"):
         script.vote("Bambu X", [])
+
+
+def test_ogfl99_is_the_generic_pla_matte_preset_and_names_no_colours():
+    entry = next(e for e in data.load_corrections()["presets"] if e["series"] == "OGFL99")
+    assert entry["name"] == "Generic PLA Matte" and entry["action"] == "add"
+    assert "owner 3MF" in entry["source"] and "OGFL99" in entry["reason"]
+    assert "OGFL99" not in data.load()["presets"]
+    assert BUILTIN_FILAMENT_NAMES["OGFL99"] == "Generic PLA Matte"
+    assert not data.has_colours("OGFL99")
+    assert resolve_label("PLA", "OGFL99", "#800000") == "Generic PLA Matte #800000"
+    assert resolve_label("PLA", "OGFL99", "00000000") == "Generic PLA Matte Clear"
+    # Only this one O-prefixed ID is shipped.
+    assert [s for s in BUILTIN_FILAMENT_NAMES if s.startswith("O")] == ["OGFL99"]

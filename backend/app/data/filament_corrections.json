@@ -48,7 +48,8 @@
   {"series": "GFT97", "action": "add", "name": "Generic PPS", "reason": "Not an OrcaSlicer Bambu Lab preset; a third-party or Generic series Grove has always named", "source": "grove built-in series table before #455", "date": "2026-12-14"},
   {"series": "GFT98", "action": "add", "name": "Generic PPS-CF", "reason": "Not an OrcaSlicer Bambu Lab preset; a third-party or Generic series Grove has always named", "source": "grove built-in series table before #455", "date": "2026-12-14"},
   {"series": "GFU98", "action": "add", "name": "Generic TPU for AMS", "reason": "Not an OrcaSlicer Bambu Lab preset; a third-party or Generic series Grove has always named", "source": "grove built-in series table before #455", "date": "2026-12-14"},
-  {"series": "GFU99", "action": "add", "name": "Generic TPU", "reason": "Not an OrcaSlicer Bambu Lab preset; a third-party or Generic series Grove has always named", "source": "grove built-in series table before #455", "date": "2026-12-14"}
+  {"series": "GFU99", "action": "add", "name": "Generic TPU", "reason": "Not an OrcaSlicer Bambu Lab preset; a third-party or Generic series Grove has always named", "source": "grove built-in series table before #455", "date": "2026-12-14"},
+  {"series": "OGFL99", "action": "add", "name": "Generic PLA Matte", "reason": "Orca generates OGFL99 at runtime for the Generic PLA Matte @System preset; no shipped profile carries it", "source": "owner 3MF, Orca 2.4.2 export", "date": "2026-12-14"}
  ],
  "colours": [
   {"series": "GFL01", "action": "add", "rgba": "F5F5F5FF", "name": "Cotton White", "reason": "Third-party colour Grove has named from its default catalogue; not in OrcaSlicer's Bambu tables", "source": "grove default catalogue before #455", "date": "2026-12-14"},
