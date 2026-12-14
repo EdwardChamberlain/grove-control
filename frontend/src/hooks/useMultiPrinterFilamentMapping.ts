@@ -2,24 +2,21 @@ import { useMemo } from 'react';
 import { useQueries } from '@tanstack/react-query';
 import { api } from '../api/client';
 import type { PrinterStatus, Printer } from '../api/client';
+import { buildLoadedFilaments, type LoadedFilament, type FilamentRequirement } from './useFilamentMapping';
 import {
-  buildLoadedFilaments,
-  computeAmsMapping,
-  type LoadedFilament,
-  type FilamentRequirement,
-} from './useFilamentMapping';
-import {
-  normalizeColorForCompare,
-  colorsAreSimilar,
-  preferLowestSortKey,
-  compareSortKeys,
-  effectivePreferLowest,
-} from '../utils/amsHelpers';
+  buildMatchRequest,
+  buildMatchSlots,
+  matchResultFor,
+  useFilamentMatches,
+  type MatchedTray,
+  type SlotChecks,
+  type MatchSource,
+} from './useFilamentMatch';
 
 /**
- * Match status for a single printer's filament configuration.
+ * Whether every slot has a tray on a printer.
  */
-export type PrinterMatchStatus = 'full' | 'partial' | 'missing';
+export type PrinterMatchStatus = 'full' | 'missing';
 
 /**
  * Per-printer configuration for AMS mapping.
@@ -41,241 +38,23 @@ export interface PrinterMappingResult {
   printerName: string;
   /** Printer status data */
   status: PrinterStatus | undefined;
-  /** Whether status is still loading */
+  /** Whether status or the match preview is still loading */
   isLoading: boolean;
   /** List of loaded filaments in this printer */
   loadedFilaments: LoadedFilament[];
-  /** Auto-computed AMS mapping for this printer */
-  autoMapping: number[] | undefined;
+  /** The tray the backend matcher picks for each slot, with manual picks applied */
+  trayBySlot: Map<number, MatchedTray | null>;
   /** Final AMS mapping (considering manual overrides) */
-  finalMapping: number[] | undefined;
-  /** Match status: full (all exact), partial (some mismatches), missing (type not found) */
+  /** The backend preview failed, so nothing is known about the match */
+  matchError: boolean;
+  /** full when every slot has a tray, missing otherwise */
   matchStatus: PrinterMatchStatus;
-  /** Number of slots with exact match (type + color) */
-  exactMatches: number;
-  /** Number of slots with type-only match */
-  typeOnlyMatches: number;
-  /** Number of slots with missing type */
-  missingTypes: number;
+  /** Number of slots that have a tray */
+  matchedSlots: number;
   /** Total required slots */
   totalSlots: number;
   /** Per-printer config */
   config: PerPrinterConfig;
-  /** Per-globalTrayId inventory grams remaining, for the lowest-remain sort (#1766) */
-  inventoryByTrayId?: Map<number, number>;
-}
-
-/**
- * Result of the useMultiPrinterFilamentMapping hook.
- */
-export interface UseMultiPrinterFilamentMappingResult {
-  /** Results for each selected printer */
-  printerResults: PrinterMappingResult[];
-  /** Whether any printer data is still loading */
-  isLoading: boolean;
-  /** Per-printer configurations */
-  perPrinterConfigs: Record<number, PerPrinterConfig>;
-  /** Update config for a specific printer */
-  updatePrinterConfig: (printerId: number, config: Partial<PerPrinterConfig>) => void;
-  /** Auto-configure all printers based on their loaded filaments */
-  autoConfigureAll: () => void;
-  /** Auto-configure a specific printer */
-  autoConfigurePrinter: (printerId: number) => void;
-  /** Get final mapping for a specific printer (for submission) */
-  getFinalMapping: (printerId: number) => number[] | undefined;
-  /** Check if all printers have acceptable mappings */
-  allPrintersReady: boolean;
-}
-
-/**
- * Compute match details for a printer given filament requirements and loaded filaments.
- */
-function computeMatchDetails(
-  filamentReqs: FilamentRequirement[] | undefined,
-  loadedFilaments: LoadedFilament[],
-  manualMappings: Record<number, number>,
-  preferLowest?: boolean,
-  inventoryByTrayId?: Map<number, number>,
-): { exactMatches: number; typeOnlyMatches: number; missingTypes: number; totalSlots: number; status: PrinterMatchStatus } {
-  if (!filamentReqs || filamentReqs.length === 0) {
-    return { exactMatches: 0, typeOnlyMatches: 0, missingTypes: 0, totalSlots: 0, status: 'full' };
-  }
-
-  let exactMatches = 0;
-  let typeOnlyMatches = 0;
-  let missingTypes = 0;
-  const usedTrayIds = new Set<number>(Object.values(manualMappings));
-
-  for (const req of filamentReqs) {
-    const slotId = req.slot_id || 0;
-
-    // Check manual override first
-    if (slotId > 0 && manualMappings[slotId] !== undefined) {
-      const manualTrayId = manualMappings[slotId];
-      const manualLoaded = loadedFilaments.find((f) => f.globalTrayId === manualTrayId);
-
-      if (manualLoaded) {
-        const typeMatch = manualLoaded.type?.toUpperCase() === req.type?.toUpperCase();
-        const colorMatch =
-          normalizeColorForCompare(manualLoaded.color) === normalizeColorForCompare(req.color) ||
-          colorsAreSimilar(manualLoaded.color, req.color);
-
-        if (typeMatch && colorMatch) {
-          exactMatches++;
-        } else if (typeMatch) {
-          typeOnlyMatches++;
-        } else {
-          missingTypes++;
-        }
-        continue;
-      }
-    }
-
-    // Auto-match with nozzle-aware filtering
-    let candidates = loadedFilaments.filter((f) => !usedTrayIds.has(f.globalTrayId));
-    if (req.nozzle_id != null) {
-      const nozzleFiltered = candidates.filter((f) => f.extruderId === req.nozzle_id);
-      if (nozzleFiltered.length > 0) {
-        candidates = nozzleFiltered;
-      }
-    }
-
-    if (preferLowest) {
-      candidates = [...candidates].sort((a, b) =>
-        compareSortKeys(
-          preferLowestSortKey(a, inventoryByTrayId),
-          preferLowestSortKey(b, inventoryByTrayId),
-        ),
-      );
-    }
-
-    const exactMatch = candidates.find(
-      (f) =>
-        f.type?.toUpperCase() === req.type?.toUpperCase() &&
-        normalizeColorForCompare(f.color) === normalizeColorForCompare(req.color)
-    );
-    const similarMatch = exactMatch
-      ? undefined
-      : candidates.find(
-          (f) =>
-            f.type?.toUpperCase() === req.type?.toUpperCase() &&
-            colorsAreSimilar(f.color, req.color)
-        );
-    const typeOnlyMatch =
-      exactMatch || similarMatch
-        ? undefined
-        : candidates.find(
-            (f) => f.type?.toUpperCase() === req.type?.toUpperCase()
-          );
-    const loaded = exactMatch ?? similarMatch ?? typeOnlyMatch;
-
-    if (loaded) {
-      usedTrayIds.add(loaded.globalTrayId);
-    }
-
-    if (exactMatch || similarMatch) {
-      exactMatches++;
-    } else if (typeOnlyMatch) {
-      typeOnlyMatches++;
-    } else {
-      missingTypes++;
-    }
-  }
-
-  const totalSlots = filamentReqs.length;
-  let status: PrinterMatchStatus = 'full';
-  if (missingTypes > 0) {
-    status = 'missing';
-  } else if (typeOnlyMatches > 0) {
-    status = 'partial';
-  }
-
-  return { exactMatches, typeOnlyMatches, missingTypes, totalSlots, status };
-}
-
-/**
- * Compute AMS mapping with manual overrides applied.
- */
-function computeMappingWithOverrides(
-  filamentReqs: { filaments: FilamentRequirement[] } | undefined,
-  printerStatus: PrinterStatus | undefined,
-  manualMappings: Record<number, number>,
-  preferLowest?: boolean,
-  inventoryByTrayId?: Map<number, number>,
-): number[] | undefined {
-  if (!filamentReqs?.filaments || filamentReqs.filaments.length === 0) return undefined;
-
-  const loadedFilaments = buildLoadedFilaments(printerStatus);
-  if (loadedFilaments.length === 0) return undefined;
-
-  const usedTrayIds = new Set<number>(Object.values(manualMappings));
-  const comparisons: { slot_id: number; globalTrayId: number }[] = [];
-
-  for (const req of filamentReqs.filaments) {
-    const slotId = req.slot_id || 0;
-
-    // Check manual override first
-    if (slotId > 0 && manualMappings[slotId] !== undefined) {
-      comparisons.push({ slot_id: slotId, globalTrayId: manualMappings[slotId] });
-      continue;
-    }
-
-    // Auto-match with nozzle-aware filtering
-    let candidates = loadedFilaments.filter((f) => !usedTrayIds.has(f.globalTrayId));
-    if (req.nozzle_id != null) {
-      const nozzleFiltered = candidates.filter((f) => f.extruderId === req.nozzle_id);
-      if (nozzleFiltered.length > 0) {
-        candidates = nozzleFiltered;
-      }
-    }
-
-    if (preferLowest) {
-      candidates = [...candidates].sort((a, b) =>
-        compareSortKeys(
-          preferLowestSortKey(a, inventoryByTrayId),
-          preferLowestSortKey(b, inventoryByTrayId),
-        ),
-      );
-    }
-
-    const exactMatch = candidates.find(
-      (f) =>
-        f.type?.toUpperCase() === req.type?.toUpperCase() &&
-        normalizeColorForCompare(f.color) === normalizeColorForCompare(req.color)
-    );
-    const similarMatch = exactMatch
-      ? undefined
-      : candidates.find(
-          (f) =>
-            f.type?.toUpperCase() === req.type?.toUpperCase() &&
-            colorsAreSimilar(f.color, req.color)
-        );
-    const typeOnlyMatch =
-      exactMatch || similarMatch
-        ? undefined
-        : candidates.find(
-            (f) => f.type?.toUpperCase() === req.type?.toUpperCase()
-          );
-    const loaded = exactMatch ?? similarMatch ?? typeOnlyMatch;
-
-    if (loaded) {
-      usedTrayIds.add(loaded.globalTrayId);
-    }
-
-    comparisons.push({ slot_id: slotId, globalTrayId: loaded?.globalTrayId ?? -1 });
-  }
-
-  const maxSlotId = Math.max(...comparisons.map((f) => f.slot_id || 0));
-  if (maxSlotId <= 0) return undefined;
-
-  const mapping = new Array(maxSlotId).fill(-1);
-  comparisons.forEach((f) => {
-    if (f.slot_id && f.slot_id > 0) {
-      mapping[f.slot_id - 1] = f.globalTrayId;
-    }
-  });
-
-  return mapping;
 }
 
 /**
@@ -287,20 +66,28 @@ const DEFAULT_PRINTER_CONFIG: PerPrinterConfig = {
   autoConfigured: false,
 };
 
+/** Changes when a printer's loaded trays change, so its preview is asked again. */
+export function loadedTraysKey(loaded: LoadedFilament[]): string {
+  return loaded
+    .map((f) => `${f.globalTrayId}:${f.type}:${f.color}:${f.trayInfoIdx ?? ''}:${f.extruderId ?? ''}`)
+    .join('|');
+}
+
 /**
  * Hook to manage filament mapping for multiple printers.
- * Fetches printer status for all selected printers and computes per-printer mappings.
+ * Fetches printer status for all selected printers and asks the backend matcher
+ * what each printer would use.
  */
 export function useMultiPrinterFilamentMapping(
   selectedPrinterIds: number[],
   printers: Printer[] | undefined,
   filamentReqs: { filaments: FilamentRequirement[] } | undefined,
+  source: MatchSource,
   defaultMappings: Record<number, number>,
   perPrinterConfigs: Record<number, PerPrinterConfig>,
   setPerPrinterConfigs: React.Dispatch<React.SetStateAction<Record<number, PerPrinterConfig>>>,
-  preferLowest?: boolean,
-  inventoryByTrayIdPerPrinter?: Map<number, Map<number, number>>,
-): UseMultiPrinterFilamentMappingResult {
+  slotChecks: SlotChecks,
+) {
   // Fetch printer status for all selected printers in parallel
   const statusQueries = useQueries({
     queries: selectedPrinterIds.map((printerId) => ({
@@ -311,64 +98,59 @@ export function useMultiPrinterFilamentMapping(
     })),
   });
 
-  // Build results for each printer
-  const printerResults = useMemo((): PrinterMappingResult[] => {
-    return selectedPrinterIds.map((printerId, index) => {
-      const query = statusQueries[index];
-      const printerStatus = query?.data;
-      const printer = printers?.find((p) => p.id === printerId);
-      const printerName = printer?.name || `Printer ${printerId}`;
+  const reqs = useMemo(() => filamentReqs?.filaments ?? [], [filamentReqs]);
 
-      const loadedFilaments = buildLoadedFilaments(printerStatus);
-      const config = perPrinterConfigs[printerId] || DEFAULT_PRINTER_CONFIG;
-      const inventoryByTrayId = inventoryByTrayIdPerPrinter?.get(printerId);
-      // Per-printer gate (#1766): two printers in the same dispatch can have
-      // different AMS Backup states; the sort must be skipped on the OFF ones
-      // and kept on the ON ones. Computing inside the loop captures both.
-      const printerPreferLowest = effectivePreferLowest(preferLowest, printerStatus?.ams_filament_backup);
+  const printerInputs = selectedPrinterIds.map((printerId, index) => {
+    const printerStatus = statusQueries[index]?.data;
+    const loadedFilaments = buildLoadedFilaments(printerStatus);
+    const config = perPrinterConfigs[printerId] || DEFAULT_PRINTER_CONFIG;
+    // A printer with its own mapping uses it; otherwise the shared one applies.
+    const pins = config.useDefault ? defaultMappings : config.manualMappings;
+    return {
+      printerId,
+      printerStatus,
+      loadedFilaments,
+      config,
+      pins,
+      request: printerStatus
+        ? buildMatchRequest(printerId, source, buildMatchSlots(reqs, slotChecks, pins))
+        : null,
+    };
+  });
 
-      // Compute auto mapping for this printer
-      const autoMapping = computeAmsMapping(filamentReqs, printerStatus, printerPreferLowest, inventoryByTrayId);
+  const matches = useFilamentMatches(
+    printerInputs.map(({ printerId, request, loadedFilaments }) => ({
+      id: printerId,
+      request,
+      statusKey: loadedTraysKey(loadedFilaments),
+    })),
+  );
 
-      // Determine which mappings to use:
-      // If printer has override (useDefault=false), use its custom mappings
-      // Otherwise use the default mappings
-      const effectiveMappings = !config.useDefault
-        ? config.manualMappings
-        : defaultMappings;
-
-      // Compute final mapping with overrides
-      const finalMapping = computeMappingWithOverrides(filamentReqs, printerStatus, effectiveMappings, printerPreferLowest, inventoryByTrayId);
-
-      // Compute match details
-      const matchDetails = computeMatchDetails(
-        filamentReqs?.filaments,
-        loadedFilaments,
-        effectiveMappings,
-        printerPreferLowest,
-        inventoryByTrayId,
-      );
-
-      return {
-        printerId,
-        printerName,
-        status: printerStatus,
-        isLoading: query?.isLoading ?? false,
-        loadedFilaments,
-        autoMapping,
-        finalMapping,
-        matchStatus: matchDetails.status,
-        exactMatches: matchDetails.exactMatches,
-        typeOnlyMatches: matchDetails.typeOnlyMatches,
-        missingTypes: matchDetails.missingTypes,
-        totalSlots: matchDetails.totalSlots,
-        config,
-        inventoryByTrayId,
-      };
-    });
-  }, [selectedPrinterIds, statusQueries, printers, filamentReqs, perPrinterConfigs, defaultMappings, preferLowest, inventoryByTrayIdPerPrinter]);
-
-  const isLoading = statusQueries.some((q) => q.isLoading);
+  const printerResults: PrinterMappingResult[] = printerInputs.map((input, index) => {
+    const match = matchResultFor(matches, input.printerId);
+    const printer = printers?.find((p) => p.id === input.printerId);
+    // Once the preview has answered it decides, so a pin whose tray is gone or
+    // of another material reads as unmatched. Until then a pin counts as matched.
+    const answered = match.trayBySlot.size > 0;
+    const matchedSlots = reqs.filter((req) => (
+      answered
+        ? match.trayBySlot.get(req.slot_id) != null
+        : input.pins[req.slot_id] !== undefined
+    )).length;
+    return {
+      printerId: input.printerId,
+      printerName: printer?.name || `Printer ${input.printerId}`,
+      status: input.printerStatus,
+      isLoading: (statusQueries[index]?.isLoading ?? false) || match.isLoading,
+      loadedFilaments: input.loadedFilaments,
+      trayBySlot: match.trayBySlot,
+      matchError: match.isError,
+      matchStatus: matchedSlots === reqs.length ? 'full' : 'missing',
+      matchedSlots,
+      totalSlots: reqs.length,
+      config: input.config,
+    };
+  });
 
   // Update config for a specific printer
   const updatePrinterConfig = (printerId: number, updates: Partial<PerPrinterConfig>) => {
@@ -381,23 +163,22 @@ export function useMultiPrinterFilamentMapping(
     }));
   };
 
-  // Auto-configure a specific printer based on its loaded filaments
-  const autoConfigurePrinter = (printerId: number) => {
-    const result = printerResults.find((r) => r.printerId === printerId);
-    if (!result || !result.status || !filamentReqs?.filaments) return;
+  // Start a printer's own mapping from what the backend matcher would pick now,
+  // so the user can change single slots. When the preview is not available the
+  // mapping starts empty and the user picks the trays.
+  const autoConfigurePrinter = async (printerId: number) => {
+    const request = buildMatchRequest(printerId, source, buildMatchSlots(reqs, slotChecks, {}));
+    let autoMapping: number[] | null = null;
+    if (request) {
+      try {
+        autoMapping = (await api.previewFilamentMatch(request)).ams_mapping;
+      } catch {
+        autoMapping = null;
+      }
+    }
 
-    // Compute optimal mapping for this printer
-    const autoMapping = computeAmsMapping(
-      filamentReqs,
-      result.status,
-      effectivePreferLowest(preferLowest, result.status?.ams_filament_backup),
-      inventoryByTrayIdPerPrinter?.get(printerId),
-    );
-    if (!autoMapping) return;
-
-    // Convert autoMapping array to manualMappings record
     const manualMappings: Record<number, number> = {};
-    autoMapping.forEach((globalTrayId, index) => {
+    (autoMapping ?? []).forEach((globalTrayId, index) => {
       if (globalTrayId !== -1) {
         manualMappings[index + 1] = globalTrayId;
       }
@@ -410,30 +191,9 @@ export function useMultiPrinterFilamentMapping(
     });
   };
 
-  // Auto-configure all printers
-  const autoConfigureAll = () => {
-    for (const printerId of selectedPrinterIds) {
-      autoConfigurePrinter(printerId);
-    }
-  };
-
-  // Get final mapping for a specific printer (for submission)
-  const getFinalMapping = (printerId: number): number[] | undefined => {
-    const result = printerResults.find((r) => r.printerId === printerId);
-    return result?.finalMapping;
-  };
-
-  // Check if all printers have acceptable mappings (no missing types)
-  const allPrintersReady = printerResults.every((r) => r.matchStatus !== 'missing');
-
   return {
     printerResults,
-    isLoading,
-    perPrinterConfigs,
     updatePrinterConfig,
-    autoConfigureAll,
     autoConfigurePrinter,
-    getFinalMapping,
-    allPrintersReady,
   };
 }

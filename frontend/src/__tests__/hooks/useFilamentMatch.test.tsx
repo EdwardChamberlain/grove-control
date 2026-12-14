@@ -1,0 +1,265 @@
+/**
+ * Tests for the client of the backend filament matcher: the request it builds,
+ * the debounced preview hook and the tray each slot gets. Which tray a
+ * slot gets is decided by the backend (tests/unit/services/test_filament_matcher.py).
+ */
+
+import { describe, it, expect, afterEach } from 'vitest';
+import { renderHook, waitFor, cleanup } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { http, HttpResponse } from 'msw';
+import { type ReactNode } from 'react';
+import { server } from '../mocks/server';
+import {
+  buildMatchRequest,
+  buildMatchSlots,
+  useFilamentMatch,
+  useFilamentMatches,
+  type FilamentMatchInput,
+} from '../../hooks/useFilamentMatch';
+
+function makeWrapper() {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
+  return function Wrapper({ children }: { children: ReactNode }) {
+    return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+  };
+}
+
+afterEach(() => {
+  cleanup();
+});
+
+/** A preview response in which every listed slot uses the given tray. */
+const previewWith = (...trayIds: number[]) => ({
+  slots: trayIds.map((id, index) => ({
+    slot_id: index + 1,
+    tray: { global_tray_id: id, label: 'PLA', color: '#FFFFFF', tray_info_idx: 'GFA00', extruder_id: null },
+  })),
+  ams_mapping: trayIds,
+});
+const trayOf = (result: { trayBySlot: Map<number, { global_tray_id: number } | null> }) =>
+  result.trayBySlot.get(1)?.global_tray_id;
+
+describe('buildMatchRequest', () => {
+  const slots = [{ slot_id: 1, force_color_match: true, force_finish_match: true }];
+
+  it('names the printer, the archive and the plate', () => {
+    expect(buildMatchRequest(3, { archiveId: 7, plateId: 2 }, slots)).toEqual({
+      printer_id: 3,
+      archive_id: 7,
+      plate_id: 2,
+      slots,
+    });
+  });
+
+  it('names a library file when there is no archive, and leaves out an unset plate', () => {
+    expect(buildMatchRequest(3, { archiveId: null, libraryFileId: 9, plateId: null }, slots)).toEqual({
+      printer_id: 3,
+      library_file_id: 9,
+      slots,
+    });
+  });
+
+  it('asks nothing without a printer, a source file or any slot', () => {
+    expect(buildMatchRequest(null, { archiveId: 7 }, slots)).toBeNull();
+    expect(buildMatchRequest(3, {}, slots)).toBeNull();
+    expect(buildMatchRequest(3, { archiveId: 7 }, [])).toBeNull();
+  });
+});
+
+describe('buildMatchSlots', () => {
+  it('sends each slot\'s own checks', () => {
+    const checks = (slotId: number) => (slotId === 1 ? { finish: true, color: false } : { finish: false, color: true });
+    expect(buildMatchSlots([{ slot_id: 1 }, { slot_id: 2 }], checks, {})).toEqual([
+      { slot_id: 1, force_finish_match: true, force_color_match: false },
+      { slot_id: 2, force_finish_match: false, force_color_match: true },
+    ]);
+  });
+
+  it('sends a manual pick as the pinned tray together with the slot\'s real checks', () => {
+    // The backend always honours a pin, so the checks are not touched.
+    const checks = (slotId: number) => (slotId === 2 ? { finish: false, color: true } : { finish: true, color: true });
+    expect(buildMatchSlots([{ slot_id: 1 }, { slot_id: 2 }], checks, { 2: 5 })).toEqual([
+      { slot_id: 1, force_finish_match: true, force_color_match: true },
+      { slot_id: 2, force_finish_match: false, force_color_match: true, pinned_tray_id: 5 },
+    ]);
+  });
+});
+
+describe('useFilamentMatch', () => {
+  const request = buildMatchRequest(
+    1,
+    { archiveId: 5 },
+    [{ slot_id: 1, force_color_match: true, force_finish_match: true }],
+  );
+  const response = {
+    slots: [{
+      slot_id: 1,
+      tray: { global_tray_id: 2, label: 'PLA Matte Ivory White', color: '#FFFFF0', tray_info_idx: 'GFA01', extruder_id: null },
+    }],
+    ams_mapping: [2],
+  };
+
+  it('returns the tray per slot from the backend preview', async () => {
+    const bodies: unknown[] = [];
+    server.use(
+      http.post('/api/v1/queue/filament-match', async ({ request: req }) => {
+        bodies.push(await req.json());
+        return HttpResponse.json(response);
+      }),
+    );
+    const { result } = renderHook(() => useFilamentMatch({ id: 1, request }), { wrapper: makeWrapper() });
+
+    await waitFor(() => expect(trayOf(result.current)).toBe(2));
+    expect(result.current.trayBySlot.get(1)?.label).toBe('PLA Matte Ivory White');
+    expect(bodies).toEqual([request]);
+  });
+
+  it('keeps a slot with no passing tray as null', async () => {
+    server.use(
+      http.post('/api/v1/queue/filament-match', () =>
+        HttpResponse.json({ slots: [{ slot_id: 1, tray: null }], ams_mapping: [-1] })),
+    );
+    const { result } = renderHook(() => useFilamentMatch({ id: 1, request }), { wrapper: makeWrapper() });
+
+    await waitFor(() => expect(result.current.trayBySlot.has(1)).toBe(true));
+    expect(result.current.trayBySlot.get(1)).toBeNull();
+  });
+
+  it('makes no request without one to ask', async () => {
+    let calls = 0;
+    server.use(http.post('/api/v1/queue/filament-match', () => { calls += 1; return HttpResponse.json(response); }));
+    const { result } = renderHook(() => useFilamentMatch({ id: 1, request: null }), { wrapper: makeWrapper() });
+
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    expect(calls).toBe(0);
+    expect(result.current.trayBySlot.size).toBe(0);
+  });
+
+  it('reports an error and no tray when the preview fails', async () => {
+    server.use(http.post('/api/v1/queue/filament-match', () => HttpResponse.json({ detail: 'no' }, { status: 409 })));
+    const { result } = renderHook(() => useFilamentMatch({ id: 1, request }), { wrapper: makeWrapper() });
+
+    await waitFor(() => expect(result.current.isError).toBe(true));
+    expect(result.current.trayBySlot.size).toBe(0);
+  });
+
+  it('waits for a burst of changes to settle before asking again', async () => {
+    const bodies: Array<{ slots: Array<{ force_finish_match: boolean }> }> = [];
+    server.use(
+      http.post('/api/v1/queue/filament-match', async ({ request: req }) => {
+        bodies.push((await req.json()) as (typeof bodies)[number]);
+        return HttpResponse.json(response);
+      }),
+    );
+    const withFinish = (finish: boolean): FilamentMatchInput => ({
+      id: 1,
+      request: buildMatchRequest(1, { archiveId: 5 }, [
+        { slot_id: 1, force_color_match: true, force_finish_match: finish },
+      ]),
+    });
+    const { result, rerender } = renderHook(({ input }) => useFilamentMatch(input), {
+      wrapper: makeWrapper(),
+      initialProps: { input: withFinish(true) },
+    });
+    await waitFor(() => expect(bodies).toHaveLength(1));
+
+    // Flip the box quickly several times; only the last state is asked about.
+    rerender({ input: withFinish(false) });
+    rerender({ input: withFinish(true) });
+    rerender({ input: withFinish(false) });
+    await waitFor(() => expect(bodies).toHaveLength(2));
+    expect(bodies[1].slots[0].force_finish_match).toBe(false);
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    expect(bodies).toHaveLength(2);
+    expect(trayOf(result.current)).toBe(2);
+  });
+
+  it('asks again when the printer\'s loaded trays change', async () => {
+    let calls = 0;
+    server.use(http.post('/api/v1/queue/filament-match', () => { calls += 1; return HttpResponse.json(response); }));
+    const { rerender } = renderHook(({ statusKey }) => useFilamentMatch({ id: 1, request, statusKey }), {
+      wrapper: makeWrapper(),
+      initialProps: { statusKey: 'a' },
+    });
+    await waitFor(() => expect(calls).toBe(1));
+
+    rerender({ statusKey: 'b' });
+    await waitFor(() => expect(calls).toBe(2));
+  });
+});
+
+describe('useFilamentMatches', () => {
+  it('returns one result per printer, looked up by id', async () => {
+    server.use(
+      http.post('/api/v1/queue/filament-match', async ({ request: req }) => {
+        const body = (await req.json()) as { printer_id: number };
+        return HttpResponse.json(previewWith(body.printer_id * 10));
+      }),
+    );
+    const inputs: FilamentMatchInput[] = [1, 2].map((id) => ({
+      id,
+      request: buildMatchRequest(id, { archiveId: 5 }, [{ slot_id: 1 }]),
+    }));
+    const { result } = renderHook(() => useFilamentMatches(inputs), { wrapper: makeWrapper() });
+
+    await waitFor(() => {
+      expect(trayOf(result.current.find((r) => r.id === 1)!)).toBe(10);
+      expect(trayOf(result.current.find((r) => r.id === 2)!)).toBe(20);
+    });
+  });
+
+  it('does not show one printer\'s answer under another when the printer list changes', async () => {
+    server.use(
+      http.post('/api/v1/queue/filament-match', async ({ request: req }) => {
+        const body = (await req.json()) as { printer_id: number };
+        if (body.printer_id !== 1) await new Promise((resolve) => setTimeout(resolve, 400));
+        return HttpResponse.json(previewWith(body.printer_id * 10));
+      }),
+    );
+    const inputFor = (id: number): FilamentMatchInput => ({
+      id,
+      request: buildMatchRequest(id, { archiveId: 5 }, [{ slot_id: 1 }]),
+    });
+    const { result, rerender } = renderHook(({ ids }) => useFilamentMatches(ids.map(inputFor)), {
+      wrapper: makeWrapper(),
+      initialProps: { ids: [1, 2] as number[] },
+    });
+    await waitFor(() => expect(trayOf(result.current.find((r) => r.id === 1)!)).toBe(10));
+
+    // Printer 1 is replaced by printer 3 (printer 2 was dropped too): printer 3
+    // takes the first place in the list and must not inherit printer 1's answer.
+    rerender({ ids: [3] });
+    await waitFor(() => expect(result.current.map((r) => r.id)).toEqual([3]));
+    expect(trayOf(result.current[0])).toBeUndefined();
+    await waitFor(() => expect(trayOf(result.current[0])).toBe(30));
+  });
+
+  it('drops the answer to an older request when a newer one has been asked', async () => {
+    server.use(
+      http.post('/api/v1/queue/filament-match', async ({ request: req }) => {
+        const body = (await req.json()) as { slots: Array<{ force_finish_match: boolean }> };
+        const finish = body.slots[0].force_finish_match;
+        // The first (finish on) answer arrives after the second one.
+        if (finish) await new Promise((resolve) => setTimeout(resolve, 600));
+        return HttpResponse.json(previewWith(finish ? 1 : 2));
+      }),
+    );
+    const withFinish = (finish: boolean): FilamentMatchInput => ({
+      id: 1,
+      request: buildMatchRequest(1, { archiveId: 5 }, [
+        { slot_id: 1, force_color_match: true, force_finish_match: finish },
+      ]),
+    });
+    const { result, rerender } = renderHook(({ input }) => useFilamentMatch(input), {
+      wrapper: makeWrapper(),
+      initialProps: { input: withFinish(true) },
+    });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    rerender({ input: withFinish(false) });
+    await waitFor(() => expect(trayOf(result.current)).toBe(2));
+
+    await new Promise((resolve) => setTimeout(resolve, 800));
+    expect(trayOf(result.current)).toBe(2);
+  });
+});

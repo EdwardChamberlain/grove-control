@@ -4114,15 +4114,6 @@ export const api = {
       { method: 'POST' }
     ),
 
-  // Per-globalTrayId remaining grams for this printer's inventory-bound slots
-  // (#1766). Drives the client-side "Prefer Lowest Remaining Filament" sort
-  // when computing the AMS mapping; mirrors backend `_build_inventory_remain_overrides`
-  // so internal and Spoolman modes both work uniformly.
-  getInventoryRemain: (printerId: number) =>
-    request<{ inventory_remain_g: Record<string, number> }>(
-      `/printers/${printerId}/inventory-remain`,
-    ),
-
   // Skip Objects
   getPrintableObjects: (printerId: number) =>
     request<{
@@ -4835,6 +4826,8 @@ export const api = {
         used_meters: number;
         used_in_plate?: boolean;
         label?: string;  // Display name, same format as AMSTray.label
+        tray_info_idx?: string;
+        nozzle_id?: number;  // dual-nozzle: 1 = left, 0 = right
       }>;
     }>(`/archives/${archiveId}/filament-requirements${qs.toString() ? `?${qs}` : ''}`);
   },
@@ -5168,6 +5161,11 @@ export const api = {
     return request<PrintQueueItem[]>(`/queue/?${params}`);
   },
   getQueueItem: (id: number) => request<PrintQueueItem>(`/queue/${id}`),
+  previewFilamentMatch: (data: FilamentMatchRequest) =>
+    request<FilamentMatchResponse>('/queue/filament-match', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
   addToQueue: (data: PrintQueueItemCreate) =>
     request<PrintQueueItemCreateResponse>('/queue/', {
       method: 'POST',
@@ -6605,6 +6603,8 @@ export const api = {
         used_meters: number;
         used_in_plate?: boolean;
         label?: string;  // Display name, same format as AMSTray.label
+        tray_info_idx?: string;
+        nozzle_id?: number;  // dual-nozzle: 1 = left, 0 = right
       }>;
     }>(`/library/files/${fileId}/filament-requirements${qs.toString() ? `?${qs}` : ''}`);
   },
