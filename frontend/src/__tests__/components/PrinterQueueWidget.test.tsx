@@ -9,6 +9,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { screen, waitFor } from '@testing-library/react';
 import { render } from '../utils';
 import { PrinterQueueWidget } from '../../components/PrinterQueueWidget';
+import type { PrinterStatus } from '../../api/client';
 import { http, HttpResponse } from 'msw';
 import { server } from '../mocks/server';
 
@@ -137,6 +138,69 @@ describe('PrinterQueueWidget', () => {
       expect(screen.getByText(archiveName)).toHaveClass('truncate');
       expect(screen.getByRole('link')).toHaveClass('min-w-0', 'max-w-full', 'overflow-hidden');
       expect(screen.getByRole('link').firstElementChild).toHaveClass('min-w-0', 'overflow-hidden');
+    });
+  });
+
+  describe('compatibility comes from the backend', () => {
+    const statusWith = (trayType: string) =>
+      ({
+        connected: true,
+        ams: [{ id: 0, tray: [{ id: 0, tray_type: trayType, tray_color: 'FF0000FF', tray_info_idx: 'GFA00' }] }],
+        vt_tray: [],
+      }) as unknown as PrinterStatus;
+
+    it('asks for the printer-compatible queue and shows exactly what it returns', async () => {
+      const requests: URL[] = [];
+      server.use(
+        http.get('/api/v1/queue/', ({ request }) => {
+          requests.push(new URL(request.url));
+          // The backend has already dropped the jobs this printer cannot run.
+          return HttpResponse.json([mockQueueItems[1]]);
+        })
+      );
+
+      render(<PrinterQueueWidget printerId={1} printerModel="X1C" status={statusWith('PLA')} />);
+
+      await waitFor(() => {
+        expect(screen.getByText('Second Print')).toBeInTheDocument();
+      });
+      expect(screen.queryByText('First Print')).not.toBeInTheDocument();
+      expect(screen.queryByText(/^\+\d+$/)).not.toBeInTheDocument();
+      expect(requests[0].searchParams.get('printer_id')).toBe('1');
+      expect(requests[0].searchParams.get('status')).toBe('pending');
+      expect(requests[0].searchParams.get('target_model')).toBe('X1C');
+      expect(requests[0].searchParams.get('compatible')).toBe('true');
+    });
+
+    it('does no matching of its own: items the backend returns are shown whatever is loaded', async () => {
+      server.use(http.get('/api/v1/queue/', () => HttpResponse.json(mockQueueItems)));
+
+      render(<PrinterQueueWidget printerId={1} status={statusWith('ABS')} />);
+
+      await waitFor(() => {
+        expect(screen.getByText('First Print')).toBeInTheDocument();
+      });
+      expect(screen.getByText('+1')).toBeInTheDocument();
+    });
+
+    it('asks again when the loaded trays change', async () => {
+      let calls = 0;
+      server.use(
+        http.get('/api/v1/queue/', () => {
+          calls += 1;
+          return HttpResponse.json(calls === 1 ? [] : [mockQueueItems[0]]);
+        })
+      );
+
+      const { rerender } = render(<PrinterQueueWidget printerId={1} status={statusWith('PETG')} />);
+      await waitFor(() => expect(calls).toBe(1));
+
+      rerender(<PrinterQueueWidget printerId={1} status={statusWith('PLA')} />);
+
+      await waitFor(() => {
+        expect(screen.getByText('First Print')).toBeInTheDocument();
+      });
+      expect(calls).toBe(2);
     });
   });
 

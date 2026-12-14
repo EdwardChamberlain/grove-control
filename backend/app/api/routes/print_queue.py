@@ -40,7 +40,7 @@ from backend.app.schemas.print_queue import (
 )
 from backend.app.services.chamber_heat_soak import abort_heat_soak, lock_queue_item, skip_heat_soak
 from backend.app.services.filament_deficit import compute_deficit_for_queue_item
-from backend.app.services.filament_match_service import assign_trays, job_slots
+from backend.app.services.filament_match_service import assign_trays, check_fit, job_slots, sliced_nozzle_diameter
 from backend.app.services.filament_matcher import build_ams_mapping
 from backend.app.services.filament_requirements import (
     build_queue_filament_overrides,
@@ -312,6 +312,10 @@ async def list_queue(
     target_model: str | None = Query(
         None, description="Filter by target model (also includes model-based items when combined with printer_id)"
     ),
+    compatible: bool = Query(
+        False,
+        description="With a printer_id: keep only the items that printer can take now, by the same fit check as dispatch",
+    ),
     db: AsyncSession = Depends(get_db),
     auth_result: tuple[User | None, bool] = Depends(
         require_ownership_permission(
@@ -320,7 +324,13 @@ async def list_queue(
         )
     ),
 ):
-    """List all queue items, optionally filtered by printer or status."""
+    """List all queue items, optionally filtered by printer or status.
+
+    ``compatible`` narrows the result to the jobs the printer could run with what is loaded now:
+    ``check_fit`` (nozzle, then every slot has a tray), the one fit check dispatch uses.
+    """
+    if compatible and (printer_id is None or printer_id < 0):
+        raise HTTPException(400, "compatible needs a printer_id")
     user, can_read_all = auth_result
     query = (
         select(PrintQueueItem)
@@ -372,7 +382,21 @@ async def list_queue(
 
     result = await db.execute(query)
     items = result.scalars().all()
+    if compatible:
+        items = [item for item in items if await _fits_printer(db, printer_id, item)]
     return [_enrich_response(item) for item in items]
+
+
+async def _fits_printer(db: AsyncSession, printer_id: int, item: PrintQueueItem) -> bool:
+    """Whether dispatch's fit check passes for this item on this printer's live trays."""
+    slots = await job_slots(
+        db,
+        archive_id=item.archive_id,
+        library_file_id=item.library_file_id,
+        plate_id=item.plate_id,
+        filament_overrides=item.filament_overrides,
+    )
+    return await check_fit(db, printer_id, slots, sliced_nozzle_diameter(item.archive, item.library_file)) is None
 
 
 async def _resolve_queue_variants(
