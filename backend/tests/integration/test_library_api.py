@@ -745,31 +745,18 @@ class TestLibraryAddToQueueAPI:
 
     @pytest.mark.asyncio
     @pytest.mark.integration
-    async def test_bulk_queue_job_level_colour_switch_is_ignored(
-        self, async_client: AsyncClient, db_session, library_file_factory, tmp_path
-    ):
-        from backend.app.models.print_queue import PrintQueueItem
-
-        source = tmp_path / "bulk-opt-out.gcode.3mf"
-        with zipfile.ZipFile(source, "w") as zf:
-            zf.writestr(
-                "Metadata/slice_info.config",
-                '<config><plate><filament id="1" type="PETG" color="#0000FF" used_g="5"/></plate></config>',
+    async def test_bulk_queue_rejects_the_removed_job_level_fields(self, async_client: AsyncClient):
+        for field, value, replacement in (
+            ("force_color_match", False, "force_finish_match"),
+            ("ams_mapping", [5], "pinned_tray_id"),
+            ("required_filament_types", ["PLA"], "no longer accepted"),
+        ):
+            response = await async_client.post(
+                "/api/v1/library/files/add-to-queue", json={"file_ids": [1], field: value}
             )
-        library_file = await library_file_factory(filename=source.name, file_path=str(source))
-
-        response = await async_client.post(
-            "/api/v1/library/files/add-to-queue",
-            json={"file_ids": [library_file.id], "force_color_match": False},
-        )
-
-        assert response.status_code == 200
-        queue_item_id = response.json()["added"][0]["queue_item_id"]
-        item = await db_session.get(PrintQueueItem, queue_item_id, populate_existing=True)
-        assert item is not None
-        assert json.loads(item.filament_overrides) == [
-            {"slot_id": 1, "type": "PETG", "color": "#0000FF", "force_color_match": True, "force_finish_match": True}
-        ]
+            assert response.status_code == 422
+            message = response.json()["detail"][0]["msg"]
+            assert f"`{field}`" in message and replacement in message
 
 
 class TestLibraryZipExtractAPI:

@@ -122,9 +122,8 @@ def build_queue_filament_overrides(
     """Merge source requirements with client overrides for queue persistence.
 
     Both ``force_color_match`` and ``force_finish_match`` are persisted for every slot. A slot the
-    client does not set takes ``default_match`` for colour (on, unless the caller is a virtual
-    printer whose ``queue_force_color_match`` setting is off) and on for finish; a value the client
-    sets always wins.
+    client does not set takes ``default_match`` for both flags (on, unless the caller is a virtual
+    printer whose ``queue_force_color_match`` setting is off); a value the client sets always wins.
     """
     provided_by_slot = {
         override.get("slot_id"): override
@@ -165,7 +164,7 @@ def build_queue_filament_overrides(
         provided_force_color_match = provided.get("force_color_match", default_match)
         if type(provided_force_color_match) is not bool:
             raise ValueError(f"Filament slot {slot_id} force_color_match must be a boolean")
-        provided_force_finish_match = provided.get("force_finish_match", True)
+        provided_force_finish_match = provided.get("force_finish_match", default_match)
         if type(provided_force_finish_match) is not bool:
             raise ValueError(f"Filament slot {slot_id} force_finish_match must be a boolean")
 

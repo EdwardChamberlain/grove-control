@@ -1,6 +1,7 @@
 import asyncio
 import json
 import logging
+from pathlib import Path
 
 from sqlalchemy import event
 from sqlalchemy.exc import IntegrityError, OperationalError, ProgrammingError
@@ -971,10 +972,18 @@ _LEGACY_MATCH_COLUMNS: dict[str, tuple[str, ...]] = {
     "print_queue": ("force_color_match", "ams_mapping", "required_filament_types"),
     "print_queue_variants": ("ams_mapping", "required_filament_types"),
 }
-# Rows that still have to be dispatched. Everything else just loses the columns.
-_LEGACY_MATCH_OPEN_STATUSES = "('pending', 'preheating')"
 # SQLite added ``ALTER TABLE ... DROP COLUMN`` in 3.35.
 _SQLITE_DROP_COLUMN_MIN = (3, 35, 0)
+
+
+async def _legacy_colour_off_slots(read_requirements) -> list[dict]:
+    """The file's slots with both match flags off (what a colour-off job meant), or ``[]`` if unreadable."""
+    from backend.app.services.filament_requirements import build_queue_filament_overrides
+
+    requirements = await read_requirements()
+    if not requirements:
+        return []
+    return build_queue_filament_overrides(requirements, default_match=False)
 
 
 async def _convert_legacy_match_settings(
@@ -1013,19 +1022,18 @@ async def _convert_legacy_match_settings(
             finish = override["force_finish_match"] if type(override.get("force_finish_match")) is bool else colour
             override["force_color_match"] = colour
             override["force_finish_match"] = finish
+        if not job_colour:
+            # Overrides are sparse: the slots they leave out followed the job-level switch too.
+            listed = {o.get("slot_id") for o in overrides if isinstance(o, dict)}
+            for missing in await _legacy_colour_off_slots(read_requirements):
+                if missing["slot_id"] not in listed:
+                    overrides.append(missing)
     elif job_colour:
         return None
     else:
-        from backend.app.services.filament_requirements import build_queue_filament_overrides
-
-        requirements = await read_requirements()
-        if not requirements:
-            return None
-        overrides = build_queue_filament_overrides(requirements, default_match=False)
+        overrides = await _legacy_colour_off_slots(read_requirements)
         if not overrides:
             return None
-        for override in overrides:
-            override["force_finish_match"] = False  # the old rule: finish followed the colour switch
 
     try:
         mapping = json.loads(raw_mapping) if raw_mapping else None
@@ -1053,13 +1061,16 @@ async def _convert_legacy_match_settings(
     return json.dumps(overrides)
 
 
-async def _migrate_legacy_match_data(conn, columns: dict[str, set[str]]) -> None:
+async def _migrate_legacy_match_data(conn, columns: dict[str, set[str]], files_root: Path | None = None) -> None:
     """Write the legacy job-level matching of every open queue row (and candidate) as per-slot settings."""
-    from pathlib import Path
-
     from sqlalchemy import text
 
     from backend.app.services.filament_requirements import extract_filament_requirements
+    from backend.app.services.temporary_files import LIVE_QUEUE_STATUSES
+
+    # Rows that may still be dispatched (``skipped`` and ``dispatching`` return to ``pending``).
+    # Everything else just loses the columns.
+    open_statuses = "(" + ", ".join(f"'{status}'" for status in LIVE_QUEUE_STATUSES) + ")"
 
     def requirements_reader(file_query: str, file_id: int | None, plate_id: int | None):
         async def read() -> list[dict]:
@@ -1069,7 +1080,9 @@ async def _migrate_legacy_match_data(conn, columns: dict[str, set[str]]) -> None
             if not file_path:
                 return []
             path = Path(file_path)
-            return extract_filament_requirements(path if path.is_absolute() else settings.base_dir / path, plate_id)
+            return extract_filament_requirements(
+                path if path.is_absolute() else (files_root or settings.base_dir) / path, plate_id
+            )
 
         return read
 
@@ -1080,7 +1093,7 @@ async def _migrate_legacy_match_data(conn, columns: dict[str, set[str]]) -> None
         await conn.execute(
             text(
                 f"SELECT q.id, q.archive_id, q.library_file_id, q.plate_id, {colour}, {ams}, q.filament_overrides "
-                f"FROM print_queue q WHERE q.status IN {_LEGACY_MATCH_OPEN_STATUSES}"
+                f"FROM print_queue q WHERE q.status IN {open_statuses}"
             )
         )
     ).all()
@@ -1108,7 +1121,7 @@ async def _migrate_legacy_match_data(conn, columns: dict[str, set[str]]) -> None
                 text(
                     f"SELECT v.id, v.library_file_id, v.plate_id, {colour}, {v_ams}, v.filament_overrides "
                     "FROM print_queue_variants v JOIN print_queue q ON q.id = v.queue_item_id "
-                    f"WHERE q.status IN {_LEGACY_MATCH_OPEN_STATUSES}"
+                    f"WHERE q.status IN {open_statuses}"
                 )
             )
         ).all()
@@ -1132,6 +1145,31 @@ async def _migrate_legacy_match_data(conn, columns: dict[str, set[str]]) -> None
             await conn.execute(text(f"UPDATE {table} SET ams_mapping = NULL WHERE ams_mapping IS NOT NULL"))
 
 
+async def _legacy_match_columns_present(conn) -> dict[str, set[str]]:
+    return {table: set(legacy) & await _table_columns(conn, table) for table, legacy in _LEGACY_MATCH_COLUMNS.items()}
+
+
+async def convert_legacy_match_settings_in_sqlite_file(db_path: Path, files_root: Path | None = None) -> None:
+    """Run the legacy-matching data conversion on a SQLite file that is about to be imported elsewhere.
+
+    The cross-database restore copies only the columns the current schema has, so the job-level
+    columns of an old backup would be lost. Converting the source file first (the same code the
+    startup migration uses) folds them into ``filament_overrides``, which is imported. Relative
+    source-file paths resolve against ``files_root`` (the extracted backup) instead of the data
+    directory. A file without the legacy columns is left untouched.
+    """
+    engine = create_async_engine(f"sqlite+aiosqlite:///{db_path}")
+    try:
+        async with engine.begin() as conn:
+            columns = await _legacy_match_columns_present(conn)
+            if any(columns.values()):
+                await _migrate_legacy_match_data(conn, columns, files_root)
+    except OperationalError as exc:  # a backup older than the columns the conversion reads
+        logger.warning("Could not convert the legacy job-level matching settings of %s: %s", db_path, exc)
+    finally:
+        await engine.dispose()
+
+
 async def _migrate_drop_legacy_match_columns(conn) -> None:
     """Fold the job-level matching columns into per-slot settings, then drop them (#446).
 
@@ -1150,9 +1188,7 @@ async def _migrate_drop_legacy_match_columns(conn) -> None:
 
     from sqlalchemy import text
 
-    columns = {
-        table: set(legacy) & await _table_columns(conn, table) for table, legacy in _LEGACY_MATCH_COLUMNS.items()
-    }
+    columns = await _legacy_match_columns_present(conn)
     if not any(columns.values()):
         return
 

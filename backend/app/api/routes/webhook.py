@@ -15,6 +15,7 @@ from backend.app.models.api_key import APIKey
 from backend.app.models.archive import PrintArchive
 from backend.app.models.print_queue import PrintQueueItem
 from backend.app.models.printer import Printer
+from backend.app.schemas.print_queue import RejectRemovedMatchFields
 from backend.app.services.filament_requirements import (
     build_queue_filament_overrides,
     extract_filament_requirements,
@@ -27,7 +28,7 @@ router = APIRouter(prefix="/webhook", tags=["webhook"])
 
 
 # Request schemas
-class QueueAddRequest(BaseModel):
+class QueueAddRequest(RejectRemovedMatchFields):
     archive_id: int
     printer_id: int
     project_id: int | None = None

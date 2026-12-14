@@ -334,33 +334,36 @@ class TestPrintQueueAPI:
 
     @pytest.mark.asyncio
     @pytest.mark.integration
-    async def test_removed_job_level_fields_are_ignored_on_create(
-        self, async_client: AsyncClient, printer_factory, archive_factory, tmp_path
+    @pytest.mark.parametrize(
+        ("field", "value", "replacement"),
+        [
+            ("force_color_match", False, "force_finish_match"),
+            ("ams_mapping", [5], "pinned_tray_id"),
+            ("required_filament_types", ["ABS"], "no longer accepted"),
+        ],
+    )
+    async def test_removed_job_level_fields_are_rejected_on_create(
+        self, field, value, replacement, async_client: AsyncClient, printer_factory, archive_factory
     ):
         printer = await printer_factory()
-        source = tmp_path / "force-opt-out.3mf"
-        _write_queue_3mf(source)
-        archive = await archive_factory(file_path=str(source))
+        archive = await archive_factory()
 
         response = await async_client.post(
-            "/api/v1/queue/",
-            json={
-                "printer_id": printer.id,
-                "archive_id": archive.id,
-                "force_color_match": False,
-                "ams_mapping": [5],
-                "required_filament_types": ["ABS"],
-            },
+            "/api/v1/queue/", json={"printer_id": printer.id, "archive_id": archive.id, field: value}
         )
 
-        assert response.status_code == 200
-        body = response.json()
-        for removed in ("force_color_match", "ams_mapping", "required_filament_types"):
-            assert removed not in body
-        # The old job-level switch no longer turns checks off, and the old mapping is no pick.
-        assert body["filament_overrides"] == [
-            {"slot_id": 1, "type": "PLA", "color": "#FF0000", "force_color_match": True, "force_finish_match": True}
-        ]
+        assert response.status_code == 422
+        message = response.json()["detail"][0]["msg"]
+        assert f"`{field}`" in message and replacement in message
+
+    @pytest.mark.asyncio
+    @pytest.mark.integration
+    async def test_removed_field_on_a_variant_is_rejected(self, async_client: AsyncClient):
+        response = await async_client.post(
+            "/api/v1/queue/", json={"variants": [{"library_file_id": 1, "ams_mapping": [1]}]}
+        )
+        assert response.status_code == 422
+        assert "pinned_tray_id" in response.json()["detail"][0]["msg"]
 
     @pytest.mark.asyncio
     @pytest.mark.integration
@@ -524,27 +527,6 @@ class TestPrintQueueAPI:
         response = await async_client.post("/api/v1/queue/", json=data)
         assert response.status_code == 404
         assert "project" in response.json()["detail"].lower()
-
-    @pytest.mark.asyncio
-    @pytest.mark.integration
-    async def test_legacy_ams_mapping_is_ignored_and_not_returned(
-        self, async_client: AsyncClient, printer_factory, archive_factory, db_session
-    ):
-        """The queue stores no tray assignment; a manual pick is the slot's ``pinned_tray_id``."""
-        printer = await printer_factory()
-        archive = await archive_factory()
-
-        data = {
-            "printer_id": printer.id,
-            "archive_id": archive.id,
-            "ams_mapping": [5, -1, 2, -1],
-        }
-        response = await async_client.post("/api/v1/queue/", json=data)
-        assert response.status_code == 200
-        result = response.json()
-        assert result["printer_id"] == printer.id
-        assert result["archive_id"] == archive.id
-        assert "ams_mapping" not in result
 
     @pytest.mark.asyncio
     @pytest.mark.integration
@@ -761,7 +743,7 @@ class TestPrintQueueAPI:
 
     @pytest.mark.asyncio
     @pytest.mark.integration
-    async def test_update_queue_item_ignores_removed_fields_and_persists_per_slot_opt_out(
+    async def test_update_queue_item_rejects_removed_fields_and_persists_per_slot_opt_out(
         self, async_client: AsyncClient, printer_factory, archive_factory, tmp_path
     ):
         printer = await printer_factory()
@@ -778,13 +760,9 @@ class TestPrintQueueAPI:
             json={"force_color_match": False, "ams_mapping": [3]},
         )
 
-        # The removed job-level fields are ignored: the slot flags stay as they were.
-        assert response.status_code == 200
-        body = response.json()
-        assert "force_color_match" not in body and "ams_mapping" not in body
-        assert body["filament_overrides"] == [
-            {"slot_id": 1, "type": "PLA", "color": "#FF0000", "force_color_match": True, "force_finish_match": True}
-        ]
+        assert response.status_code == 422
+        message = response.json()["detail"][0]["msg"]
+        assert "`force_color_match`" in message and "`ams_mapping`" in message
 
         response = await async_client.patch(
             f"/api/v1/queue/{item_id}",
@@ -841,6 +819,42 @@ class TestPrintQueueAPI:
         assert response.json()["plate_id"] == 2
         assert response.json()["filament_overrides"] == [
             {"slot_id": 1, "type": "PLA", "color": "#00FF00", "force_color_match": True, "force_finish_match": True}
+        ]
+
+    @pytest.mark.asyncio
+    @pytest.mark.integration
+    async def test_plate_change_keeps_the_per_slot_flags_but_not_the_pins(
+        self, async_client: AsyncClient, printer_factory, archive_factory, tmp_path
+    ):
+        printer = await printer_factory()
+        source = tmp_path / "update-plate-flags.3mf"
+        _write_queue_multiplate_3mf(source)
+        archive = await archive_factory(file_path=str(source))
+        create_response = await async_client.post(
+            "/api/v1/queue/",
+            json={
+                "printer_id": printer.id,
+                "archive_id": archive.id,
+                "plate_id": 1,
+                "filament_overrides": [
+                    {
+                        "slot_id": 1,
+                        "type": "PLA",
+                        "color": "#FF0000",
+                        "force_color_match": False,
+                        "force_finish_match": True,
+                        "pinned_tray_id": 3,
+                    }
+                ],
+            },
+        )
+        assert create_response.status_code == 200, create_response.text
+
+        response = await async_client.patch(f"/api/v1/queue/{create_response.json()['id']}", json={"plate_id": 2})
+
+        assert response.status_code == 200
+        assert response.json()["filament_overrides"] == [
+            {"slot_id": 1, "type": "PLA", "color": "#00FF00", "force_color_match": False, "force_finish_match": True}
         ]
 
     @pytest.mark.asyncio

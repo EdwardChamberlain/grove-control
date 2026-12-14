@@ -1113,6 +1113,18 @@ async def update_queue_item(
             resolved_overrides = await _resolved_filament_overrides(None)
         except ValueError as e:
             raise HTTPException(status_code=400, detail=str(e)) from e
+        # Keep the user's per-slot match switches (by slot_id). Pins are tray-specific and so are
+        # not carried to the new plate.
+        try:
+            previous = json.loads(item.filament_overrides) if item.filament_overrides else []
+        except (json.JSONDecodeError, TypeError):
+            previous = []
+        previous_by_slot = {o.get("slot_id"): o for o in previous if isinstance(o, dict)}
+        for override in resolved_overrides:
+            old = previous_by_slot.get(override["slot_id"], {})
+            for flag in ("force_color_match", "force_finish_match"):
+                if type(old.get(flag)) is bool:
+                    override[flag] = old[flag]
         update_data["filament_overrides"] = json.dumps(resolved_overrides) if resolved_overrides else None
 
     # Serialize filament_overrides to JSON for TEXT column storage

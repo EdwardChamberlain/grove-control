@@ -255,6 +255,44 @@ class TestSlotsWithoutOverrides:
             assert "force_color_match" not in await _columns(conn, "print_queue")
 
 
+class TestSparseOverrides:
+    @pytest.mark.asyncio
+    async def test_colour_off_job_keeps_its_opt_out_and_pins_on_the_slots_the_overrides_leave_out(
+        self, engine, base_dir
+    ):
+        _write_3mf(
+            base_dir / "a.3mf",
+            '<filament id="1" type="PLA" color="#FF0000" used_g="5"/>'
+            '<filament id="2" type="PETG" color="#00FF00" used_g="3"/>'
+            '<filament id="3" type="ABS" color="#0000FF" used_g="2"/>',
+        )
+        async with engine.begin() as conn:
+            await _add_archive(conn, 1, "a.3mf")
+            await _add_item(conn, 1, job_colour=0, archive_id=1, plate_id=1, overrides=[_slot(1)], mapping=[5, 6, 7])
+            await _migrate_drop_legacy_match_columns(conn)
+            slots = {s["slot_id"]: s for s in await _overrides(conn, 1)}
+            assert sorted(slots) == [1, 2, 3]
+            assert {i: (s["force_color_match"], s["force_finish_match"]) for i, s in slots.items()} == {
+                1: (False, False),
+                2: (False, False),
+                3: (False, False),
+            }
+            assert {i: s["pinned_tray_id"] for i, s in slots.items()} == {1: 5, 2: 6, 3: 7}
+            assert slots[2]["type"] == "PETG"
+
+    @pytest.mark.asyncio
+    async def test_colour_on_job_adds_nothing(self, engine, base_dir):
+        _write_3mf(
+            base_dir / "a.3mf",
+            '<filament id="1" type="PLA" color="#FF0000" used_g="5"/><filament id="2" type="PETG" color="#00FF00" used_g="3"/>',
+        )
+        async with engine.begin() as conn:
+            await _add_archive(conn, 1, "a.3mf")
+            await _add_item(conn, 1, job_colour=1, archive_id=1, overrides=[_slot(1)])
+            await _migrate_drop_legacy_match_columns(conn)
+            assert [s["slot_id"] for s in await _overrides(conn, 1)] == [1]
+
+
 class TestStoredMapping:
     @pytest.mark.asyncio
     async def test_only_slots_with_both_checks_off_become_pins(self, engine):
@@ -323,6 +361,20 @@ class TestWhichRowsAreMigrated:
             assert converted == {1: False, 2: False, 3: None, 4: None, 5: None}
             assert not LEGACY_QUEUE & await _columns(conn, "print_queue")
             assert not LEGACY_VARIANT & await _columns(conn, "print_queue_variants")
+
+    @pytest.mark.asyncio
+    async def test_skipped_and_dispatching_rows_come_back_correct(self, engine, base_dir):
+        # Both return to ``pending`` (resume after a failed print; a released dispatch reservation).
+        _write_3mf(base_dir / "a.3mf")
+        async with engine.begin() as conn:
+            await _add_archive(conn, 1, "a.3mf")
+            await _add_item(conn, 1, status="skipped", job_colour=0, archive_id=1, mapping=[4])
+            await _add_item(conn, 2, status="dispatching", job_colour=0, archive_id=1, mapping=[9])
+            await _migrate_drop_legacy_match_columns(conn)
+            for item_id, tray in ((1, 4), (2, 9)):
+                (slot,) = await _overrides(conn, item_id)
+                assert (slot["force_color_match"], slot["force_finish_match"]) == (False, False)
+                assert slot["pinned_tray_id"] == tray
 
     @pytest.mark.asyncio
     async def test_variants_of_open_items_follow_their_item(self, engine, base_dir):
@@ -536,3 +588,57 @@ class TestPostgresStatements:
             pytest.raises(OperationalError),
         ):
             await _migrate_drop_legacy_match_columns(conn)
+
+
+class TestCrossDatabaseRestore:
+    @pytest.mark.asyncio
+    async def test_a_backup_file_is_converted_before_its_rows_are_imported(self, engine, tmp_path):
+        """``_import_sqlite_to_postgres`` converts the source file first; the legacy columns are not imported."""
+        from backend.app.core.database import convert_legacy_match_settings_in_sqlite_file
+
+        files = tmp_path / "extracted"
+        files.mkdir()
+        _write_3mf(files / "a.3mf")
+        async with engine.begin() as conn:
+            await _add_archive(conn, 1, "a.3mf")
+            await _add_item(conn, 1, job_colour=0, archive_id=1, mapping=[4])
+            await _add_item(conn, 2, job_colour=1, overrides=[_slot(1)])
+        await engine.dispose()
+
+        await convert_legacy_match_settings_in_sqlite_file(tmp_path / "legacy.db", files)
+
+        src = sqlite3.connect(tmp_path / "legacy.db")
+        try:
+            converted = json.loads(src.execute("SELECT filament_overrides FROM print_queue WHERE id = 1").fetchone()[0])
+            assert converted[0]["pinned_tray_id"] == 4
+            assert (converted[0]["force_color_match"], converted[0]["force_finish_match"]) == (False, False)
+        finally:
+            src.close()
+
+    @pytest.mark.asyncio
+    async def test_a_file_without_the_legacy_columns_is_left_alone(self, tmp_path):
+        from backend.app.core.database import convert_legacy_match_settings_in_sqlite_file
+
+        path = tmp_path / "current.db"
+        src = sqlite3.connect(path)
+        src.execute("CREATE TABLE print_queue (id INTEGER PRIMARY KEY, filament_overrides TEXT)")
+        src.commit()
+        src.close()
+        await convert_legacy_match_settings_in_sqlite_file(path)
+
+    @pytest.mark.asyncio
+    async def test_the_import_runs_the_conversion_first(self, tmp_path):
+        from backend.app.api.routes import settings as settings_module
+
+        calls = []
+
+        async def fake_convert(path, files_root=None):
+            calls.append((path, files_root))
+            raise RuntimeError("stop after the conversion")
+
+        with (
+            patch("backend.app.core.database.convert_legacy_match_settings_in_sqlite_file", fake_convert),
+            pytest.raises(RuntimeError, match="stop after"),
+        ):
+            await settings_module._import_sqlite_to_postgres(tmp_path / "b.db", "postgresql+asyncpg://x/x", tmp_path)
+        assert calls == [(tmp_path / "b.db", tmp_path)]

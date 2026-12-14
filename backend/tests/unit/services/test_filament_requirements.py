@@ -209,10 +209,10 @@ class TestBuildQueueFilamentOverrides:
             {"slot_id": 2, "type": "PETG", "color": "#000000", "force_color_match": True, "force_finish_match": True},
         ]
 
-    def test_a_false_default_switches_the_colour_check_off_for_unset_slots(self):
+    def test_a_false_default_switches_both_checks_off_for_unset_slots(self):
         assert build_queue_filament_overrides(self.requirements, default_match=False) == [
-            {"slot_id": 1, "type": "PLA", "color": "#FF0000", "force_color_match": False, "force_finish_match": True},
-            {"slot_id": 2, "type": "PETG", "color": "#000000", "force_color_match": False, "force_finish_match": True},
+            {"slot_id": 1, "type": "PLA", "color": "#FF0000", "force_color_match": False, "force_finish_match": False},
+            {"slot_id": 2, "type": "PETG", "color": "#000000", "force_color_match": False, "force_finish_match": False},
         ]
 
     def test_explicit_per_slot_false_wins_over_safe_default(self):
@@ -243,7 +243,7 @@ class TestBuildQueueFilamentOverrides:
         off = build_queue_filament_overrides(self.requirements, overrides, default_match=False)
 
         assert [(o["force_color_match"], o["force_finish_match"]) for o in on] == [(False, True), (True, True)]
-        assert [(o["force_color_match"], o["force_finish_match"]) for o in off] == [(False, True), (False, True)]
+        assert [(o["force_color_match"], o["force_finish_match"]) for o in off] == [(False, False), (False, False)]
 
     def test_explicit_finish_flag_wins_over_colour_flag(self):
         overrides = [{"slot_id": 1, "type": "PLA", "color": "#FF0000", "force_finish_match": False}]

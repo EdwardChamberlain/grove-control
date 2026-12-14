@@ -1049,12 +1049,12 @@ class TestVirtualPrinterInstance:
         assert queue_item.flow_cali == "on"
 
     @pytest.mark.asyncio
-    async def test_add_to_print_queue_setting_off_switches_the_colour_check_off(self, tmp_path):
+    async def test_add_to_print_queue_setting_off_switches_both_checks_off(self, tmp_path):
         """#1188: VP queue-mode used to create PrintQueueItems with no
         filament fields, so the scheduler fell through to model-only matching
         and dispatched onto whatever printer was free regardless of loaded
         colour. The VP's ``queue_force_color_match`` is the creation-time default
-        of each slot's colour check (finish stays on); the slots always carry the
+        of both per-slot checks (Match Colour and Match Finish); the slots always carry the
         requirements, so dispatch can never cross material families."""
         from backend.app.services.virtual_printer.manager import VirtualPrinterInstance
 
@@ -1116,10 +1116,10 @@ class TestVirtualPrinterInstance:
         assert not hasattr(queue_item, "required_filament_types")
         assert not hasattr(queue_item, "force_color_match")
         # Setting off keeps the material/colour metadata (no zero-use ABS) but switches the
-        # per-slot colour check off.
+        # per-slot checks off.
         assert json.loads(queue_item.filament_overrides) == [
-            {"slot_id": 1, "type": "PLA", "color": "#FFFFFF", "force_color_match": False, "force_finish_match": True},
-            {"slot_id": 2, "type": "PETG", "color": "#000000", "force_color_match": False, "force_finish_match": True},
+            {"slot_id": 1, "type": "PLA", "color": "#FFFFFF", "force_color_match": False, "force_finish_match": False},
+            {"slot_id": 2, "type": "PETG", "color": "#000000", "force_color_match": False, "force_finish_match": False},
         ]
 
     @pytest.mark.asyncio

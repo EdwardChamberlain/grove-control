@@ -865,8 +865,8 @@ class VirtualPrinterInstance:
                     # `extract_filament_requirements(path, plate_id)` filter
                     # returns just the plate's filaments. filament_overrides
                     # always carries requirements; the VP's
-                    # `queue_force_color_match` setting is the default of each
-                    # slot's colour flag; finish defaults on.
+                    # `queue_force_color_match` setting is the default of both
+                    # slot flags (Match Colour and Match Finish).
                     queue_item_ids: list[int] = []
                     for offset, plate_id in enumerate(plate_ids, start=1):
                         filament_overrides_json: str | None = None

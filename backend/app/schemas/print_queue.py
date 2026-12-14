@@ -15,6 +15,31 @@ def serialize_utc_datetime(dt: datetime | None) -> str | None:
 UTCDatetime = Annotated[datetime | None, PlainSerializer(serialize_utc_datetime)]
 
 
+# Job-level matching fields removed in #446, with what replaces each. A request that still sends one
+# is rejected (422) instead of being silently ignored, so a script that relied on it finds out.
+REMOVED_MATCH_FIELDS: dict[str, str] = {
+    "ams_mapping": "set `pinned_tray_id` on the slot in `filament_overrides` instead",
+    "force_color_match": ("set `force_color_match` and `force_finish_match` per slot in `filament_overrides` instead"),
+    "required_filament_types": "it is no longer accepted: the types come from the file's sliced filaments",
+}
+
+
+class RejectRemovedMatchFields(BaseModel):
+    """Base for request bodies that used to take the job-level matching fields: rejects them with a 422."""
+
+    @model_validator(mode="before")
+    @classmethod
+    def _reject_removed_match_fields(cls, data: Any) -> Any:
+        if isinstance(data, dict):
+            found = [name for name in REMOVED_MATCH_FIELDS if name in data]
+            if found:
+                raise ValueError(
+                    "Removed job-level field(s): "
+                    + "; ".join(f"`{name}` ({REMOVED_MATCH_FIELDS[name]})" for name in found)
+                )
+        return data
+
+
 class FilamentOverride(BaseModel):
     """A client-supplied per-slot material override for a queued print.
 
@@ -113,7 +138,7 @@ def _coerce_tristate(v: object) -> object:
 TriState = Annotated[Literal["off", "on", "auto"], BeforeValidator(_coerce_tristate)]
 
 
-class QueueVariantCreate(BaseModel):
+class QueueVariantCreate(RejectRemovedMatchFields):
     """One candidate file for a cross-model queue item (#671).
 
     Per-file rather than per-item because the settings genuinely differ between
@@ -131,7 +156,7 @@ class QueueVariantCreate(BaseModel):
     filament_overrides: list[dict] | None = None
 
 
-class PrintQueueItemCreate(BaseModel):
+class PrintQueueItemCreate(RejectRemovedMatchFields):
     printer_id: int | None = None  # None = unassigned, user assigns later
     target_model: str | None = None  # Target printer model (mutually exclusive with printer_id)
     target_location: str | None = None  # Target location filter (only used with target_model)
@@ -188,7 +213,7 @@ class PrintQueueItemCreate(BaseModel):
         return self
 
 
-class PrintQueueItemUpdate(BaseModel):
+class PrintQueueItemUpdate(RejectRemovedMatchFields):
     printer_id: int | None = None
     target_model: str | None = None  # Target printer model (mutually exclusive with printer_id)
     target_location: str | None = None  # Target location filter (only used with target_model)
