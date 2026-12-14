@@ -11,10 +11,11 @@ It is display only: matching compares the underlying fields and never the label.
   ``filament_settings_id`` are deliberately not used: they can differ between the printer
   and the 3MF for the same ID.
 - colour name: the colour-catalogue name for the hex, "Clear" for alpha 00, or the
-  ``#RRGGBB`` hex when the catalogue has no entry. Never guessed: a catalogue row is used
-  only for a series in the table, and only when it is the same brand and product as the
-  series ("Bambu PLA Matte" takes the Bambu Lab rows for "PLA Matte"). A custom or empty
-  ID, a series with no row, or a slot that does not match on series shows the hex.
+  ``#RRGGBB`` hex when the catalogue has no entry. Never guessed: the same hex has
+  different names in different series, so a name comes only from the catalogue rows the
+  series lists in ``FILAMENT_COLOUR_ROWS`` ("Bambu PLA Matte" takes the Bambu Lab rows for
+  "PLA Matte"). A custom or empty ID, a series with no rows, or a slot that does not match
+  on series shows the hex.
 
 ``resolve_label`` is pure. The colour catalogue is read up front by
 ``load_label_lookups`` and handed in as ``LabelLookups``.
@@ -32,7 +33,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.app.models.color_catalog import ColorCatalogEntry
 from backend.app.utils.filament_types import canonical_filament_type
-from backend.app.utils.preset_names import BUILTIN_FILAMENT_NAMES
+from backend.app.utils.preset_names import ANY_MANUFACTURER, BUILTIN_FILAMENT_NAMES, FILAMENT_COLOUR_ROWS
 
 CLEAR = "Clear"
 
@@ -96,30 +97,25 @@ def choose_color_name(candidates: Sequence[ColorCandidate], material: str | None
     return best_name
 
 
-def _brand_word(name: str | None) -> str:
-    """First word of a manufacturer or series name, lower-case ("Bambu Lab" and "Bambu PLA Matte" give "bambu")."""
-    words = (name or "").split()
-    return words[0].lower() if words else ""
+def series_color_name(candidates: Sequence[ColorCandidate], rows_key: tuple[str, str] | None) -> str | None:
+    """Catalogue name from the rows of one series, else None.
 
-
-def series_color_name(candidates: Sequence[ColorCandidate], series: str) -> str | None:
-    """Catalogue name for a row that is the series' own product, else None.
-
-    The series name is "{brand} {product}" ("Bambu PLA Matte"); a row qualifies when its
-    manufacturer starts with the same brand word ("Bambu Lab") and its material is exactly
-    the product ("PLA Matte"). Of the rows left, ``choose_color_name`` takes default
-    entries over custom ones.
+    ``rows_key`` is the series' ``(manufacturer, material)`` from ``FILAMENT_COLOUR_ROWS``;
+    ``ANY_MANUFACTURER`` accepts any manufacturer. None means the series has no colour names.
+    Of the rows left, ``choose_color_name`` takes Bambu Lab rows and default entries first.
     """
-    brand, _, product = series.partition(" ")
-    wanted = product.strip().lower()
-    if not wanted:
+    if rows_key is None:
         return None
+    manufacturer, material = rows_key
+    wanted = material.strip().lower()
     rows = [
         c
         for c in candidates
-        if c.name and _brand_word(c.manufacturer) == brand.lower() and (c.material or "").strip().lower() == wanted
+        if c.name
+        and (c.material or "").strip().lower() == wanted
+        and (manufacturer == ANY_MANUFACTURER or (c.manufacturer or "").strip().lower() == manufacturer.lower())
     ]
-    return choose_color_name(rows, product)
+    return choose_color_name(rows, material)
 
 
 def resolve_family(family: str | None) -> str:
@@ -136,18 +132,17 @@ def series_name(family: str | None, tray_info_idx: str | None) -> str:
     return BUILTIN_FILAMENT_NAMES.get(idx) or f"{material} {idx}".strip()
 
 
-def resolve_color(color: str | None, series: str | None, colors: Mapping[str, Sequence[ColorCandidate]]) -> str:
+def resolve_color(color: str | None, tray_info_idx: str | None, colors: Mapping[str, Sequence[ColorCandidate]]) -> str:
     """Colour text: "Clear" for alpha 00, the series' catalogue name, else ``#RRGGBB``.
 
-    ``series`` is None when the filament has no table series (custom or empty ID), which
-    never looks up a name.
+    Only an ID in the series table looks up a name, and only in that series' own catalogue rows.
     """
     rgb, alpha = normalize_hex(color)
     if not rgb:
         return ""
     if alpha == "00":
         return CLEAR
-    name = series_color_name(colors.get(rgb, ()), series) if series else None
+    name = series_color_name(colors.get(rgb, ()), FILAMENT_COLOUR_ROWS.get((tray_info_idx or "").strip()))
     return name or f"#{rgb.upper()}"
 
 
@@ -161,8 +156,7 @@ def resolve_label(family: str | None, tray_info_idx: str | None, color: str | No
     name = series_name(family, tray_info_idx)
     if not name:
         return ""  # nothing is loaded (empty tray)
-    known = BUILTIN_FILAMENT_NAMES.get((tray_info_idx or "").strip())
-    return " ".join(part for part in (name, resolve_color(color, known, lookups.colors)) if part)
+    return " ".join(part for part in (name, resolve_color(color, tray_info_idx, lookups.colors)) if part)
 
 
 async def load_color_candidates(db: AsyncSession, rgb_keys: Iterable[str]) -> dict[str, list[ColorCandidate]]:

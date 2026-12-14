@@ -94,7 +94,12 @@ PETG`. On dual-nozzle printers each slot gets `(Left Nozzle)` or `(Right
 Nozzle)`. A slot is named by its series name, from one table keyed by series ID
 (`Bambu PLA Matte`, `eSUN PLA+`; a series the table does not know shows the
 material and the raw ID, `PLA P4d64437`), followed by its colour name when
-Match Colour is on (`#RRGGBB` when the catalogue has no name for it). A slot
+Match Colour is on. The same hex has different names in different series (white
+is "Jade White" in Bambu PLA Basic and "Ivory White" in Bambu PLA Matte), so each
+series lists the colour-catalogue rows that name it (manufacturer and material);
+a series with no rows, a custom ID and a slot that matches on material only show
+`#RRGGBB`. The Generic PLA and Generic PETG series use the catalogue's PLA and
+PETG rows of any manufacturer. A slot
 matching on material only is named by its material alone. The message does not
 say whether the series or the colour was the miss. The queue never stores a tray assignment. When the job is dispatched,
 the trays are chosen from what is loaded at that moment. If a slot no longer

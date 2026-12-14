@@ -15,7 +15,7 @@ from backend.app.services.filament_label import (
     series_color_name,
     series_name,
 )
-from backend.app.utils.preset_names import BUILTIN_FILAMENT_NAMES
+from backend.app.utils.preset_names import ANY_MANUFACTURER, BUILTIN_FILAMENT_NAMES, FILAMENT_COLOUR_ROWS
 
 _COLORS = {
     "ffffff": [
@@ -54,7 +54,7 @@ _LOOKUPS = LabelLookups(colors=_COLORS)
         # Known series with no catalogue row at that hex or none for the product: the hex.
         ("PETG", "GFG99", "#FFFFFF", "Generic PETG #FFFFFF"),
         ("PLA", "GFA11", "#000000", "Bambu PLA Aero #000000"),
-        ("PLA", "GFL05", "#FFFFFF", "Overture Matte PLA #FFFFFF"),
+        ("PLA", "GFL05", "#FFFFFF", "Overture Matte PLA Overture White"),
         # Alpha 00 is clear, whatever the RGB, for known, unknown and empty IDs.
         ("PETG", "GFG00", "FFFFFF00", "Bambu PETG Basic Clear"),
         ("PETG", "GFG00", "00000000", "Bambu PETG Basic Clear"),
@@ -93,16 +93,160 @@ def test_the_family_the_printer_reports_never_changes_a_known_series():
             assert series_name(family, idx) == name
 
 
-def test_the_catalogue_only_names_a_colour_for_the_series_own_brand_and_product():
+def test_the_catalogue_only_names_a_colour_from_the_series_own_rows():
     rows = _COLORS["ffffff"]
-    assert series_color_name(rows, "Bambu PLA Matte") == "Ivory White"
-    assert series_color_name(rows, "Overture PLA Matte") == "Overture White"
-    # Same product word, other brand: the Bambu and Overture rows never lend each other a name.
-    assert series_color_name(rows, "eSUN PLA Matte") is None
-    assert series_color_name(rows, "Generic PLA Matte") is None
-    # No product after the brand, or no row for it.
-    assert series_color_name(rows, "Bambu") is None
-    assert series_color_name(rows, "Bambu PLA Aero") is None
+    assert series_color_name(rows, ("Bambu Lab", "PLA Matte")) == "Ivory White"
+    assert series_color_name(rows, ("Bambu Lab", "PLA Basic")) == "Jade White"
+    assert series_color_name(rows, ("Overture", "PLA Matte")) == "Overture White"
+    # Same product, other manufacturer, or a product with no row: no name.
+    assert series_color_name(rows, ("eSUN", "PLA Matte")) is None
+    assert series_color_name(rows, ("Bambu Lab", "PLA Aero")) is None
+    assert series_color_name(rows, None) is None
+    # Any manufacturer's rows for a material, Bambu Lab first.
+    assert series_color_name(rows, (ANY_MANUFACTURER, "PLA Matte")) == "Ivory White"
+
+
+def test_the_same_hex_is_named_by_the_series_it_is_in():
+    colors: dict[str, list[ColorCandidate]] = defaultdict(list)
+    for manufacturer, name, hex_value, material in DEFAULT_COLOR_CATALOG:
+        colors[hex_value.lstrip("#").lower()].append(ColorCandidate(name, manufacturer, material, True))
+    lookups = LabelLookups(colors=colors)
+
+    assert resolve_label("PLA", "GFA00", "FFFFFFFF", lookups) == "Bambu PLA Basic Jade White"
+    assert resolve_label("PLA", "GFA01", "FFFFFFFF", lookups) == "Bambu PLA Matte Ivory White"
+    assert resolve_label("PLA", "GFA05", "FFFFFFFF", lookups) == "Bambu PLA Silk White"
+
+
+def _resolving(rows_key):
+    manufacturer, material = rows_key
+    return [
+        (m, n, h, mat)
+        for m, n, h, mat in DEFAULT_COLOR_CATALOG
+        if mat == material and (manufacturer == ANY_MANUFACTURER or m == manufacturer)
+    ]
+
+
+def test_every_series_has_an_explicit_colour_key():
+    assert set(FILAMENT_COLOUR_ROWS) == set(BUILTIN_FILAMENT_NAMES)
+
+
+@pytest.mark.parametrize(("idx", "rows_key"), [(i, k) for i, k in FILAMENT_COLOUR_ROWS.items() if k])
+def test_every_colour_key_resolves_to_catalogue_rows(idx, rows_key):
+    assert _resolving(rows_key), f"{idx} points at {rows_key}, which matches no default catalogue row"
+
+
+# Catalogue groups no series claims, each on purpose: the table has no series for the product.
+_NO_SERIES = {
+    ("3DXTECH", "ASA"),
+    ("3DXTECH", "Carbon Fiber PLA"),
+    ("3DXTECH", "ECOMAX PLA"),
+    ("3DXTECH", "rPETG"),
+    ("Bambu Lab", "PLA Translucent"),
+    ("Bambu Lab", "TPU 90A"),
+    ("ColorFabb", "PLA/PHA"),
+    ("ColorFabb", "XT"),
+    ("Creality", "Hyper PLA"),
+    ("Creality", "Hyper PLA-CF"),
+    ("Creality", "Silk PLA"),
+    ("Elegoo", "PLA+"),
+    ("Elegoo", "Silk PLA"),
+    ("Eryone", "ASA"),
+    ("Eryone", "PLA Wood"),
+    ("Eryone", "PLA+"),
+    ("Fiberlogy", "ASA"),
+    ("Fiberlogy", "Easy PETG"),
+    ("Fiberlogy", "Easy PLA"),
+    ("Fiberlogy", "FiberSilk Metallic"),
+    ("Fiberlogy", "Impact PLA"),
+    ("Fillamentum", "ASA Extrafill"),
+    ("Fillamentum", "CPE HG100"),
+    ("Fillamentum", "Flexfill TPU 98A"),
+    ("Fillamentum", "PLA Extrafill"),
+    ("FormFutura", "EasyFil PLA"),
+    ("FormFutura", "ReForm rPLA"),
+    ("Inland", "ABS"),
+    ("Inland", "PLA+"),
+    ("Inland", "Tough PLA"),
+    ("Jayo", "PLA+"),
+    ("MatterHackers", "Build PLA"),
+    ("MatterHackers", "NylonG"),
+    ("MatterHackers", "NylonX"),
+    ("MatterHackers", "Pro PLA"),
+    ("Overture", "ABS"),
+    ("Overture", "Glow PLA"),
+    ("Overture", "PLA Pro"),
+    ("Overture", "Silk PLA"),
+    ("Protopasta", "Carbon Fiber PLA"),
+    ("Protopasta", "HTPLA"),
+    ("Sunlu", "ABS"),
+    ("Sunlu", "PLA Meta"),
+    ("Sunlu", "PLA Silk"),
+    ("Sunlu", "PLA+"),
+    ("eSUN", "ABS"),
+    ("eSUN", "ABS+"),
+    ("eSUN", "PETG-HS"),
+    ("eSUN", "PLA Metal"),
+    ("eSUN", "PLA Silk"),
+    ("eSUN", "PLA-ST"),
+    ("eSUN", "Pro PLA+"),
+}
+# Not claimed because the series it could belong to is not verified: the catalogue says "Support"
+# and the preset names ("Bambu Support For PLA", "Bambu PVA") do not say the same thing.
+_AMBIGUOUS = {
+    ("Bambu Lab", "PLA Support"),
+    ("Bambu Lab", "PVA Support"),
+}
+
+
+def _claimed_groups() -> set[tuple[str, str]]:
+    groups = {(m, mat) for m, _n, _h, mat in DEFAULT_COLOR_CATALOG}
+    claimed: set[tuple[str, str]] = set()
+    for key in FILAMENT_COLOUR_ROWS.values():
+        if key:
+            claimed |= {g for g in groups if g[1] == key[1] and key[0] in (ANY_MANUFACTURER, g[0])}
+    return claimed
+
+
+def test_every_catalogue_group_is_claimed_or_listed_as_unclaimed():
+    groups = {(m, mat) for m, _n, _h, mat in DEFAULT_COLOR_CATALOG}
+    claimed = _claimed_groups()
+    listed = _NO_SERIES | _AMBIGUOUS
+    assert not groups - claimed - listed, f"catalogue groups with no series: {sorted(groups - claimed - listed)}"
+    # A listed group that is claimed, or that is not in the catalogue, is a stale entry.
+    assert not listed & claimed, sorted(listed & claimed)
+    assert not listed - groups, sorted(listed - groups)
+
+
+def test_generic_pla_and_petg_keep_naming_colours_from_any_manufacturer():
+    assert FILAMENT_COLOUR_ROWS["GFL99"] == (ANY_MANUFACTURER, "PLA")
+    assert FILAMENT_COLOUR_ROWS["GFG99"] == (ANY_MANUFACTURER, "PETG")
+    colors: dict[str, list[ColorCandidate]] = defaultdict(list)
+    for manufacturer, name, hex_value, material in DEFAULT_COLOR_CATALOG:
+        colors[hex_value.lstrip("#").lower()].append(ColorCandidate(name, manufacturer, material, True))
+    lookups = LabelLookups(colors=colors)
+    pla = [(n, h) for m, n, h, mat in DEFAULT_COLOR_CATALOG if mat == "PLA"]
+    petg = [(n, h) for m, n, h, mat in DEFAULT_COLOR_CATALOG if mat == "PETG"]
+    assert len({h.lower() for _, h in pla}) == 128 and len({h.lower() for _, h in petg}) == 35
+    name, hex_color = pla[0]
+    label = resolve_label("PLA", "GFL99", hex_color, lookups)
+    assert label.startswith("Generic PLA ") and not label.endswith(hex_color.upper())
+    name, hex_color = petg[0]
+    label = resolve_label("PETG", "GFG99", hex_color, lookups)
+    assert label.startswith("Generic PETG ") and not label.endswith(hex_color.upper())
+
+
+@pytest.mark.parametrize(
+    ("idx", "material", "manufacturer"),
+    [
+        ("GFL03", "PLA+", "eSUN"),
+        ("GFL04", "PLA", "Overture"),
+        ("GFL05", "PLA Matte", "Overture"),
+        ("GFL01", "PolyTerra PLA", "Polymaker"),
+        ("GFN04", "PAHT-CF", "Bambu Lab"),
+    ],
+)
+def test_third_party_and_awkward_series_point_at_their_own_rows(idx, material, manufacturer):
+    assert FILAMENT_COLOUR_ROWS[idx] == (manufacturer, material)
 
 
 def test_builtin_series_names_are_unique_and_clean():
@@ -122,7 +266,7 @@ def _possible_labels(idx: str) -> set[str]:
     name = BUILTIN_FILAMENT_NAMES[idx]
     colours = {"#000000", "#FFFFFF", "Clear", ""}
     for manufacturer, colour, _hex, material in DEFAULT_COLOR_CATALOG:
-        if series_color_name([ColorCandidate(colour, manufacturer, material, True)], name):
+        if series_color_name([ColorCandidate(colour, manufacturer, material, True)], FILAMENT_COLOUR_ROWS[idx]):
             colours.add(colour)
     return {f"{name} {colour}".strip() for colour in colours}
 
@@ -139,16 +283,7 @@ def test_two_different_ids_never_render_the_same_label():
     assert resolve_label("PLA", "GFA01X", "#000000", _LOOKUPS) != resolve_label("PLA", "GFA01", "#000000", _LOOKUPS)
 
 
-def test_the_catalogue_resolves_to_a_label_for_every_series_it_names():
-    # The Bambu Lab catalogue products that have a series: each product word is reachable.
-    products = {material for manufacturer, _n, _h, material in DEFAULT_COLOR_CATALOG if manufacturer == "Bambu Lab"}
-    reachable = {name.partition(" ")[2] for name in BUILTIN_FILAMENT_NAMES.values() if name.startswith("Bambu ")}
-    assert {"PLA Basic", "PLA Matte", "PLA Silk", "PLA-CF", "PETG-CF", "PETG HF", "TPU 95A", "PAHT-CF"} <= (
-        products & reachable
-    )
-
-
-def test_bambu_rows_only_name_bambu_series_even_when_another_brand_has_the_same_product():
+def test_a_series_never_borrows_another_series_rows():
     real = next(c for c in DEFAULT_COLOR_CATALOG if c[0] == "Bambu Lab" and c[3] == "PLA Matte")
     _, bambu_name, hex_color, material = real
     key = hex_color.lstrip("#").lower()
@@ -157,11 +292,11 @@ def test_bambu_rows_only_name_bambu_series_even_when_another_brand_has_the_same_
     for order in ([rival, bambu], [bambu, rival]):
         lookups = LabelLookups(colors={key: order})
         assert resolve_label("PLA", "GFA01", hex_color, lookups) == f"Bambu PLA Matte {bambu_name}"
-    # A series of another brand takes that brand's own rows, not Bambu's.
+    # Overture Matte PLA takes Overture's "PLA Matte" rows, not Bambu's.
     lookups = LabelLookups(colors={key: [bambu, ColorCandidate("Over Name", "Overture", "PLA Matte", True)]})
-    assert resolve_label("PLA", "GFL05", hex_color, lookups) == f"Overture Matte PLA #{key.upper()}"
-    lookups = LabelLookups(colors={key: [ColorCandidate("Over Name", "Overture", "PLA", True)]})
-    assert resolve_label("PLA", "GFL04", hex_color, lookups) == "Overture PLA Over Name"
+    assert resolve_label("PLA", "GFL05", hex_color, lookups) == "Overture Matte PLA Over Name"
+    # A custom ID has no key and shows the hex.
+    assert resolve_label("PLA", "P1", hex_color, lookups) == f"PLA P1 #{key.upper()}"
 
 
 @pytest.mark.asyncio

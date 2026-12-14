@@ -66,8 +66,12 @@
   development database that stored `force_finish_match` treats it as on. Names
   read "<series name> <colour name>" from one table keyed by the series ID
   ("Bambu PLA Matte Ivory White"); an ID Grove does not know shows the material
-  and the raw ID ("PLA P4d64437"), and an empty one the material alone. Bambu
-  PAHT-CF colours now get their catalogue names.
+  and the raw ID ("PLA P4d64437"), and an empty one the material alone. A colour
+  is named from the catalogue rows each series lists explicitly (the same hex is
+  "Jade White" in Bambu PLA Basic and "Ivory White" in Bambu PLA Matte), so a
+  Bambu series no longer borrows another brand's colour names; Generic PLA and
+  Generic PETG keep theirs, and eSUN PLA+, Overture, PolyTerra and Bambu PAHT-CF
+  now get names too.
 - Queue: one filament matcher now decides whether a job can start, why it
   waits and which tray each slot uses (#435). The series ID or
   the material (PA-CF, PA12-CF and PAHT-CF are one family; Match Series), the
