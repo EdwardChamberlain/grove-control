@@ -539,6 +539,8 @@ describe('PrintModal', () => {
       expect(filamentOptions).toHaveAttribute('aria-expanded', 'true');
       expect(screen.getByRole('checkbox', { name: /Match Colour: PLA/i })).toBeChecked();
       expect(await screen.findByLabelText(/Filament to use for PLA/i)).toBeInTheDocument();
+      // The checks are per slot; there is no job-wide switch.
+      expect(screen.queryByRole('switch', { name: /match colou?r/i })).not.toBeInTheDocument();
     });
 
     it('queues a postponed print with the selected UTC start time', async () => {
@@ -1999,6 +2001,48 @@ describe('PrintModal', () => {
 
       expect(await screen.findAllByText('Filament matching unavailable')).toHaveLength(2);
       expect(screen.queryByText(/matched\)/)).not.toBeInTheDocument();
+    });
+
+    it('counts a pinned slot as matched only when the preview finds its tray, with no job-wide switch', async () => {
+      server.use(
+        http.get('/api/v1/archives/:id/filament-requirements', () =>
+          HttpResponse.json({
+            filaments: [{ slot_id: 1, type: 'PLA', color: '#000000', used_grams: 10, used_meters: 3 }],
+          }),
+        ),
+        http.get('/api/v1/printers/:id/status', () =>
+          HttpResponse.json({
+            connected: true,
+            state: 'IDLE',
+            ams: [{ id: 0, tray: [
+              { id: 0, tray_type: 'PLA', tray_color: '000000FF', tray_sub_brands: 'PLA Basic' },
+              { id: 1, tray_type: 'PLA', tray_color: 'FFFFFFFF', tray_sub_brands: 'PLA Matte' },
+            ] }],
+            vt_tray: [],
+          }),
+        ),
+        // The backend finds no tray, e.g. the pinned tray has gone.
+        http.post('/api/v1/queue/filament-match', () =>
+          HttpResponse.json({ slots: [{ slot_id: 1, tray: null }], ams_mapping: [-1] })),
+      );
+      const user = userEvent.setup();
+
+      render(<PrintModal mode="create" archiveId={1} archiveName="Benchy" onClose={mockOnClose} onSuccess={mockOnSuccess} />);
+
+      await user.click(await screen.findByRole('button', { name: 'Specific Printer' }));
+      await user.click((await screen.findByText('X1 Carbon')).closest('button')!);
+      await user.click((await screen.findByText('P1S')).closest('button')!);
+      await user.click((await screen.findAllByLabelText('Customise this printer'))[0]);
+      const select = await waitFor(() => {
+        const found = screen.getAllByRole('combobox').find((candidate) => candidate.querySelector('option[value="1"]'));
+        expect(found).toBeDefined();
+        return found!;
+      });
+      fireEvent.change(select, { target: { value: '1' } });
+
+      await waitFor(() => expect(screen.getAllByText(/matched\)|unavailable/).map((e) => e.textContent)).toEqual(['(0/1 matched)', '(0/1 matched)']));
+      expect(screen.getByRole('checkbox', { name: /Match Colour: PLA/i })).toBeInTheDocument();
+      expect(screen.queryByRole('switch', { name: /match colou?r/i })).not.toBeInTheDocument();
     });
 
     it('persists each custom mapping and exposes one match policy for all selected printers', async () => {

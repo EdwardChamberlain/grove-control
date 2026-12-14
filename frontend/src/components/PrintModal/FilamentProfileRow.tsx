@@ -1,4 +1,4 @@
-import { Circle, RotateCcw } from 'lucide-react';
+import { Circle } from 'lucide-react';
 import { ReactSelect } from '../ToolbarControls';
 
 export interface FilamentProfileOption {
@@ -18,8 +18,6 @@ interface FilamentProfileRowProps {
   disabled?: boolean;
   requiredTitle?: string;
   selectTitle?: string;
-  resetLabel?: string;
-  onReset?: () => void;
 }
 
 /**
@@ -39,8 +37,6 @@ export function FilamentProfileRow({
   disabled = false,
   requiredTitle,
   selectTitle,
-  resetLabel,
-  onReset,
 }: FilamentProfileRowProps) {
   const selectClasses = isManual ? 'border-blue-400/50 text-blue-400' : 'border-bambu-gray/30 text-bambu-gray';
 
@@ -75,18 +71,6 @@ export function FilamentProfileRow({
           </option>
         ))}
       </ReactSelect>
-      {onReset && value ? (
-        <button
-          type="button"
-          onClick={onReset}
-          className="text-bambu-gray hover:text-white transition-colors"
-          title={resetLabel}
-        >
-          <RotateCcw className="w-3 h-3" />
-        </button>
-      ) : (
-        <span className="w-3" />
-      )}
     </div>
   );
 }

@@ -129,10 +129,14 @@ export function useMultiPrinterFilamentMapping(
   const printerResults: PrinterMappingResult[] = printerInputs.map((input, index) => {
     const match = matchResultFor(matches, input.printerId);
     const printer = printers?.find((p) => p.id === input.printerId);
-    const matchedSlots = reqs.filter((req) => {
-      const pinned = input.pins[req.slot_id];
-      return pinned !== undefined || match.trayBySlot.get(req.slot_id) != null;
-    }).length;
+    // Once the preview has answered it decides, so a pin whose tray is gone or
+    // of another material reads as unmatched. Until then a pin counts as matched.
+    const answered = match.trayBySlot.size > 0;
+    const matchedSlots = reqs.filter((req) => (
+      answered
+        ? match.trayBySlot.get(req.slot_id) != null
+        : input.pins[req.slot_id] !== undefined
+    )).length;
     return {
       printerId: input.printerId,
       printerName: printer?.name || `Printer ${input.printerId}`,
