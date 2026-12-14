@@ -50,24 +50,24 @@
   or [R] badge after the name. The dialog no longer matches filaments itself:
   it asks the queue's matcher, so what it shows is what the queue does.
 - Queue: the per-slot "Match Finish" of this release is now "Match Series"
-  (#453), and each slot is compared on one of two levels. With Match Series on (the default) the series ID
-  the printer reports for the tray, the filament preset ID such as "Bambu PLA
-  Matte" or "eSUN PLA+", must equal the one in the file, and neither may be
-  empty; the ID names the product and its brand, so the material is not
-  compared separately. With it off, the material must be equal, so another
-  brand of the same material is accepted. Match Colour is unchanged. The column
-  has a tooltip with an example in all languages. A held job names the level
-  that failed: "Series not available: Bambu PLA Matte Ivory White" for slots
-  that match on series and "Material not available: PETG" for slots that match
-  on material only (both appear, separated by "; ", when a job has both). The
-  per-slot field is renamed `force_series_match` everywhere (queue API,
-  `filament_overrides`, the filament match preview and the upgrade conversion
-  of #446); the old name was never released, so it is not read and a development
-  database that stored `force_finish_match` treats it as
-  on. Names read "<series name> <colour name>" from one table keyed by the
-  series ID ("Bambu PLA Matte Ivory White"); an ID Grove does not know shows the
-  material and the raw ID ("PLA P4d64437"), and an empty one the material alone.
-  Bambu PAHT-CF colours now get their catalogue names.
+  (#453), and each slot is compared on one of two levels. With Match Series on
+  (the default) the series ID the printer reports for the tray, the filament
+  preset ID such as "Bambu PLA Matte" or "eSUN PLA+", must equal the one in the
+  file, and neither may be empty; the ID names the product and its brand, so
+  the material is not compared separately. With it off, the material must be
+  equal, so another brand of the same material is accepted. Match Colour is
+  unchanged. The column has a tooltip with an example in all languages. A held
+  job names the level that failed: "Series not available: Bambu PLA Matte Ivory
+  White" for slots that match on series and "Material not available: PETG" for
+  slots that match on material only (both appear, separated by "; ", when a job
+  has both). The per-slot field is renamed `force_series_match` everywhere
+  (queue API, `filament_overrides`, the filament match preview and the upgrade
+  conversion of #446); the old name was never released, so it is not read and a
+  development database that stored `force_finish_match` treats it as on. Names
+  read "<series name> <colour name>" from one table keyed by the series ID
+  ("Bambu PLA Matte Ivory White"); an ID Grove does not know shows the material
+  and the raw ID ("PLA P4d64437"), and an empty one the material alone. Bambu
+  PAHT-CF colours now get their catalogue names.
 - Queue: one filament matcher now decides whether a job can start, why it
   waits and which tray each slot uses (#435). The series ID or
   the material (PA-CF, PA12-CF and PAHT-CF are one family; Match Series), the

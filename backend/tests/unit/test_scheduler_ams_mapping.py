@@ -22,10 +22,10 @@ def _match(
     prefer_lowest=False,
     inventory_remain_overrides=None,
     fts_installed=False,
-    finish=False,
+    series=False,
     colour=True,
 ):
-    """Run the matcher on job and tray dicts. Colour is checked and finish is not, unless asked."""
+    """Run the matcher on job and tray dicts. Colour is checked and series is not, unless asked."""
     slots = [
         JobSlot(
             slot_id=r["slot_id"],
@@ -33,7 +33,7 @@ def _match(
             tray_info_idx=r.get("tray_info_idx", ""),
             color=r.get("color", ""),
             nozzle_id=r.get("nozzle_id"),
-            match_series=finish,
+            match_series=series,
             match_colour=colour,
         )
         for r in required
@@ -194,7 +194,7 @@ class TestMatchFilamentsToSlots:
         assert _match(required, loaded) == [-1]
 
     def test_match_family_only_when_checks_are_off(self):
-        """With finish and colour off, any tray of the same family matches."""
+        """With series and colour off, any tray of the same family matches."""
         required = [{"slot_id": 1, "type": "PLA", "color": "#FF0000"}]
         loaded = [
             {"type": "PLA", "color": "#0000FF", "global_tray_id": 5},
@@ -285,7 +285,7 @@ class TestMatchFilamentsToSlots:
             },  # Same color, different spool
         ]
 
-        result = _match(required, loaded, finish=True)
+        result = _match(required, loaded, series=True)
         assert result == [1]  # Should pick tray 1 (exact tray_info_idx match)
 
     def test_match_by_tray_info_idx_with_different_colors(self):
@@ -301,7 +301,7 @@ class TestMatchFilamentsToSlots:
             },  # Exact spool (slightly different color reported)
         ]
 
-        result = _match(required, loaded, finish=True, colour=False)
+        result = _match(required, loaded, series=True, colour=False)
         assert result == [3]  # Should pick tray 3 (exact tray_info_idx match)
 
     def test_match_fallback_to_color_when_no_tray_info_idx(self):
@@ -315,8 +315,8 @@ class TestMatchFilamentsToSlots:
         result = _match(required, loaded)
         assert result == [1]  # Should pick tray 1 (color match)
 
-    def test_match_ignores_tray_info_idx_when_finish_is_off(self):
-        """With finish off, a different tray_info_idx does not matter; with it on, it is no match."""
+    def test_match_ignores_tray_info_idx_when_series_is_off(self):
+        """With series off, a different tray_info_idx does not matter; with it on, it is no match."""
         required = [{"slot_id": 1, "type": "PLA", "color": "#FF0000", "tray_info_idx": "OLD_SPOOL"}]
         loaded = [
             {
@@ -328,7 +328,7 @@ class TestMatchFilamentsToSlots:
         ]
 
         assert _match(required, loaded) == [0]
-        assert _match(required, loaded, finish=True) == [-1]
+        assert _match(required, loaded, series=True) == [-1]
 
     def test_match_multiple_same_color_with_tray_info_idx(self):
         """Multiple identical filaments should be matched by tray_info_idx (H2D Pro scenario)."""
@@ -348,7 +348,7 @@ class TestMatchFilamentsToSlots:
             },  # Tray 3 - the one we want
         ]
 
-        result = _match(required, loaded, finish=True)
+        result = _match(required, loaded, series=True)
         assert result == [3]  # Should pick tray 3, not tray 0
 
     def test_match_tray_info_idx_not_reused(self):
@@ -1318,7 +1318,7 @@ class TestH2DModel:
         required = [
             {"slot_id": 1, "type": "PLA", "color": "#000000", "nozzle_id": 1, "tray_info_idx": "P4d64437"},
         ]
-        result = _match(required, loaded, finish=True)
+        result = _match(required, loaded, series=True)
         assert result == [254]  # External spool on left nozzle
 
 
