@@ -106,6 +106,62 @@ def test_the_catalogue_only_names_a_colour_from_the_series_own_rows():
     assert series_color_name(rows, (ANY_MANUFACTURER, "PLA Matte")) == "Ivory White"
 
 
+def test_the_chosen_name_does_not_depend_on_row_order():
+    rows = [
+        ColorCandidate("White", "Hatchbox", "PLA", True),
+        ColorCandidate("Pristine White", "Prusament", "PLA", True),
+        ColorCandidate("Custom White", "Zed", "PLA", False),
+    ]
+    for order in (rows, rows[::-1], [rows[1], rows[2], rows[0]]):
+        # Same priority: the manufacturer, then the name, decide.
+        assert series_color_name(order, (ANY_MANUFACTURER, "PLA")) == "White"
+    bambu = ColorCandidate("Bambu White", "Bambu Lab", "PLA", False)
+    for order in ([*rows, bambu], [bambu, *rows[::-1]]):
+        assert series_color_name(order, (ANY_MANUFACTURER, "PLA")) == "Bambu White"
+
+
+def test_a_default_row_beats_a_custom_row_of_the_same_manufacturer_and_material():
+    custom = ColorCandidate("A Custom Name", "Bambu Lab", "PLA Matte", False)
+    default = ColorCandidate("Ivory White", "Bambu Lab", "PLA Matte", True)
+    for order in ([custom, default], [default, custom]):
+        assert series_color_name(order, ("Bambu Lab", "PLA Matte")) == "Ivory White"
+    # Without a default the custom row still names the colour.
+    assert series_color_name([custom], ("Bambu Lab", "PLA Matte")) == "A Custom Name"
+
+
+_EXPECTED_KEYS = {
+    "GFA00": ("Bambu Lab", "PLA Basic"),
+    "GFA01": ("Bambu Lab", "PLA Matte"),
+    "GFA02": ("Bambu Lab", "PLA Metal"),
+    "GFA05": ("Bambu Lab", "PLA Silk"),
+    "GFA07": ("Bambu Lab", "PLA Marble"),
+    "GFA08": ("Bambu Lab", "PLA Sparkle"),
+    "GFA09": ("Bambu Lab", "PLA Tough"),
+    "GFA12": ("Bambu Lab", "PLA Glow"),
+    "GFA15": ("Bambu Lab", "PLA Galaxy"),
+    "GFA16": ("Bambu Lab", "PLA Wood"),
+    "GFA50": ("Bambu Lab", "PLA-CF"),
+    "GFB00": ("Bambu Lab", "ABS"),
+    "GFB01": ("Bambu Lab", "ASA"),
+    "GFG01": ("Bambu Lab", "PETG Translucent"),
+    "GFG02": ("Bambu Lab", "PETG HF"),
+    "GFG50": ("Bambu Lab", "PETG-CF"),
+    "GFG99": (ANY_MANUFACTURER, "PETG"),
+    "GFL01": ("Polymaker", "PolyTerra PLA"),
+    "GFL03": ("eSUN", "PLA+"),
+    "GFL04": ("Overture", "PLA"),
+    "GFL05": ("Overture", "PLA Matte"),
+    "GFL99": (ANY_MANUFACTURER, "PLA"),
+    "GFN04": ("Bambu Lab", "PAHT-CF"),
+    "GFU01": ("Bambu Lab", "TPU 95A"),
+}
+
+
+def test_the_colour_key_of_every_series_is_pinned():
+    assert {i: k for i, k in FILAMENT_COLOUR_ROWS.items() if k} == _EXPECTED_KEYS
+    assert all(k is None for i, k in FILAMENT_COLOUR_ROWS.items() if i not in _EXPECTED_KEYS)
+
+
 def test_the_same_hex_is_named_by_the_series_it_is_in():
     colors: dict[str, list[ColorCandidate]] = defaultdict(list)
     for manufacturer, name, hex_value, material in DEFAULT_COLOR_CATALOG:

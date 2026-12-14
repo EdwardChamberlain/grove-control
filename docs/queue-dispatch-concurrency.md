@@ -99,8 +99,8 @@ is "Jade White" in Bambu PLA Basic and "Ivory White" in Bambu PLA Matte), so eac
 series lists the colour-catalogue rows that name it (manufacturer and material);
 a series with no rows, a custom ID and a slot that matches on material only show
 `#RRGGBB`. The Generic PLA and Generic PETG series use the catalogue's PLA and
-PETG rows of any manufacturer. A slot
-matching on material only is named by its material alone. The message does not
+PETG rows of any manufacturer. A slot matching on material only is named by
+its material alone. The message does not
 say whether the series or the colour was the miss. The queue never stores a tray assignment. When the job is dispatched,
 the trays are chosen from what is loaded at that moment. If a slot no longer
 has a tray (a spool was swapped meanwhile), or the nozzle was changed, the job

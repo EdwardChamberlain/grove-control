@@ -102,7 +102,9 @@ def series_color_name(candidates: Sequence[ColorCandidate], rows_key: tuple[str,
 
     ``rows_key`` is the series' ``(manufacturer, material)`` from ``FILAMENT_COLOUR_ROWS``;
     ``ANY_MANUFACTURER`` accepts any manufacturer. None means the series has no colour names.
-    Of the rows left, ``choose_color_name`` takes Bambu Lab rows and default entries first.
+    Of the rows that match, the choice does not depend on the order they arrive in: Bambu
+    Lab rows first, then default entries over custom ones, then the manufacturer and the
+    name alphabetically.
     """
     if rows_key is None:
         return None
@@ -115,7 +117,14 @@ def series_color_name(candidates: Sequence[ColorCandidate], rows_key: tuple[str,
         and (c.material or "").strip().lower() == wanted
         and (manufacturer == ANY_MANUFACTURER or (c.manufacturer or "").strip().lower() == manufacturer.lower())
     ]
-    return choose_color_name(rows, material)
+    if not rows:
+        return None
+
+    def rank(c: ColorCandidate) -> tuple[int, str, str]:
+        bambu = (c.manufacturer or "").strip().lower() == "bambu lab"
+        return (-(2 * bambu + bool(c.is_default)), (c.manufacturer or "").strip().lower(), c.name.lower())
+
+    return min(rows, key=rank).name
 
 
 def resolve_family(family: str | None) -> str:
