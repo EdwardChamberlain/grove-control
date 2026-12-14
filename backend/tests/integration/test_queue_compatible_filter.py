@@ -365,3 +365,14 @@ async def test_only_this_models_candidates_decide_when_another_models_would_fit(
     await variant_item("H2D", PLA_RED, "h2d-fit", item=item)
 
     assert await _ids(async_client, printer, _status([_tray(0, "PLA", "FF0000FF", "GFA00")])) == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.integration
+async def test_later_candidates_model_is_matched_case_insensitively_in_the_list(async_client, printer, variant_item):
+    # The item's own target_model (H2D) does not match, so only the variant clause can admit it,
+    # and its model differs from the printer's only in case.
+    item = await variant_item("H2D", PLA_RED, "first")
+    await variant_item(printer.model.lower(), PLA_RED, "second", item=item)
+
+    assert await _ids(async_client, printer, _status([_tray(0, "PLA", "FF0000FF", "GFA00")])) == [item.id]
