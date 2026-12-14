@@ -75,7 +75,7 @@ function kioskLineItem(overrides: Partial<QueueJobLineItem> & Pick<QueueJobLineI
     printer_name: null,
     target_model: null,
     target_location: null,
-    required_filament_types: null,
+    filament_overrides: null,
     archive_id: null,
     library_file_id: null,
     archive_thumbnail: null,

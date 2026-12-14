@@ -28,7 +28,6 @@ Design notes:
 
 from __future__ import annotations
 
-import json
 import logging
 from collections import defaultdict
 from dataclasses import dataclass
@@ -231,18 +230,6 @@ def _extruder_side_for_ams(
     return int(ams_extruder_map.get(str(ams_id), 0))
 
 
-def _parse_ams_mapping(raw: str | None) -> list[int] | None:
-    if not raw:
-        return None
-    try:
-        parsed = json.loads(raw)
-    except (json.JSONDecodeError, TypeError):
-        return None
-    if not isinstance(parsed, list):
-        return None
-    return [v for v in parsed if isinstance(v, int)]
-
-
 async def _get_printer_backup_context(
     printer_id: int,
 ) -> tuple[bool, dict[str, int], bool]:
@@ -279,7 +266,7 @@ async def compute_deficit_for_queue_item(
     """Return per-slot filament shortfalls for ``item``, or [] when it's safe to dispatch.
 
     ``mapping`` is the AMS mapping to check (slot ``n`` at index ``n - 1``, global tray ID or -1);
-    when ``None`` the item's stored ``ams_mapping`` is used.
+    when ``None`` or empty there is nothing to check.
 
     Returns an empty list whenever any of the following hold:
 
@@ -328,10 +315,7 @@ async def compute_deficit_for_queue_item(
     if not requirements:
         return []
 
-    # The scheduler passes the trays dispatch would pick. Callers that have no assignment of their
-    # own (the manual-start route) fall back to the mapping stored on the item.
-    if mapping is None:
-        mapping = _parse_ams_mapping(item.ams_mapping)
+    # The scheduler passes the trays dispatch would pick; the queue stores no mapping of its own.
     if not mapping:
         return []
 

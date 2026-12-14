@@ -68,7 +68,6 @@ async def _seed(session_maker, sliced_nozzle, *, waiting_reason=None, target_mod
             archive_id=archive.id,
             position=1,
             status="pending",
-            force_color_match=False,
             waiting_reason=waiting_reason,
         )
         db.add(item)
@@ -358,7 +357,6 @@ async def test_fit_hold_after_heat_soak_is_a_plain_hold_end_to_end(test_engine, 
                 position=1,
                 status="dispatching",
                 chamber_heat_soak=True,
-                force_color_match=False,
                 preheat_owner=scheduler._heat_soak.owner,
             )
         )

@@ -70,6 +70,16 @@ import type { PrintQueueItem } from '../api/client';
 import { canonicalFilamentType } from './amsHelpers';
 
 /**
+ * The material types a queue item needs: the distinct slot types in its `filament_overrides`, sorted.
+ * The queue stores no separate type list, so the "Any H2D (PLA, PETG)" label and the printer
+ * eligibility check derive it from the slots.
+ */
+export function requiredFilamentTypes(item: Pick<PrintQueueItem, 'filament_overrides'>): string[] {
+  const types = (item.filament_overrides ?? []).map((override) => override.type).filter(Boolean);
+  return Array.from(new Set(types)).sort();
+}
+
+/**
  * Filters queue items based on printer compatibility (filament types and colors).
  * Mirrors backend _find_idle_printer_for_model() logic.
  * @param items - Array of queue items to filter
@@ -84,8 +94,9 @@ export function filterCompatibleQueueItems(
 ): PrintQueueItem[] {
   return items.filter(item => {
     // Type check: all required filament types must be loaded
-    if (item.required_filament_types && item.required_filament_types.length > 0 && loadedFilamentTypes !== undefined) {
-      if (!item.required_filament_types.every((t: string) => loadedFilamentTypes.has(t.toUpperCase()))) {
+    const requiredTypes = requiredFilamentTypes(item);
+    if (requiredTypes.length > 0 && loadedFilamentTypes !== undefined) {
+      if (!requiredTypes.every((t: string) => loadedFilamentTypes.has(t.toUpperCase()))) {
         return false;
       }
     }

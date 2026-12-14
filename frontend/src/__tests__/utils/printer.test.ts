@@ -8,15 +8,32 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { filterCompatibleQueueItems, getPrinterImage, isGcodeCompatible } from '../../utils/printer';
+import { filterCompatibleQueueItems, getPrinterImage, isGcodeCompatible, requiredFilamentTypes } from '../../utils/printer';
 import type { PrintQueueItem } from '../../api/client';
 
 const preferenceOnlyJob = {
-  required_filament_types: [],
   filament_overrides: [
     { slot_id: 1, type: 'PLA', color: '#000000', force_color_match: false },
   ],
 } as unknown as PrintQueueItem;
+
+describe('requiredFilamentTypes', () => {
+  it('lists each slot type once, sorted', () => {
+    const item = {
+      filament_overrides: [
+        { slot_id: 1, type: 'PLA', color: '#000000' },
+        { slot_id: 2, type: 'PETG', color: '#FFFFFF' },
+        { slot_id: 3, type: 'PLA', color: '#FF0000' },
+      ],
+    };
+    expect(requiredFilamentTypes(item)).toEqual(['PETG', 'PLA']);
+  });
+
+  it('is empty without slots', () => {
+    expect(requiredFilamentTypes({ filament_overrides: null })).toEqual([]);
+    expect(requiredFilamentTypes({ filament_overrides: [] })).toEqual([]);
+  });
+});
 
 describe('filterCompatibleQueueItems', () => {
   it('allows a different colour when matching is disabled', () => {
@@ -27,6 +44,18 @@ describe('filterCompatibleQueueItems', () => {
     );
 
     expect(result).toEqual([preferenceOnlyJob]);
+  });
+
+  it('needs every slot material loaded, checked against the loaded types alone', () => {
+    const twoMaterials = {
+      filament_overrides: [
+        { slot_id: 1, type: 'PLA', color: '#000000', force_color_match: false },
+        { slot_id: 2, type: 'PETG', color: '#000000', force_color_match: false },
+      ],
+    } as unknown as PrintQueueItem;
+
+    expect(filterCompatibleQueueItems([twoMaterials], new Set(['PLA', 'PETG']))).toEqual([twoMaterials]);
+    expect(filterCompatibleQueueItems([twoMaterials], new Set(['PLA']))).toEqual([]);
   });
 
   it('never allows a different material when matching is disabled', () => {

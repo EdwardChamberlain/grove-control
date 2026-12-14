@@ -38,7 +38,6 @@ const mockQueueItems = [
     require_previous_success: false,
     auto_off_after: false,
     manual_start: false,
-    ams_mapping: null,
     plate_id: null,
     bed_levelling: 'on',
     flow_cali: 'off',
@@ -65,7 +64,6 @@ const mockQueueItems = [
     require_previous_success: false,
     auto_off_after: true,
     manual_start: false,
-    ams_mapping: null,
     plate_id: null,
     bed_levelling: 'on',
     flow_cali: 'off',
@@ -92,7 +90,6 @@ const mockQueueItems = [
     require_previous_success: false,
     auto_off_after: false,
     manual_start: false,
-    ams_mapping: null,
     plate_id: null,
     bed_levelling: 'on',
     flow_cali: 'off',
@@ -1588,11 +1585,22 @@ describe('QueuePage', () => {
     const only = (item: Record<string, unknown>) =>
       server.use(http.get('/api/v1/queue/', () => HttpResponse.json([{ ...mockQueueItems[0], ...item }])));
 
-    it('describes a model-targeted job with its location and filament types', async () => {
-      only({ printer_id: null, printer_name: null, target_model: 'X1C', target_location: 'Shelf A', required_filament_types: ['PLA', 'PETG'] });
+    it('describes a model-targeted job with its location and the slot types, each once and sorted', async () => {
+      only({ printer_id: null, printer_name: null, target_model: 'X1C', target_location: 'Shelf A', filament_overrides: [
+        { slot_id: 1, type: 'PLA', color: '#FFFFFF' },
+        { slot_id: 2, type: 'PETG', color: '#000000' },
+        { slot_id: 3, type: 'PLA', color: '#FF0000' },
+      ] });
       render(<QueuePage />);
 
-      expect(await screen.findByText('Any X1C @ Shelf A (PLA, PETG)')).toBeInTheDocument();
+      expect(await screen.findByText('Any X1C @ Shelf A (PETG, PLA)')).toBeInTheDocument();
+    });
+
+    it('shows no filament types for a model-targeted job without slots', async () => {
+      only({ printer_id: null, printer_name: null, target_model: 'X1C', target_location: null, filament_overrides: null });
+      render(<QueuePage />);
+
+      expect(await screen.findByText('Any X1C')).toBeInTheDocument();
     });
 
     it('describes a cross-model job with its location', async () => {

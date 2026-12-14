@@ -5,6 +5,7 @@ import { api } from '../../api/client';
 import type { PrintQueueItem } from '../../api/client';
 import { getBedTypeInfo } from '../../utils/bedType';
 import { type TimeFormat, formatDate, formatDuration, formatETA, formatRelativeTime, parseUTCDate } from '../../utils/date';
+import { requiredFilamentTypes } from '../../utils/printer';
 import { formatWeight } from './format';
 import { QUEUE_TONES, hasStaleWait, isFutureSchedule, resolveQueueTone, type QueueJobProgress, type QueueTone } from './queueTones';
 
@@ -22,7 +23,7 @@ export type QueueJobLineItem = Pick<
   | 'printer_name'
   | 'target_model'
   | 'target_location'
-  | 'required_filament_types'
+  | 'filament_overrides'
   | 'variants'
   | 'archive_id'
   | 'library_file_id'
@@ -219,7 +220,7 @@ export function QueueJobLine({
         // first and read as a lie the moment the other one runs.
         `${t('queue.filter.any')} ${item.variants!.map(v => v.target_model).join(' / ')}${item.target_location ? ` @ ${item.target_location}` : ''}`
       : item.target_model && !item.printer_id
-        ? `${t('queue.filter.any')} ${item.target_model}${item.target_location ? ` @ ${item.target_location}` : ''}${item.required_filament_types?.length ? ` (${item.required_filament_types.join(', ')})` : ''}`
+        ? `${t('queue.filter.any')} ${item.target_model}${item.target_location ? ` @ ${item.target_location}` : ''}${requiredFilamentTypes(item).length ? ` (${requiredFilamentTypes(item).join(', ')})` : ''}`
         : item.printer_id === null
           ? t('queue.filter.unassigned')
           : (item.printer_name || `${t('common.printer')} #${item.printer_id}`);

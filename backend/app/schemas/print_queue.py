@@ -31,7 +31,7 @@ class FilamentOverride(BaseModel):
     # Kept deliberately untyped at the HTTP boundary so the queue service can
     # preserve its established 400 response for invalid values (rather than
     # coercing ``0``/``"false"`` to bool).  ``build_queue_filament_overrides``
-    # is the single validation point for this policy field.
+    # is the single validation point for this policy field. A missing flag means on.
     force_color_match: Any = None
     # Same policy as ``force_color_match``. When absent it defaults to on,
     # independently of the colour flag.
@@ -127,7 +127,6 @@ class QueueVariantCreate(BaseModel):
     library_file_id: int
     target_model: str | None = None
     plate_id: int | None = None
-    ams_mapping: list[int] | None = None
     nozzle_mapping: list[int] | None = None
     filament_overrides: list[dict] | None = None
 
@@ -136,11 +135,7 @@ class PrintQueueItemCreate(BaseModel):
     printer_id: int | None = None  # None = unassigned, user assigns later
     target_model: str | None = None  # Target printer model (mutually exclusive with printer_id)
     target_location: str | None = None  # Target location filter (only used with target_model)
-    required_filament_types: list[str] | None = None  # Required filament types for model-based assignment
-    filament_overrides: list[FilamentOverride] | None = (
-        None  # Per-slot filament requirements and force-colour preferences
-    )
-    force_color_match: bool = True  # Safe default; false is an explicit global opt-out
+    filament_overrides: list[FilamentOverride] | None = None  # Per-slot filament settings (flags, manual tray pick)
     # Either archive_id OR library_file_id must be provided
     archive_id: int | None = None
     library_file_id: int | None = None
@@ -158,9 +153,6 @@ class PrintQueueItemCreate(BaseModel):
     # PrintModal already showed the deficit warning and the user confirmed,
     # so the scheduler does not re-flag this item on the next tick.
     skip_filament_check: bool = False
-    # AMS mapping: list of global tray IDs for each filament slot
-    # Format: [5, -1, 2, -1] where position = slot_id-1, value = global tray ID (-1 = unused)
-    ams_mapping: list[int] | None = None
     # Plate ID for multi-plate 3MF files (1-indexed, None = auto-detect/plate 1)
     plate_id: int | None = None
     # Print options. bed_levelling / flow_cali / nozzle_offset_cali are tri-state
@@ -200,10 +192,7 @@ class PrintQueueItemUpdate(BaseModel):
     printer_id: int | None = None
     target_model: str | None = None  # Target printer model (mutually exclusive with printer_id)
     target_location: str | None = None  # Target location filter (only used with target_model)
-    filament_overrides: list[FilamentOverride] | None = (
-        None  # Per-slot filament requirements and force-colour preferences
-    )
-    force_color_match: bool | None = None
+    filament_overrides: list[FilamentOverride] | None = None  # Per-slot filament settings (flags, manual tray pick)
     position: int | None = None
     scheduled_time: datetime | None = None
     require_previous_success: bool | None = None
@@ -215,7 +204,6 @@ class PrintQueueItemUpdate(BaseModel):
     heat_soak_temperature: int = Field(default=60, ge=30, le=60, strict=True)
     heat_soak_minutes: int = Field(default=30, ge=1, le=120, strict=True)
     wait_for_drying_complete: bool | None = None
-    ams_mapping: list[int] | None = None
     plate_id: int | None = None
     # Print options
     bed_levelling: TriState | None = None
@@ -247,9 +235,7 @@ class PrintQueueItemResponse(BaseModel):
     printer_id: int | None  # None = unassigned
     target_model: str | None = None  # Target printer model for model-based assignment
     target_location: str | None = None  # Target location filter for model-based assignment
-    required_filament_types: list[str] | None = None  # Required filament types for model-based assignment
-    filament_overrides: list[dict] | None = None  # Per-slot filament requirements and force-colour preferences
-    force_color_match: bool = True  # Fail closed when requested metadata cannot be established
+    filament_overrides: list[dict] | None = None  # Per-slot filament settings (flags, manual tray pick)
     waiting_reason: str | None = None  # Why a model-based job hasn't started yet
     # False while the wait clears by itself (printer busy, upload slot, AMS
     # drying), so the queue only highlights jobs a person has to act on. Set
@@ -275,7 +261,6 @@ class PrintQueueItemResponse(BaseModel):
     # User has acknowledged "Print Anyway" — scheduler skips the deficit check
     # for this item (#1698-followup).
     skip_filament_check: bool = False
-    ams_mapping: list[int] | None = None
     plate_id: int | None = None  # Plate ID for multi-plate 3MF files
     # Print options
     bed_levelling: TriState = "auto"

@@ -33,7 +33,6 @@ const createMockQueueItem = (overrides: Partial<PrintQueueItem> = {}): PrintQueu
   printer_id: 1,
   target_model: null,
   target_location: null,
-  required_filament_types: null,
   waiting_reason: null,
   waiting_needs_action: false,
   library_file_id: null,
@@ -47,8 +46,6 @@ const createMockQueueItem = (overrides: Partial<PrintQueueItem> = {}): PrintQueu
   manual_start: false,
   filament_short: false,
   skip_filament_check: false,
-  force_color_match: true,
-  ams_mapping: null,
   filament_overrides: null,
   plate_id: null,
   bed_levelling: 'on',
@@ -627,9 +624,9 @@ describe('PrintModal', () => {
       await user.click(screen.getByRole('button', { name: /^print$/i }));
 
       await waitFor(() => expect(capturedBody).not.toBeNull());
-      expect(capturedBody?.force_color_match).toBe(false);
+      expect(capturedBody).not.toHaveProperty('force_color_match');
       expect(capturedBody?.filament_overrides).toEqual([
-        expect.objectContaining({ slot_id: 1, type: 'PLA', color: '#00FF00', force_color_match: false }),
+        expect.objectContaining({ slot_id: 1, type: 'PLA', color: '#00FF00', force_color_match: false, force_finish_match: false }),
       ]);
     });
 
@@ -663,9 +660,9 @@ describe('PrintModal', () => {
       await user.click(screen.getByRole('button', { name: /^print$/i }));
 
       await waitFor(() => expect(capturedBody).not.toBeNull());
-      expect(capturedBody?.force_color_match).toBe(true);
+      expect(capturedBody).not.toHaveProperty('force_color_match');
       expect(capturedBody?.filament_overrides).toEqual([
-        expect.objectContaining({ slot_id: 1, type: 'PLA', color: '#FF0000', force_color_match: true }),
+        expect.objectContaining({ slot_id: 1, type: 'PLA', color: '#FF0000', force_color_match: true, force_finish_match: true }),
       ]);
     });
 
@@ -708,7 +705,7 @@ describe('PrintModal', () => {
 
       await waitFor(() => expect(capturedBody).not.toBeNull());
       expect(capturedBody?.printer_id).toBe(1);
-      expect(capturedBody?.force_color_match).toBe(true);
+      expect(capturedBody).not.toHaveProperty('force_color_match');
       expect(capturedBody?.filament_overrides).toEqual([
         expect.objectContaining({
           slot_id: 1,
@@ -761,7 +758,7 @@ describe('PrintModal', () => {
       await user.click(screen.getByRole('button', { name: /^print$/i }));
 
       await waitFor(() => expect(capturedBody).not.toBeNull());
-      expect(capturedBody?.ams_mapping).toBeUndefined();
+      expect(capturedBody).not.toHaveProperty('ams_mapping');
       expect(capturedBody?.filament_overrides).toEqual([
         expect.objectContaining({ slot_id: 1, type: 'PLA', color: '#FF0000', force_color_match: true }),
       ]);
@@ -802,7 +799,6 @@ describe('PrintModal', () => {
       await user.click(screen.getByRole('button', { name: /^print$/i }));
 
       await waitFor(() => expect(capturedBody).not.toBeNull());
-      expect(capturedBody?.force_color_match).toBe(false);
       expect(capturedBody?.filament_overrides).toEqual([
         expect.objectContaining({ slot_id: 1, force_color_match: false }),
       ]);
@@ -870,9 +866,10 @@ describe('PrintModal', () => {
           type: 'PLA',
           color: '#FFFFFF',
           force_color_match: true,
+          pinned_tray_id: 1,
         }),
       ]);
-      expect(capturedBody?.ams_mapping).toEqual([1]);
+      expect(capturedBody).not.toHaveProperty('ams_mapping');
     });
 
     it('clears a printer-specific filament profile when switching printers', async () => {
@@ -934,7 +931,7 @@ describe('PrintModal', () => {
 
       await waitFor(() => expect(capturedBody).not.toBeNull());
       expect(capturedBody?.printer_id).toBe(2);
-      expect(capturedBody?.ams_mapping).toBeUndefined();
+      expect(capturedBody).not.toHaveProperty('ams_mapping');
       expect(capturedBody?.filament_overrides).toEqual([
         expect.objectContaining({
           slot_id: 1,
@@ -1542,10 +1539,10 @@ describe('PrintModal', () => {
           />,
         );
 
-      it('moves a specific-printer item to any printer of a model and drops its slot mapping', async () => {
+      it('moves a specific-printer item to any printer of a model', async () => {
         const captured = capturePatch();
         const user = userEvent.setup();
-        renderEdit(createMockQueueItem({ printer_id: 1, ams_mapping: [0, 1] }));
+        renderEdit(createMockQueueItem({ printer_id: 1 }));
 
         await user.click(await screen.findByRole('button', { name: /^any /i }));
         await user.click(await screen.findByRole('combobox', { name: /target model/i }));
@@ -1553,7 +1550,7 @@ describe('PrintModal', () => {
         await user.click(screen.getByRole('button', { name: /save/i }));
 
         await waitFor(() => expect(captured.body).not.toBeNull());
-        expect(captured.body).toMatchObject({ printer_id: null, target_model: 'P1S', ams_mapping: null });
+        expect(captured.body).toMatchObject({ printer_id: null, target_model: 'P1S' });
       });
 
       it('moves a model-based item to a specific printer', async () => {
@@ -2039,12 +2036,12 @@ describe('PrintModal', () => {
       expect(printerOne?.filament_overrides).toEqual([
         expect.objectContaining({ type: 'PLA', color: '#FFFFFF', force_color_match: false }),
       ]);
-      expect(printerOne?.force_color_match).toBe(false);
-      expect(printerOne?.ams_mapping).toEqual([1]);
+      expect(printerOne?.filament_overrides).toEqual([
+        expect.objectContaining({ pinned_tray_id: 1 }),
+      ]);
       expect(printerTwo?.filament_overrides).toEqual([
         expect.objectContaining({ type: 'PLA', color: '#000000', force_color_match: false }),
       ]);
-      expect(printerTwo?.force_color_match).toBe(false);
     });
   });
 

@@ -87,7 +87,7 @@ async def dispatch_case(tmp_path):
         await conn.run_sync(Base.metadata.create_all)
     session_maker = async_sessionmaker(engine, expire_on_commit=False)
 
-    async def make_case(overrides: list[dict], *, ams_mapping: str | None = None):
+    async def make_case(overrides: list[dict]):
         base_dir = tmp_path / "case"
         base_dir.mkdir(exist_ok=True)
         archive_rel = Path("archives") / "job.3mf"
@@ -113,7 +113,6 @@ async def dispatch_case(tmp_path):
                 archive_id=archive.id,
                 status="pending",
                 filament_overrides=json.dumps(overrides),
-                ams_mapping=ams_mapping,
                 bed_levelling="on",
                 flow_cali="off",
                 vibration_cali=True,
@@ -199,15 +198,7 @@ async def test_dispatch_assigns_the_trays_from_the_live_status(dispatch_case):
 
     ctx.start_print.assert_called_once()
     assert ctx.start_print.call_args.kwargs["ams_mapping"] == [1]
-    assert item.ams_mapping is None, "the assignment is used for the print, never stored on the queue row"
-
-
-async def test_dispatch_ignores_a_stored_ams_mapping(dispatch_case):
-    ctx = await dispatch_case([RED_PLA], ams_mapping="[0]")
-
-    await _run_start_print(ctx, _status(_tray(0, color="00FF00FF"), _tray(1)))
-
-    assert ctx.start_print.call_args.kwargs["ams_mapping"] == [1]
+    assert not hasattr(item, "ams_mapping"), "the assignment is used for the print, never stored on the queue row"
 
 
 async def test_dispatch_honours_a_pinned_tray(dispatch_case):

@@ -91,6 +91,42 @@ itself once the slots or the status can be read. A job whose files
 were deliberately deleted keeps its own, separate hold ("Every file for this job
 has been deleted").
 
+**Per-slot settings are the only matching settings.** A queue item stores
+`force_color_match`, `force_finish_match` and `pinned_tray_id` per slot, and
+nothing at job level: there is no job-wide colour switch, no stored AMS mapping
+and no stored list of required material types. New slots have both checks on.
+The queue label ("Any H2D (PLA, PETG)") and the printer selector's eligibility
+check derive the material types from the slots. A virtual printer's "queue
+force colour match" setting is the default of the colour check of the slots of the
+jobs it creates (Match Finish defaults on).
+
+**Upgrading from the job-level fields (#446).** On the first start after the
+upgrade, `run_migrations()` folds the old fields into per-slot settings for jobs
+that are still pending or preheating (and for their cross-model candidates),
+then drops the columns `print_queue.force_color_match`, `ams_mapping` and
+`required_filament_types` (and the candidates' `ams_mapping` and
+`required_filament_types`). For each such job:
+
+- with per-slot settings, every slot gets explicit `force_color_match` (its own
+  value, else the job-level one) and `force_finish_match` (its own value, else
+  the slot's colour value);
+- without per-slot settings and with the job-level switch on, nothing is
+  written, because a missing flag already means on;
+- without per-slot settings and with the job-level switch off, the slots are
+  read from the job's file with both checks off; a file that cannot be read
+  leaves the job as it is, and it then waits with `Filament requirements
+  unavailable`;
+- a slot with both checks off keeps the tray it was mapped to as
+  `pinned_tray_id`; every other stored tray is dropped, since dispatch assigns
+  it again.
+
+Data is migrated first, in one savepoint: if that fails, startup stops with
+every column and row untouched. The columns are dropped afterwards, only when
+present, so the migration can run again safely. Dropping a column needs SQLite
+3.35 or newer (the Docker image runs Python 3.13, whose SQLite is newer;
+PostgreSQL has no such limit). On an older SQLite the columns stay in place with
+a warning in the log. Nothing reads them, and they do no harm.
+
 **Known limitation:** vendor and brand are not compared. The printer does not
 report a vendor and the sliced file only carries the preset's vendor, so Grove
 matches how a slot is declared, not what is physically loaded. Two spools

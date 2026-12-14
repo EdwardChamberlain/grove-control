@@ -717,7 +717,7 @@ class TestLibraryAddToQueueAPI:
 
     @pytest.mark.asyncio
     @pytest.mark.integration
-    async def test_bulk_queue_defaults_force_color_match(
+    async def test_bulk_queue_defaults_both_slot_checks_on(
         self, async_client: AsyncClient, db_session, library_file_factory, tmp_path
     ):
         from backend.app.models.print_queue import PrintQueueItem
@@ -739,14 +739,13 @@ class TestLibraryAddToQueueAPI:
         queue_item_id = response.json()["added"][0]["queue_item_id"]
         item = await db_session.get(PrintQueueItem, queue_item_id, populate_existing=True)
         assert item is not None
-        assert item.force_color_match is True
         assert json.loads(item.filament_overrides) == [
             {"slot_id": 1, "type": "PETG", "color": "#0000FF", "force_color_match": True, "force_finish_match": True}
         ]
 
     @pytest.mark.asyncio
     @pytest.mark.integration
-    async def test_bulk_queue_allows_explicit_color_opt_out(
+    async def test_bulk_queue_job_level_colour_switch_is_ignored(
         self, async_client: AsyncClient, db_session, library_file_factory, tmp_path
     ):
         from backend.app.models.print_queue import PrintQueueItem
@@ -768,9 +767,8 @@ class TestLibraryAddToQueueAPI:
         queue_item_id = response.json()["added"][0]["queue_item_id"]
         item = await db_session.get(PrintQueueItem, queue_item_id, populate_existing=True)
         assert item is not None
-        assert item.force_color_match is False
         assert json.loads(item.filament_overrides) == [
-            {"slot_id": 1, "type": "PETG", "color": "#0000FF", "force_color_match": False, "force_finish_match": True}
+            {"slot_id": 1, "type": "PETG", "color": "#0000FF", "force_color_match": True, "force_finish_match": True}
         ]
 
 

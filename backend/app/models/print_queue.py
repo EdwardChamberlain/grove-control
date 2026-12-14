@@ -20,9 +20,6 @@ class PrintQueueItem(Base):
     # Target location filter for model-based assignment (only used with target_model)
     # When set, only printers in this location are considered
     target_location: Mapped[str | None] = mapped_column(String(100), nullable=True)
-    # Required filament types for model-based assignment (JSON array, e.g., '["PLA", "PETG"]')
-    # Used by scheduler to validate printer has compatible filaments loaded
-    required_filament_types: Mapped[str | None] = mapped_column(Text, nullable=True)
     # Waiting reason - explains why a model-based job hasn't started yet
     # Set by scheduler when no matching printer is available
     waiting_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
@@ -56,17 +53,12 @@ class PrintQueueItem(Base):
     # Power management
     auto_off_after: Mapped[bool] = mapped_column(Boolean, default=False)  # Power off printer after print
 
-    # AMS mapping: JSON array of global tray IDs for each filament slot
-    # Format: "[5, -1, 2, -1]" where position = slot_id-1, value = global tray ID (-1 = unused)
-    ams_mapping: Mapped[str | None] = mapped_column(Text, nullable=True)
-
-    # Per-slot filament requirements and force-colour preferences: JSON array of override objects
-    # Format: '[{"slot_id": 1, "type": "PLA", "color": "#FFFFFF"}]'
-    # Only slots with overrides are included (sparse). null = use original 3MF values.
+    # Per-slot filament settings: JSON array of objects
+    # Format: '[{"slot_id": 1, "type": "PLA", "color": "#FFFFFF", "force_color_match": true,
+    #            "force_finish_match": true, "pinned_tray_id": 5}]'
+    # A missing flag means the check is on; pinned_tray_id is a manual tray pick. The queue stores no
+    # tray assignment: dispatch assigns trays from the live printer state. null = use the 3MF values.
     filament_overrides: Mapped[str | None] = mapped_column(Text, nullable=True)
-    # Queue-level fail-closed preference. Every creation path defaults true;
-    # false is only persisted for an explicit user opt-out.
-    force_color_match: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
 
     # Plate ID for multi-plate 3MF files (1-indexed, None = auto-detect/plate 1)
     plate_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
@@ -225,10 +217,8 @@ class PrintQueueVariant(Base):
     # Per-file dispatch settings, same semantics as the identically named columns
     # on PrintQueueItem — see there for the formats.
     plate_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    ams_mapping: Mapped[str | None] = mapped_column(Text, nullable=True)
     nozzle_mapping: Mapped[str | None] = mapped_column(Text, nullable=True)
     filament_overrides: Mapped[str | None] = mapped_column(Text, nullable=True)
-    required_filament_types: Mapped[str | None] = mapped_column(Text, nullable=True)
     print_time_seconds: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
     # How many times this candidate has been dispatched and bounced back to

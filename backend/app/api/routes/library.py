@@ -2690,10 +2690,7 @@ async def add_files_to_queue(
 
             # Create queue item referencing library file (archive created at print start)
             requirements = extract_filament_requirements(file_path)
-            overrides = build_queue_filament_overrides(
-                requirements,
-                force_color_match=request.force_color_match,
-            )
+            overrides = build_queue_filament_overrides(requirements)
             max_position += 1
             queue_item = PrintQueueItem(
                 printer_id=None,  # Unassigned
@@ -2701,7 +2698,6 @@ async def add_files_to_queue(
                 position=max_position,
                 status="pending",
                 filament_overrides=json.dumps(overrides) if overrides else None,
-                force_color_match=request.force_color_match,
             )
             db.add(queue_item)
 

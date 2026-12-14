@@ -8,7 +8,6 @@ AMS remain% delta is the fallback for trays not covered by 3MF data.
 """
 
 import asyncio
-import json
 import logging
 import re
 from dataclasses import dataclass, field
@@ -1276,7 +1275,7 @@ async def _track_from_3mf(
     Slot-to-tray mapping priority:
     1. Stored ams_mapping from print command (reprints/direct prints)
     2. MQTT mapping field from printer state (universal, all print sources)
-    3. Queue item ams_mapping (for queue-initiated prints)
+    3. Colour match of the 3MF slots against the loaded trays
     4. tray_now from printer state (for single-filament non-queue prints)
     5. Position-based default using sorted available tray IDs (handles external spools)
     6. Default mapping: slot_id - 1 = global_tray_id (last resort)
@@ -1386,23 +1385,7 @@ async def _track_from_3mf(
     if slot_to_tray:
         mapping_source = "print_cmd"
 
-    # 2. Try queue item ams_mapping (queue-initiated prints store the exact mapping)
-    #
-    # Ranked above the live MQTT field on purpose: `mapping` reports the tray
-    # the printer is feeding from *now*, and AMS filament backup rewrites it to
-    # the substitute tray when a spool runs dry. Read at completion it names
-    # the tray that finished the print, not the one the slicer assigned — the
-    # queue item's copy is the mapping the print was actually dispatched with.
-    if not slot_to_tray and archive_id:
-        queue_item = await _dispatch_queue_item()
-        if queue_item and queue_item.ams_mapping:
-            try:
-                slot_to_tray = json.loads(queue_item.ams_mapping)
-                mapping_source = "queue"
-            except (json.JSONDecodeError, TypeError):
-                pass
-
-    # 3. Try MQTT mapping field from printer state (universal, all print sources)
+    # 2. Try MQTT mapping field from printer state (universal, all print sources)
     if not slot_to_tray:
         state = printer_manager.get_status(printer_id)
         raw_data = getattr(state, "raw_data", None) if state else None
@@ -1413,7 +1396,7 @@ async def _track_from_3mf(
                 slot_to_tray = decoded
                 mapping_source = "mqtt"
 
-    # 4. Color-match 3MF filament slots to AMS trays (for printers without mapping field)
+    # 3. Color-match 3MF filament slots to AMS trays (for printers without mapping field)
     if not slot_to_tray:
         state = printer_manager.get_status(printer_id)
         raw_data = getattr(state, "raw_data", None) if state else None
@@ -1429,7 +1412,7 @@ async def _track_from_3mf(
         mapping_source or "none",
     )
 
-    # 5. For single-filament non-queue prints, use tray_now from printer state
+    # 4. For single-filament non-queue prints, use tray_now from printer state
     #    Priority: tray_change_log (multi-tray split) > tray_now_at_start > current tray_now
     #              > last_loaded_tray > vt_tray check
     #

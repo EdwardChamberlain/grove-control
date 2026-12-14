@@ -35,7 +35,6 @@ class QueueAddRequest(BaseModel):
     require_previous_success: bool = False
     auto_off_after: bool = False
     filament_overrides: list[dict] | None = None
-    force_color_match: bool = True
 
 
 class QueueAddResponse(BaseModel):
@@ -127,7 +126,6 @@ async def webhook_add_to_queue(
         overrides = build_queue_filament_overrides(
             requirements,
             data.filament_overrides,
-            force_color_match=data.force_color_match,
         )
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
@@ -142,7 +140,6 @@ async def webhook_add_to_queue(
         require_previous_success=data.require_previous_success,
         auto_off_after=data.auto_off_after,
         filament_overrides=json.dumps(overrides) if overrides else None,
-        force_color_match=data.force_color_match,
     )
     db.add(queue_item)
     await db.commit()
