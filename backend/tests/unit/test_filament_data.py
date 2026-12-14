@@ -267,6 +267,37 @@ def test_a_correction_is_what_the_lookup_sees(monkeypatch):
     assert data.colour_name("GFA00", "FFFFFF", None) is None
 
 
+def test_a_replace_whose_target_is_missing_fails_loudly():
+    orca = _orca(GFA00=[_row("Jade White", "FFFFFFFF")])
+    with pytest.raises(ValueError, match="no such row"):
+        data.merge(orca, {"colours": [_entry("replace", "GFA00", "Snow", "112233FF")]})
+    with pytest.raises(ValueError, match="no such row"):
+        data.merge(orca, {"colours": [_entry("replace", "GFNONE", "Snow", "112233FF")]})
+    with pytest.raises(ValueError, match="no such preset"):
+        data.merge(orca, {"presets": [_entry("replace", "GFQ01", "Nope")]})
+    # remove of something already gone stays quiet (the refresh script warns about it instead)
+    data.merge(orca, {"colours": [_entry("remove", "GFA00", rgba="112233FF")], "presets": [_entry("remove", "GFQ01")]})
+
+
+def test_the_shipped_files_merge_without_a_failing_correction():
+    merged = data.merge(data.load(), data.load_corrections())
+    assert merged == data.table()
+
+
+def test_corrections_and_warnings_target_the_same_row():
+    # Upstream has one row for 112233 at alpha 80: a correction with alpha FF still finds it.
+    orca = _orca(GFA00=[_row("Smoke", "11223380")])
+    merged = data.merge(orca, {"colours": [_entry("replace", "GFA00", "Haze", "112233FF")]})
+    assert merged.colours["GFA00"] == [_row("Haze", "11223380")]
+    assert data.correction_warnings(orca, {"colours": [_entry("add", "GFA00", "Haze", "112233FF")]})
+    # When several rows share the RGB, the alpha picks the one.
+    pair = _orca(GFA00=[_row("Black", "000000FF"), _row("Nature", "00000000")])
+    merged = data.merge(pair, {"colours": [_entry("replace", "GFA00", "Clear", "00000000")]})
+    assert [r["name"] for r in merged.colours["GFA00"]] == ["Black", "Clear"]
+    with pytest.raises(ValueError, match="no such row"):
+        data.merge(pair, {"colours": [_entry("replace", "GFA00", "X", "000000AA")]})
+
+
 def test_the_shipped_corrections_do_not_touch_orca_rows():
     # Nothing shipped overrides an upstream value yet; if one does, it must say so in a test of its own.
     assert data.correction_warnings(data.load(), data.load_corrections()) == []

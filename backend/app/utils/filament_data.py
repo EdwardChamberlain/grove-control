@@ -51,30 +51,45 @@ class Table:
     colours: dict[str, list[dict[str, Any]]]  # series ID -> rows ({"name", "type", "rgba": [RRGGBBAA, ...]})
 
 
+def target_row(rows: list[dict[str, Any]], rgba: str) -> int | None:
+    """Index of the single-colour row a colour correction targets, or None.
+
+    The same key the lookup uses: the first six digits, and the alpha only when several rows of the series
+    share them. Used by the merge and by the warnings, so both see the same row.
+    """
+    same = [i for i, r in enumerate(rows) if r["type"] == "single" and r["rgba"][0][:6] == rgba[:6]]
+    if len(same) == 1:
+        return same[0]
+    return next((i for i in same if rows[i]["rgba"][0] == rgba), None)
+
+
 def merge(orca: dict[str, Any], corrections: dict[str, Any]) -> Table:
     """Orca's rows with the corrections applied, corrections winning.
 
-    A colour correction targets a single-colour row by ``series`` and ``rgba``: ``add`` appends a row (or
-    replaces the name of the one already there), ``replace`` renames it, ``remove`` drops it.
+    A colour correction targets a single-colour row by ``series`` and ``rgba`` (see ``target_row``): ``add``
+    appends a row (or renames the one already there), ``replace`` renames it and ``remove`` drops it. A
+    ``replace`` whose target does not exist raises ``ValueError``, so a stale correction fails loudly.
     A preset correction targets a ``series`` ID the same way.
     """
     presets = dict(orca["presets"])
     for entry in corrections.get("presets", []):
-        if entry["action"] == "remove":
-            presets.pop(entry["series"], None)
+        series, action = entry["series"], entry["action"]
+        if action == "remove":
+            presets.pop(series, None)
+        elif action == "replace" and series not in presets:
+            raise ValueError(f"correction replace preset {series}: no such preset to replace")
         else:
-            presets[entry["series"]] = entry["name"]
+            presets[series] = entry["name"]
     colours = {series: [dict(row) for row in rows] for series, rows in orca["colours"].items()}
     for entry in corrections.get("colours", []):
         rows = colours.setdefault(entry["series"], [])
-        index = next(
-            (i for i, r in enumerate(rows) if r["type"] == "single" and r["rgba"][0] == entry["rgba"]),
-            None,
-        )
+        index = target_row(rows, entry["rgba"])
         if entry["action"] == "remove":
             if index is not None:
                 del rows[index]
         elif index is None:
+            if entry["action"] == "replace":
+                raise ValueError(f"correction replace colour {entry['series']} {entry['rgba']}: no such row to replace")
             rows.append({"name": entry["name"], "type": "single", "rgba": [entry["rgba"]]})
         else:
             rows[index] = {**rows[index], "name": entry["name"]}
@@ -99,14 +114,9 @@ def correction_warnings(orca: dict[str, Any], corrections: dict[str, Any]) -> li
         out += _compare("preset", series, action, entry.get("name"), upstream)
     for entry in corrections.get("colours", []):
         series, rgba = entry["series"], entry["rgba"]
-        upstream = next(
-            (
-                r["name"]
-                for r in orca["colours"].get(series, [])
-                if r["type"] == "single" and r["rgba"][0][:6] == rgba[:6]
-            ),
-            None,
-        )
+        rows = orca["colours"].get(series, [])
+        found = target_row(rows, rgba)
+        upstream = rows[found]["name"] if found is not None else None
         out += _compare("colour", f"{series} {rgba}", entry["action"], entry.get("name"), upstream)
     return out
 
@@ -150,7 +160,8 @@ def colour_name(series_id: str | None, rgb: str, alpha: str | None) -> str | Non
     One name for the RGB6 is returned whatever the alpha ("8E8E8E80" and "8E8E8E" read the same). Only
     when rows of the series share the RGB6 does the alpha decide, by exact match; a 6-digit colour (alpha
     None) then stays unresolved. Alpha 00 only takes an alpha-00 row, so a transparent tray is never
-    named after a solid colour (the caller shows "Clear" for it).
+    named after a solid colour (the caller shows "Clear" for it), and a colour whose only row is alpha 00
+    (``GFG01`` "Clear" at ``00000000``) never names an opaque or 6-digit one.
     """
     candidates = _index().get((series_id or "").strip(), {}).get((rgb or "").upper())
     if not candidates:
@@ -158,13 +169,14 @@ def colour_name(series_id: str | None, rgb: str, alpha: str | None) -> str | Non
     wanted = alpha.upper() if alpha else None
     if wanted == "00":
         return next((n for a, n in candidates if a == "00"), None)
-    names = {n for _a, n in candidates}
-    if len(names) == 1:
-        return next(iter(names))
-    if wanted is None:
+    if len({n for _a, n in candidates}) > 1:  # the series has two names for this RGB: alpha decides
+        if wanted is None:
+            return None
+        exact = {n for a, n in candidates if a == wanted}
+        return next(iter(exact)) if len(exact) == 1 else None
+    if all(a == "00" for a, _n in candidates):  # a clear-only colour never names an opaque or 6-digit one
         return None
-    exact = {n for a, n in candidates if a == wanted}
-    return next(iter(exact)) if len(exact) == 1 else None
+    return candidates[0][1]
 
 
 def ambiguous_colours() -> dict[str, dict[str, list[tuple[str, str]]]]:

@@ -103,8 +103,10 @@ def test_a_tray_and_a_slot_of_the_same_filament_read_the_same_whatever_the_alpha
     assert rows
     for row in rows:
         rgba = row["rgba"][0]
-        assert resolve_label("PETG", "GFG01", rgba) == resolve_label("PETG", "GFG01", f"#{rgba[:6]}")
         assert resolve_label("PETG", "GFG01", rgba) == f"Bambu PETG Translucent {row['name']}"
+        if rgba.endswith("00"):
+            continue  # a clear-only colour names only itself, not the 6-digit or opaque reading
+        assert resolve_label("PETG", "GFG01", rgba) == resolve_label("PETG", "GFG01", f"#{rgba[:6]}")
     assert resolve_label("PETG", "GFG01", "8E8E8E80") == resolve_label("PETG", "GFG01", "#8E8E8E")
     assert resolve_label("PETG", "GFG01", "8E8E8E80").endswith("Translucent Gray")
 
@@ -169,3 +171,21 @@ def test_two_different_ids_never_render_the_same_label():
 )
 def test_real_bambu_colours_for_filled_variants(family, idx, hex_color, expected):
     assert resolve_label(family, idx, hex_color) == expected
+
+
+def test_a_clear_only_row_names_only_the_clear_colour():
+    # GFG01 has "Clear" at 00000000 and no other row for 000000: opaque black is not "Clear".
+    assert resolve_label("PETG", "GFG01", "00000000") == "Bambu PETG Translucent Clear"
+    assert resolve_label("PETG", "GFG01", "000000FF") == "Bambu PETG Translucent #000000"
+    assert resolve_label("PETG", "GFG01", "#000000") == "Bambu PETG Translucent #000000"
+    assert resolve_label("PETG", "GFG01", "00000080") == "Bambu PETG Translucent #000000"
+
+
+def test_the_decided_collision_behaviour_is_unchanged():
+    # GFS05 and GFC00 each have an opaque and an alpha-00 row for 000000; alpha chooses, 6 digits stay a hex.
+    assert resolve_label("PLA", "GFS05", "00000000") == "Bambu Support For PLA/PETG Nature"
+    assert resolve_label("PLA", "GFS05", "000000FF") == "Bambu Support For PLA/PETG Black"
+    assert resolve_label("PLA", "GFS05", "#000000") == "Bambu Support For PLA/PETG #000000"
+    assert resolve_label("PLA", "GFC00", "00000000") == "Bambu PC Transparent"
+    assert resolve_label("PLA", "GFC00", "000000FF") == "Bambu PC Black"
+    assert resolve_label("PLA", "GFC00", "#000000") == "Bambu PC #000000"
