@@ -14,21 +14,24 @@
 - BREAKING, Queue: the job-level `force_color_match`, `ams_mapping` and
   `required_filament_types` are removed from the queue API (#446): from the
   create and update requests and the queue item response, from the webhook
-  `queue/add` request and from the library `add-to-queue` request (a request
-  that still sends one is rejected with a 422 that names the replacement, and a
+  `queue/add` request and from the library `add-to-queue` request. A request
+  that still sends one is rejected with a 422 that names the replacement. A
   tray picked by hand is now the per-slot `pinned_tray_id` in
-  `filament_overrides`). Matching is set per slot only, `force_color_match` and
-  `force_finish_match` both on for a new slot. Changing the plate of a job keeps
-  its per-slot switches (not the picked trays).
-  The database columns are dropped on the first start after the upgrade; jobs
+  `filament_overrides`. Matching is set per slot only, with
+  `force_color_match` and `force_finish_match` both on for a new slot.
+  Changing the plate of a job keeps its per-slot switches (not the picked
+  trays).
+  The database columns are dropped on the first start after the upgrade. Jobs
   still waiting (including skipped ones) keep their behaviour: their old
   job-level setting and any tray picked by hand with both checks off are
-  written to their slots first, also when a backup is restored into PostgreSQL. The
-  queue label "Any H2D (PLA, PETG)" and the printer selector use the slot
+  written to their slots first. A SQLite backup restored into PostgreSQL gets
+  the same conversion, reading each job's file from the backup or, for library
+  files, from the data directory; a job whose file cannot be found keeps the
+  stricter defaults (all checks on, no pinned tray) and a warning is logged.
+  The queue label "Any H2D (PLA, PETG)" and the printer selector use the slot
   materials instead. A virtual printer's queue colour match setting still sets
   the default of both checks (Match Colour and Match Finish) of the slots of
-  its jobs. SQLite older than 3.35 keeps the unused
-  columns and logs a warning.
+  its jobs. SQLite older than 3.35 keeps the unused columns and logs a warning.
 - Queue: one filament matcher now decides whether a job can start, why it
   waits and which tray each slot uses (#435). Material (PA-CF, PA12-CF and
   PAHT-CF are one family), the nozzle side on dual-nozzle printers, the

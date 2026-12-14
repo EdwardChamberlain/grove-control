@@ -616,6 +616,43 @@ class TestCrossDatabaseRestore:
             src.close()
 
     @pytest.mark.asyncio
+    async def test_library_jobs_and_variants_are_read_from_the_data_directory(self, engine, base_dir, tmp_path, caplog):
+        """The backup zip has no library directory: those files come from the data directory."""
+        from backend.app.core.database import convert_legacy_match_settings_in_sqlite_file
+
+        files = tmp_path / "extracted"
+        files.mkdir()  # no library/ here
+        _write_3mf(base_dir / "lib.3mf")
+        async with engine.begin() as conn:
+            await _add_library_file(conn)
+            await _add_item(conn, 1, job_colour=0, library_file_id=1, mapping=[5])
+            await _add_item(conn, 2, job_colour=0)  # carries the variant
+            await conn.execute(
+                text(
+                    "INSERT INTO print_queue_variants (id, queue_item_id, position, library_file_id, target_model, "
+                    "ams_mapping) VALUES (1, 2, 0, 1, 'X1C', '[6]')"
+                )
+            )
+            await _add_item(conn, 3, job_colour=0, library_file_id=99)  # file gone
+        await engine.dispose()
+
+        with caplog.at_level("WARNING"):
+            await convert_legacy_match_settings_in_sqlite_file(tmp_path / "legacy.db", files)
+
+        src = sqlite3.connect(tmp_path / "legacy.db")
+        try:
+            job = json.loads(src.execute("SELECT filament_overrides FROM print_queue WHERE id = 1").fetchone()[0])
+            variant = json.loads(
+                src.execute("SELECT filament_overrides FROM print_queue_variants WHERE id = 1").fetchone()[0]
+            )
+            assert job[0]["pinned_tray_id"] == 5 and job[0]["force_color_match"] is False
+            assert variant[0]["pinned_tray_id"] == 6 and variant[0]["force_finish_match"] is False
+            assert src.execute("SELECT filament_overrides FROM print_queue WHERE id = 3").fetchone()[0] is None
+        finally:
+            src.close()
+        assert "queue item 3 not converted" in caplog.text
+
+    @pytest.mark.asyncio
     async def test_a_file_without_the_legacy_columns_is_left_alone(self, tmp_path):
         from backend.app.core.database import convert_legacy_match_settings_in_sqlite_file
 

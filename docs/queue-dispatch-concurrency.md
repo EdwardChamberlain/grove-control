@@ -134,8 +134,14 @@ PostgreSQL has no such limit). On an older SQLite the columns stay in place with
 a warning in the log. Nothing reads them, and they do no harm.
 
 A backup made by an older release and restored into PostgreSQL goes through the
-same conversion before its rows are imported (source files are read from the
-restored backup; a file that cannot be read leaves its job as it is).
+same conversion before its rows are imported. Each job's file is looked up in
+the restored backup first and then in the data directory (the backup has no
+library directory, so library files and candidates come from the data
+directory; absolute external-library paths are used as stored). A job whose file
+cannot be found anywhere, or has no filament information, is not converted: it
+keeps the stricter defaults (all checks on, no pinned tray) and a warning naming
+it is logged. If the backup is too old for the conversion to run at all, a
+warning is logged and the restore continues without it.
 
 **Known limitation:** vendor and brand are not compared. The printer does not
 report a vendor and the sliced file only carries the preset's vendor, so Grove

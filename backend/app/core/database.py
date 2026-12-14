@@ -1072,17 +1072,32 @@ async def _migrate_legacy_match_data(conn, columns: dict[str, set[str]], files_r
     # Everything else just loses the columns.
     open_statuses = "(" + ", ".join(f"'{status}'" for status in LIVE_QUEUE_STATUSES) + ")"
 
-    def requirements_reader(file_query: str, file_id: int | None, plate_id: int | None):
+    def requirements_reader(what: str, file_query: str, file_id: int | None, plate_id: int | None):
         async def read() -> list[dict]:
             if file_id is None:
+                logger.warning("Legacy matching of %s not converted: it has no source file", what)
                 return []
             file_path = (await conn.execute(text(file_query), {"id": file_id})).scalar_one_or_none()
             if not file_path:
+                logger.warning("Legacy matching of %s not converted: its source file is gone", what)
                 return []
             path = Path(file_path)
-            return extract_filament_requirements(
-                path if path.is_absolute() else (files_root or settings.base_dir) / path, plate_id
+            # Relative paths are under the data directory. A restore passes the extracted backup as
+            # ``files_root`` first, but the backup has no library directory, so fall back to the data
+            # directory for those (absolute external-library paths are used as stored).
+            candidates = [path] if path.is_absolute() else [settings.base_dir / path]
+            if files_root and not path.is_absolute():
+                candidates.insert(0, files_root / path)
+            for candidate in candidates:
+                if candidate.exists():
+                    requirements = extract_filament_requirements(candidate, plate_id)
+                    if requirements:
+                        return requirements
+                    break
+            logger.warning(
+                "Legacy matching of %s not converted: no filament requirements could be read from %s", what, path
             )
+            return []
 
         return read
 
@@ -1099,10 +1114,15 @@ async def _migrate_legacy_match_data(conn, columns: dict[str, set[str]], files_r
     ).all()
     for row_id, archive_id, library_file_id, plate_id, job_colour, raw_mapping, raw_overrides in rows:
         if archive_id is not None:
-            read = requirements_reader("SELECT file_path FROM print_archives WHERE id = :id", archive_id, plate_id)
+            read = requirements_reader(
+                f"queue item {row_id}", "SELECT file_path FROM print_archives WHERE id = :id", archive_id, plate_id
+            )
         else:
             read = requirements_reader(
-                "SELECT file_path FROM library_files WHERE id = :id AND deleted_at IS NULL", library_file_id, plate_id
+                f"queue item {row_id}",
+                "SELECT file_path FROM library_files WHERE id = :id AND deleted_at IS NULL",
+                library_file_id,
+                plate_id,
             )
         converted = await _convert_legacy_match_settings(
             raw_overrides, job_colour is None or bool(job_colour), raw_mapping, read
@@ -1127,7 +1147,10 @@ async def _migrate_legacy_match_data(conn, columns: dict[str, set[str]], files_r
         ).all()
         for row_id, library_file_id, plate_id, job_colour, raw_mapping, raw_overrides in rows:
             read = requirements_reader(
-                "SELECT file_path FROM library_files WHERE id = :id AND deleted_at IS NULL", library_file_id, plate_id
+                f"candidate {row_id}",
+                "SELECT file_path FROM library_files WHERE id = :id AND deleted_at IS NULL",
+                library_file_id,
+                plate_id,
             )
             converted = await _convert_legacy_match_settings(
                 raw_overrides, job_colour is None or bool(job_colour), raw_mapping, read
