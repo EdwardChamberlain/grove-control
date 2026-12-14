@@ -40,7 +40,7 @@ from backend.app.schemas.print_queue import (
 )
 from backend.app.services.chamber_heat_soak import abort_heat_soak, lock_queue_item, skip_heat_soak
 from backend.app.services.filament_deficit import compute_deficit_for_queue_item
-from backend.app.services.filament_match_service import assign_trays, job_slots
+from backend.app.services.filament_match_service import assign_trays, check_fit, job_slots, sliced_nozzle_diameter
 from backend.app.services.filament_matcher import build_ams_mapping
 from backend.app.services.filament_requirements import (
     build_queue_filament_overrides,
@@ -312,6 +312,10 @@ async def list_queue(
     target_model: str | None = Query(
         None, description="Filter by target model (also includes model-based items when combined with printer_id)"
     ),
+    compatible: bool = Query(
+        False,
+        description="With a printer_id: keep only the items that printer can take now, by the same fit check as dispatch",
+    ),
     db: AsyncSession = Depends(get_db),
     auth_result: tuple[User | None, bool] = Depends(
         require_ownership_permission(
@@ -320,7 +324,17 @@ async def list_queue(
         )
     ),
 ):
-    """List all queue items, optionally filtered by printer or status."""
+    """List all queue items, optionally filtered by printer or status.
+
+    ``compatible`` narrows the result to the jobs the printer could run with what is loaded now:
+    ``check_fit`` (nozzle, then every slot has a tray), the one fit check dispatch uses.
+    """
+    if compatible and (printer_id is None or printer_id < 0):
+        raise HTTPException(400, "compatible needs a printer_id")
+    if compatible:
+        printer_model = (await db.execute(select(Printer.model).where(Printer.id == printer_id))).first()
+        if printer_model is None:
+            raise HTTPException(404, "Printer not found")
     user, can_read_all = auth_result
     query = (
         select(PrintQueueItem)
@@ -354,13 +368,20 @@ async def list_queue(
 
             if effective_model:
                 # Include both printer-specific items AND model-based (unassigned) items
+                model_based = func.lower(PrintQueueItem.target_model) == effective_model.lower()
+                if compatible and printer_model[0]:
+                    # A cross-model item (#671) carries its first candidate's model, but the
+                    # scheduler walks every candidate, so any candidate for this model counts.
+                    model_based = or_(
+                        model_based,
+                        PrintQueueItem.variants.any(
+                            func.lower(PrintQueueVariant.target_model) == printer_model[0].lower()
+                        ),
+                    )
                 query = query.where(
                     or_(
                         PrintQueueItem.printer_id == printer_id,
-                        and_(
-                            PrintQueueItem.printer_id.is_(None),
-                            func.lower(PrintQueueItem.target_model) == effective_model.lower(),
-                        ),
+                        and_(PrintQueueItem.printer_id.is_(None), model_based),
                     )
                 )
             else:
@@ -372,7 +393,42 @@ async def list_queue(
 
     result = await db.execute(query)
     items = result.scalars().all()
+    if compatible:
+        items = [item for item in items if await _fits_printer(db, printer_id, printer_model[0], item)]
     return [_enrich_response(item) for item in items]
+
+
+async def _fits_printer(db: AsyncSession, printer_id: int, printer_model: str | None, item: PrintQueueItem) -> bool:
+    """Whether dispatch's fit check passes for this item on this printer's live trays.
+
+    A cross-model item (#671) has no file of its own: the scheduler walks its candidates, so it
+    fits when a candidate sliced for this printer's model does. The rows are already loaded by the
+    list query, so nothing is looked up again.
+    """
+    if item.variants:
+        sources = [
+            (None, v.library_file, v.plate_id, v.filament_overrides)
+            for v in item.variants
+            if v.library_file is not None
+            and v.library_file.deleted_at is None
+            and printer_model
+            and (v.target_model or "").lower() == printer_model.lower()
+        ]
+    else:
+        sources = [(item.archive, item.library_file, item.plate_id, item.filament_overrides)]
+    for archive, library_file, plate_id, overrides in sources:
+        slots = await job_slots(
+            db,
+            archive_id=archive.id if archive else None,
+            library_file_id=library_file.id if library_file else None,
+            plate_id=plate_id,
+            filament_overrides=overrides,
+            archive=archive,
+            library_file=library_file,
+        )
+        if await check_fit(db, printer_id, slots, sliced_nozzle_diameter(archive, library_file)) is None:
+            return True
+    return False
 
 
 async def _resolve_queue_variants(

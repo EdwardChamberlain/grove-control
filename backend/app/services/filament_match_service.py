@@ -21,6 +21,7 @@ A job whose slots cannot be determined (no readable 3MF and no stored per-slot s
 with ``REQUIREMENTS_UNAVAILABLE`` rather than dispatched unverified.
 """
 
+import asyncio
 import json
 import logging
 from pathlib import Path
@@ -419,6 +420,8 @@ async def job_requirements(
     archive_id: int | None,
     library_file_id: int | None,
     plate_id: int | None,
+    archive: PrintArchive | None = None,
+    library_file: LibraryFile | None = None,
 ) -> list[dict] | None:
     """Resolve the 3MF behind a queue item or candidate and parse the per-slot
     filament requirements out of it. ``None`` when there is no file to read, ``[]`` when the file
@@ -426,18 +429,26 @@ async def job_requirements(
     ``filament_requirements.extract_filament_requirements`` so the VP
     queue-mode write path (#1188) can reuse the same parser at upload
     time.
+
+    A caller that already holds the ``archive`` or ``library_file`` row passes it to skip the
+    lookup (a soft-deleted library file is treated as missing, as in the lookup). The parse is
+    blocking file I/O, so it runs in a worker thread.
     """
     from backend.app.services.filament_requirements import extract_filament_requirements
 
     file_path: Path | None = None
     if archive_id:
-        result = await db.execute(select(PrintArchive).where(PrintArchive.id == archive_id))
-        archive = result.scalar_one_or_none()
+        if archive is None:
+            result = await db.execute(select(PrintArchive).where(PrintArchive.id == archive_id))
+            archive = result.scalar_one_or_none()
         if archive:
             file_path = settings.base_dir / archive.file_path
     elif library_file_id:
-        result = await db.execute(LibraryFile.active().where(LibraryFile.id == library_file_id))
-        library_file = result.scalar_one_or_none()
+        if library_file is None:
+            result = await db.execute(LibraryFile.active().where(LibraryFile.id == library_file_id))
+            library_file = result.scalar_one_or_none()
+        elif library_file.deleted_at is not None:
+            library_file = None
         if library_file:
             lib_path = Path(library_file.file_path)
             file_path = lib_path if lib_path.is_absolute() else settings.base_dir / library_file.file_path
@@ -445,8 +456,7 @@ async def job_requirements(
     if not file_path or not file_path.exists():
         return None
 
-    filaments = extract_filament_requirements(file_path, plate_id=plate_id)
-    return filaments
+    return await asyncio.to_thread(extract_filament_requirements, file_path, plate_id)
 
 
 async def _prefer_lowest_enabled(db: AsyncSession) -> bool:
@@ -523,6 +533,8 @@ async def job_slots(
     library_file_id: int | None,
     plate_id: int | None,
     filament_overrides: str | None,
+    archive: PrintArchive | None = None,
+    library_file: LibraryFile | None = None,
 ) -> list[JobSlot]:
     """The job's slots: the 3MF's own filaments, with the per-slot settings applied.
 
@@ -530,7 +542,14 @@ async def job_slots(
     3MF. Without a readable 3MF the persisted overrides alone describe the slots, and a job with
     neither has no slots; callers hold such a job with ``REQUIREMENTS_UNAVAILABLE``.
     """
-    requirements = await job_requirements(db, archive_id=archive_id, library_file_id=library_file_id, plate_id=plate_id)
+    requirements = await job_requirements(
+        db,
+        archive_id=archive_id,
+        library_file_id=library_file_id,
+        plate_id=plate_id,
+        archive=archive,
+        library_file=library_file,
+    )
     overrides = {o["slot_id"]: o for o in parse_filament_overrides(filament_overrides)}
     by_slot = {r["slot_id"]: r for r in requirements or []}
     slots = JobSlots()

@@ -166,3 +166,18 @@ to finish, while subsequent scheduler passes dispatch one upload/session at a
 time. If an in-flight worker is cancelled by shutdown or loses its connection,
 the existing durable stale-dispatch recovery handles the queue item; no
 database migration is required for this setting.
+
+## Printer card queue cost
+
+The printer card's queue and count call `GET /api/v1/queue/?printer_id=N&compatible=true`,
+which runs the same fit check as dispatch for every pending item that could go to that
+printer. Each check parses the item's 3MF (in a worker thread, from the rows the list already
+loaded; nothing is cached). The remaining cost per poll (every 30 s, and on a tray or nozzle
+change) is therefore pending items x printer cards on screen, deduplicated to one request per
+printer because the card and its count share a query. Watch this on a large queue shown on
+many cards at once.
+
+Known difference from dispatch: the card does not apply the sliced-for-model gate
+(`is_gcode_compatible`, which refuses a 3MF sliced for an incompatible printer model). That gate
+lives in the scheduler, outside the matching service, so a job can appear on a card that dispatch
+would later hold for that reason.

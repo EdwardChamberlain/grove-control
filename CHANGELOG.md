@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Queue: the printer card's "Next in queue" and its count now show exactly the
+  jobs dispatch would consider for that printer (#451). The backend decides,
+  with the same fit check as dispatch on the printer's live trays (nozzle,
+  material, finish, colour and pinned trays), instead of the browser comparing
+  material types alone. `GET /api/v1/queue/` takes a new `compatible=true`
+  option, used with a `printer_id`, that keeps only the jobs that printer can
+  take. A job whose file cannot be read is no longer shown on any printer card.
 - Queue: a job sliced for a nozzle size that is not fitted is now held in the
   queue with "Nozzle not available: 0.4 mm" instead of failing when it reaches
   the printer (#436). It is the first step of the same fit check as the
