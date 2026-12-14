@@ -25,6 +25,62 @@ cannot be reassigned or selected by another worker. Cancellation and deletion
 cancel the matching worker, and a final compare-and-set prevents a cancelled
 or removed row from publishing an MQTT print command.
 
+## Filament matching
+
+A queued job starts on a printer only when every filament slot of the sliced
+file can be given a loaded tray. Each check is a plain yes or no; nothing is
+ranked by how close it is, and a tray is never used for two slots.
+
+- **Material:** the tray's material must be the slot's material. This check is
+  always on. PA-CF, PA12-CF and PAHT-CF count as one material.
+- **Nozzle (dual-nozzle printers):** the tray must feed the nozzle the slot was
+  sliced for. It is skipped when a filament switcher is installed.
+- **Finish (Match Finish):** the tray's filament preset ID must equal the one
+  in the sliced file, and neither may be empty. Can be turned off per slot.
+- **Colour (Match Colour):** the six colour digits must be equal. A clear
+  spool is a colour of its own and does not match any job colour. Can be
+  turned off per slot.
+
+When several trays pass, "Prefer lowest remaining filament" decides if it is
+on, then the lowest tray ID.
+
+**A tray picked by hand** is stored on the slot as `pinned_tray_id` (a global
+tray ID) in the queue item's `filament_overrides`. It is always honoured when
+present, whatever the slot's Match Finish and Match Colour say. It only has to
+exist, be the same material and not be used by another slot. If it is gone or
+no longer fits, the slot has no tray: the job waits and is never silently
+matched to another tray. The print dialog preview uses the same function and
+the same rule.
+
+**The queue checks compatibility; dispatch assigns.** Each scheduler pass asks
+one question: can this printer give every slot a tray? If not, the job waits
+with `Material not available: <material finish colour>` (plus `(Left Nozzle)`
+or `(Right Nozzle)` on dual-nozzle printers). A check that is turned off for
+that slot is left out of the name. The message does not say which check
+failed. The queue never stores a tray assignment. When the job is dispatched,
+the trays are chosen from what is loaded at that moment. If a slot no longer
+has a tray (a spool was swapped meanwhile) the job goes back to the queue,
+pending and held with the same message; it is not a failed print.
+
+A missing per-slot flag means the check is on, and a new queue item's missing
+`force_finish_match` is on whatever the colour flag says. A job without
+material information is never valid and is never dispatched unverified: when
+its file cannot be read and no per-slot settings are stored it waits with
+`Filament requirements unavailable`, and when the file is readable but declares
+no filament (a template with no slice info) it waits with `Filament requirements
+unavailable: no filament information in file`. Dispatch returns it to the queue
+the same way as a material miss, and so it does when the printer's status is
+missing at that moment (`Printer status unavailable`). Each hold clears by
+itself once the slots or the status can be read. A job whose files
+were deliberately deleted keeps its own, separate hold ("Every file for this job
+has been deleted").
+
+**Known limitation:** vendor and brand are not compared. The printer does not
+report a vendor and the sliced file only carries the preset's vendor, so Grove
+matches how a slot is declared, not what is physically loaded. Two spools
+declared the same way, for example Bambu and third-party "Matte Black" entered
+as the same preset, are interchangeable.
+
 ## Rollout
 
 1. Leave the setting at `1` after deployment and confirm normal queue dispatch

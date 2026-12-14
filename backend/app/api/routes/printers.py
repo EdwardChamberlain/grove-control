@@ -2053,21 +2053,20 @@ async def get_inventory_remain(
 ):
     """Per-globalTrayId remaining grams for slots bound to an inventory spool.
 
-    Mirrors `_build_inventory_remain_overrides` server-side so the PrintModal
+    Mirrors `build_inventory_remain_overrides` server-side so the PrintModal
     client can apply the same two-tier "Prefer Lowest Remaining Filament" sort
     the dispatcher uses (#1766). Works for both internal inventory and
     Spoolman; unbound slots are absent from the map (client falls back to the
     printer's MQTT `remain` for those).
     """
-    from backend.app.services.print_scheduler import PrintScheduler
+    from backend.app.services.filament_match_service import build_inventory_remain_overrides, build_loaded_trays
 
     state = printer_manager.get_status(printer_id)
     if not state:
         return {"inventory_remain_g": {}}
 
-    scheduler = PrintScheduler()
-    loaded = scheduler._build_loaded_filaments(state)
-    overrides = await scheduler._build_inventory_remain_overrides(db, printer_id, loaded)
+    loaded = build_loaded_trays(state)
+    overrides = await build_inventory_remain_overrides(db, printer_id, loaded)
     return {"inventory_remain_g": {str(k): v for k, v in overrides.items()}}
 
 

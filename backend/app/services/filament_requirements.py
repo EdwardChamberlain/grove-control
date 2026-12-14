@@ -9,7 +9,7 @@ model-only matching and dispatch onto whatever printer happened to be free
 regardless of loaded colour).
 
 The shape returned here matches the `filament_overrides` JSON shape the
-scheduler validates against, minus the `force_color_match` flag — callers
+scheduler validates against, minus the `force_color_match` / `force_finish_match` flags — callers
 add that themselves based on their own setting.
 """
 
@@ -124,6 +124,9 @@ def build_queue_filament_overrides(
     Exact colour matching is the safe default. Clients may opt out globally
     with ``force_color_match=False`` or per slot by explicitly providing
     ``force_color_match: false``. Explicit per-slot values always win.
+
+    ``force_finish_match`` is its own flag and is on unless the client turns it off for the
+    slot, so both flags are always persisted.
     """
     provided_by_slot = {
         override.get("slot_id"): override
@@ -164,13 +167,22 @@ def build_queue_filament_overrides(
         provided_force_color_match = provided.get("force_color_match", force_color_match)
         if type(provided_force_color_match) is not bool:
             raise ValueError(f"Filament slot {slot_id} force_color_match must be a boolean")
+        provided_force_finish_match = provided.get("force_finish_match", True)
+        if type(provided_force_finish_match) is not bool:
+            raise ValueError(f"Filament slot {slot_id} force_finish_match must be a boolean")
 
         entry = {
             "slot_id": slot_id,
             "type": filament_type,
             "color": color,
             "force_color_match": provided_force_color_match,
+            "force_finish_match": provided_force_finish_match,
         }
+        pinned_tray_id = provided.get("pinned_tray_id")
+        if pinned_tray_id is not None:
+            if type(pinned_tray_id) is not int or pinned_tray_id < 0:
+                raise ValueError(f"Filament slot {slot_id} pinned_tray_id must be a non-negative integer")
+            entry["pinned_tray_id"] = pinned_tray_id
         if provided.get("color_name"):
             entry["color_name"] = provided["color_name"]
         resolved.append(entry)

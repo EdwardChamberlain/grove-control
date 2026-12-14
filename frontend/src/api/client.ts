@@ -2152,6 +2152,35 @@ export interface DiscoveredTasmotaDevice {
 }
 
 // Print Queue types
+// POST /queue/filament-match: preview of the scheduler's filament match for a file on a printer.
+export interface FilamentMatchRequest {
+  printer_id: number;
+  archive_id?: number;  // exactly one of archive_id or library_file_id
+  library_file_id?: number;
+  plate_id?: number;
+  // Slots not listed have both checks on and no manual tray.
+  slots?: Array<{
+    slot_id: number;
+    force_color_match?: boolean;
+    force_finish_match?: boolean;
+    pinned_tray_id?: number;  // global tray ID picked by hand; always honoured, same material family only
+  }>;
+}
+
+export interface FilamentMatchResponse {
+  slots: Array<{
+    slot_id: number;
+    tray: {
+      global_tray_id: number;
+      label: string;
+      color: string;  // #RRGGBB, or #RRGGBBAA when the printer reports an alpha byte
+      tray_info_idx: string;
+      extruder_id: number | null;
+    } | null;  // null when no tray passes the slot's checks
+  }>;
+  ams_mapping: number[] | null;  // position slot_id - 1, value the global tray ID or -1
+}
+
 export interface PrintQueueItem {
   id: number;
   printer_id: number | null;  // null = unassigned
@@ -2194,7 +2223,7 @@ export interface PrintQueueItem {
   // PrintModal's deficit warning was acknowledged.
   skip_filament_check: boolean;
   ams_mapping: number[] | null;  // AMS slot mapping for multi-color prints
-  filament_overrides: Array<{ slot_id: number; type: string; color: string; color_name?: string; force_color_match?: boolean }> | null;  // Per-slot filament requirements and force-colour preferences
+  filament_overrides: Array<{ slot_id: number; type: string; color: string; color_name?: string; force_color_match?: boolean; force_finish_match?: boolean; pinned_tray_id?: number }> | null;  // Per-slot filament requirements and force-colour preferences
   force_color_match: boolean;  // Queue-level fail-closed preference
   plate_id: number | null;  // Plate ID for multi-plate 3MF files
   // Print options
@@ -2243,7 +2272,7 @@ export interface PrintQueueItemCreate {
   printer_id?: number | null;  // null = unassigned
   target_model?: string | null;  // Target printer model (mutually exclusive with printer_id)
   target_location?: string | null;  // Target location filter (only used with target_model)
-  filament_overrides?: Array<{ slot_id: number; type: string; color: string; color_name?: string; force_color_match?: boolean }> | null;
+  filament_overrides?: Array<{ slot_id: number; type: string; color: string; color_name?: string; force_color_match?: boolean; force_finish_match?: boolean; pinned_tray_id?: number }> | null;
   force_color_match?: boolean;  // Defaults true server-side; false is an explicit global opt-out
   archive_id?: number | null;
   library_file_id?: number | null;
@@ -2291,14 +2320,14 @@ export interface QueueVariantCreate {
   plate_id?: number | null;
   ams_mapping?: number[] | null;
   nozzle_mapping?: number[] | null;
-  filament_overrides?: Array<{ slot_id: number; type: string; color: string; color_name?: string; force_color_match?: boolean }> | null;
+  filament_overrides?: Array<{ slot_id: number; type: string; color: string; color_name?: string; force_color_match?: boolean; force_finish_match?: boolean; pinned_tray_id?: number }> | null;
 }
 
 export interface PrintQueueItemUpdate {
   printer_id?: number | null;  // null = unassign
   target_model?: string | null;  // Target printer model (mutually exclusive with printer_id)
   target_location?: string | null;  // Target location filter (only used with target_model)
-  filament_overrides?: Array<{ slot_id: number; type: string; color: string; color_name?: string; force_color_match?: boolean }> | null;
+  filament_overrides?: Array<{ slot_id: number; type: string; color: string; color_name?: string; force_color_match?: boolean; force_finish_match?: boolean; pinned_tray_id?: number }> | null;
   force_color_match?: boolean;
   position?: number;
   scheduled_time?: string | null;

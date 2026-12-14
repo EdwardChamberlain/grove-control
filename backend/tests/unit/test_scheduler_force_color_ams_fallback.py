@@ -1,9 +1,9 @@
-"""Tests for persisted-override AMS mapping fallback in the print scheduler.
+"""Tests for the AMS mapping built from persisted overrides when the 3MF cannot be read.
 
-Covers the code path in ``_compute_ams_mapping_for_printer`` that kicks in
-when the 3MF's filament requirements cannot be read (e.g. ``plate_id=None``
-with a modern BambuStudio 3MF whose slice_info was missing or unreadable)
-but persisted filament overrides are present.
+Covers ``assign_trays`` when ``job_requirements`` returns nothing (for
+example a modern BambuStudio 3MF whose slice_info is missing or unreadable) but
+persisted filament overrides are present. The overrides carry no ``tray_info_idx``,
+so a slot only matches there when its finish check is off.
 
 Related issue: #1436
 """
@@ -12,230 +12,109 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from backend.app.services.print_scheduler import PrintScheduler
+from backend.app.services import filament_match_service
+from backend.app.services.filament_match_service import REQUIREMENTS_UNAVAILABLE, assign_trays, job_slots
 
 
-class TestBuildOverrideDirectMapping:
-    """Unit tests for ``_build_override_direct_mapping``."""
+def _item(overrides_json: str | None) -> MagicMock:
+    item = MagicMock()
+    item.archive_id = 141
+    item.library_file_id = None
+    item.plate_id = None
+    item.filament_overrides = overrides_json
+    item.printer_id = 5
+    return item
 
-    @pytest.fixture
-    def scheduler(self):
-        return PrintScheduler()
 
-    def _status(self, ams: list[dict], vt_tray: list[dict] | None = None) -> MagicMock:
-        raw: dict = {"ams": ams}
-        if vt_tray is not None:
-            raw["vt_tray"] = vt_tray
-        return MagicMock(raw_data=raw)
+def _status(ams: list[dict], vt_tray: list[dict] | None = None) -> MagicMock:
+    raw: dict = {"ams": ams}
+    if vt_tray is not None:
+        raw["vt_tray"] = vt_tray
+    return MagicMock(raw_data=raw, ams_filament_backup=None, fila_switch=None)
 
-    def test_single_force_override_matches_ams_slot(self, scheduler):
-        """Override with type+color matches the correct AMS tray."""
-        status = self._status(
-            ams=[
-                {
-                    "id": 0,
-                    "tray": [
-                        {"id": 0, "tray_type": "PLA", "tray_color": "CBC6B8FF"},
-                    ],
-                }
-            ]
+
+def _tray(tray_id: int, tray_type: str, color: str) -> dict:
+    return {"id": tray_id, "tray_type": tray_type, "tray_color": color}
+
+
+async def _match(status, item):
+    """What dispatch would assign: ``(ams_mapping, hold reason)``."""
+    with (
+        patch.object(filament_match_service, "printer_manager") as pm,
+        patch.object(filament_match_service, "job_requirements", new=AsyncMock(return_value=None)),
+        patch.object(filament_match_service, "_prefer_lowest_enabled", new=AsyncMock(return_value=False)),
+        patch.object(filament_match_service, "fit_reason", new=AsyncMock(return_value="held")),
+    ):
+        pm.get_status.return_value = status
+        slots = await job_slots(
+            AsyncMock(),
+            archive_id=item.archive_id,
+            library_file_id=item.library_file_id,
+            plate_id=item.plate_id,
+            filament_overrides=item.filament_overrides,
         )
-        overrides = [{"slot_id": 1, "type": "PLA", "color": "#CBC6B8", "force_color_match": True}]
-        result = scheduler._build_override_direct_mapping(overrides, status)
-        assert result == [0]  # global_tray_id 0 (AMS 0, tray 0)
-
-    def test_no_loaded_filaments_returns_none(self, scheduler):
-        """Empty AMS → cannot compute mapping, return None."""
-        status = self._status(ams=[{"id": 0, "tray": [{"id": 0}]}])  # empty tray
-        overrides = [{"slot_id": 1, "type": "PLA", "color": "#CBC6B8", "force_color_match": True}]
-        result = scheduler._build_override_direct_mapping(overrides, status)
-        assert result is None
-
-    def test_no_color_match_returns_minus_one(self, scheduler):
-        """Override color not present → slot mapped to -1 (no match)."""
-        status = self._status(
-            ams=[
-                {
-                    "id": 0,
-                    "tray": [
-                        {"id": 0, "tray_type": "PLA", "tray_color": "FF0000FF"},
-                    ],
-                }
-            ]
-        )
-        overrides = [{"slot_id": 1, "type": "PLA", "color": "#CBC6B8", "force_color_match": True}]
-        result = scheduler._build_override_direct_mapping(overrides, status)
-        assert result == [-1]
-
-    def test_multiple_overrides_map_multiple_slots(self, scheduler):
-        """Two overrides with different slot_ids produce a two-element mapping."""
-        status = self._status(
-            ams=[
-                {
-                    "id": 0,
-                    "tray": [
-                        {"id": 0, "tray_type": "PLA", "tray_color": "CBC6B8FF"},
-                        {"id": 1, "tray_type": "PETG", "tray_color": "000000FF"},
-                    ],
-                }
-            ]
-        )
-        overrides = [
-            {"slot_id": 1, "type": "PLA", "color": "#CBC6B8", "force_color_match": True},
-            {"slot_id": 2, "type": "PETG", "color": "#000000", "force_color_match": True},
-        ]
-        result = scheduler._build_override_direct_mapping(overrides, status)
-        assert result == [0, 1]  # slot 1 → tray 0, slot 2 → tray 1
-
-    def test_external_spool_matched(self, scheduler):
-        """Override matching an external spool returns global_tray_id 254."""
-        status = self._status(
-            ams=[],
-            vt_tray=[{"tray_type": "TPU", "tray_color": "CBC6B8FF"}],
-        )
-        overrides = [{"slot_id": 1, "type": "TPU", "color": "#CBC6B8", "force_color_match": True}]
-        result = scheduler._build_override_direct_mapping(overrides, status)
-        assert result == [254]
-
-    def test_tray_info_idx_is_not_used_for_direct_mapping(self, scheduler):
-        """Direct-override mapping clears tray_info_idx so matching falls back
-        to colour rather than pinning to a specific spool ID from the 3MF."""
-        status = self._status(
-            ams=[
-                {
-                    "id": 0,
-                    "tray": [
-                        {
-                            "id": 0,
-                            "tray_type": "PLA",
-                            "tray_color": "CBC6B8FF",
-                            "tray_info_idx": "GFA00",
-                        },
-                    ],
-                }
-            ]
-        )
-        overrides = [{"slot_id": 1, "type": "PLA", "color": "#CBC6B8", "force_color_match": True}]
-        result = scheduler._build_override_direct_mapping(overrides, status)
-        # Should match by colour (#CBC6B8 ≈ CBC6B8FF after strip), not by tray_info_idx.
-        assert result == [0]
+        return await assign_trays(AsyncMock(), 5, slots)
 
 
-class TestComputeAmsMappingFallback:
-    """Integration tests for the force-color fallback inside
-    ``_compute_ams_mapping_for_printer`` when filament reqs are unavailable."""
+async def test_override_with_colour_check_matches_the_ams_tray():
+    status = _status([{"id": 0, "tray": [_tray(0, "PLA", "CBC6B8FF")]}])
+    item = _item(
+        '[{"slot_id": 1, "type": "PLA", "color": "#CBC6B8", "force_color_match": true, "force_finish_match": false}]'
+    )
 
-    @pytest.fixture
-    def scheduler(self):
-        return PrintScheduler()
+    assert await _match(status, item) == ([0], None)
 
-    def _make_item(self, filament_overrides_json: str | None = None) -> MagicMock:
-        item = MagicMock()
-        item.archive_id = 141
-        item.library_file_id = None
-        item.plate_id = None
-        item.filament_overrides = filament_overrides_json
-        item.printer_id = 5
-        return item
 
-    def _make_status(self) -> MagicMock:
-        return MagicMock(
-            raw_data={
-                "ams": [
-                    {
-                        "id": 0,
-                        "tray": [
-                            {"id": 0, "tray_type": "PLA", "tray_color": "CBC6B8FF"},
-                        ],
-                    }
-                ]
-            }
-        )
+async def test_colour_that_is_not_loaded_gives_no_tray():
+    status = _status([{"id": 0, "tray": [_tray(0, "PLA", "FF0000FF")]}])
+    item = _item(
+        '[{"slot_id": 1, "type": "PLA", "color": "#CBC6B8", "force_color_match": true, "force_finish_match": false}]'
+    )
 
-    @pytest.mark.asyncio
-    @patch("backend.app.services.print_scheduler.printer_manager")
-    async def test_fallback_used_when_filament_reqs_empty(self, mock_pm, scheduler):
-        """When _get_filament_requirements returns None but force-color overrides
-        are set, the fallback builds a mapping directly from the overrides."""
-        mock_pm.get_status.return_value = self._make_status()
+    assert await _match(status, item) == (None, "held")
 
-        item = self._make_item(
-            filament_overrides_json='[{"slot_id": 1, "type": "PLA", "color": "#CBC6B8", "force_color_match": true}]'
-        )
 
-        db = AsyncMock()
+async def test_several_overrides_map_several_slots():
+    status = _status([{"id": 0, "tray": [_tray(0, "PLA", "CBC6B8FF"), _tray(1, "PETG", "000000FF")]}])
+    item = _item(
+        '[{"slot_id": 1, "type": "PLA", "color": "#CBC6B8", "force_finish_match": false},'
+        ' {"slot_id": 2, "type": "PETG", "color": "#000000", "force_finish_match": false}]'
+    )
 
-        with patch.object(scheduler, "_get_filament_requirements", return_value=None):
-            result = await scheduler._compute_ams_mapping_for_printer(db, 5, item)
+    assert await _match(status, item) == ([0, 1], None)
 
-        assert result == [0]  # global_tray_id 0 (AMS 0, tray 0)
 
-    @pytest.mark.asyncio
-    @patch("backend.app.services.print_scheduler.printer_manager")
-    async def test_unforced_fallback_keeps_material_and_allows_different_colour(self, mock_pm, scheduler):
-        """Preference-only overrides still map within the required material."""
-        mock_pm.get_status.return_value = self._make_status()
+async def test_external_spool_is_matched():
+    status = _status([], vt_tray=[_tray(254, "TPU", "CBC6B8FF")])
+    item = _item('[{"slot_id": 1, "type": "TPU", "color": "#CBC6B8", "force_finish_match": false}]')
 
-        item = self._make_item(
-            filament_overrides_json='[{"slot_id": 1, "type": "PLA", "color": "#000000", "force_color_match": false}]'
-        )
-        db = AsyncMock()
+    assert await _match(status, item) == ([254], None)
 
-        with patch.object(scheduler, "_get_filament_requirements", return_value=None):
-            result = await scheduler._compute_ams_mapping_for_printer(db, 5, item)
 
-        assert result == [0]
+async def test_finish_check_cannot_pass_without_a_tray_info_idx():
+    """Neither side may be empty for the finish check, and these overrides carry no idx."""
+    status = _status([{"id": 0, "tray": [{**_tray(0, "PLA", "CBC6B8FF"), "tray_info_idx": "GFA00"}]}])
+    item = _item('[{"slot_id": 1, "type": "PLA", "color": "#CBC6B8", "force_color_match": true}]')
 
-    @pytest.mark.asyncio
-    @patch("backend.app.services.print_scheduler.printer_manager")
-    async def test_fallback_not_used_when_no_overrides(self, mock_pm, scheduler):
-        """When filament_overrides is None, the fallback is not triggered."""
-        mock_pm.get_status.return_value = self._make_status()
+    assert await _match(status, item) == (None, "held")
 
-        item = self._make_item(filament_overrides_json=None)
-        db = AsyncMock()
 
-        with patch.object(scheduler, "_get_filament_requirements", return_value=None):
-            result = await scheduler._compute_ams_mapping_for_printer(db, 5, item)
+async def test_unforced_override_keeps_the_material_and_ignores_colour():
+    status = _status([{"id": 0, "tray": [_tray(0, "PLA", "CBC6B8FF")]}])
+    item = _item(
+        '[{"slot_id": 1, "type": "PLA", "color": "#000000", "force_color_match": false, "force_finish_match": false}]'
+    )
 
-        assert result is None
+    assert await _match(status, item) == ([0], None)
 
-    @pytest.mark.asyncio
-    @patch("backend.app.services.print_scheduler.printer_manager")
-    async def test_normal_path_used_when_filament_reqs_available(self, mock_pm, scheduler):
-        """When filament requirements are available, the normal path is used
-        (overrides applied to reqs, then matched)."""
-        mock_pm.get_status.return_value = self._make_status()
 
-        item = self._make_item(
-            filament_overrides_json='[{"slot_id": 1, "type": "PLA", "color": "#CBC6B8", "force_color_match": true}]'
-        )
-        db = AsyncMock()
+async def test_no_overrides_and_no_3mf_is_held_as_unverifiable():
+    status = _status([{"id": 0, "tray": [_tray(0, "PLA", "CBC6B8FF")]}])
 
-        # 3MF says slot 1 is PLA with a different color; override will change it.
-        filament_reqs = [{"slot_id": 1, "type": "PLA", "color": "#000000", "tray_info_idx": "GFA00"}]
+    assert await _match(status, _item(None)) == (None, REQUIREMENTS_UNAVAILABLE)
 
-        with (
-            patch.object(scheduler, "_get_filament_requirements", return_value=filament_reqs),
-            patch.object(scheduler, "_get_bool_setting", new=AsyncMock(return_value=False)),
-        ):
-            result = await scheduler._compute_ams_mapping_for_printer(db, 5, item)
 
-        # After override, slot 1 becomes PLA #CBC6B8 → matches tray 0.
-        assert result == [0]
+async def test_unavailable_printer_status_gives_no_mapping():
+    item = _item('[{"slot_id": 1, "type": "PLA", "color": "#CBC6B8"}]')
 
-    @pytest.mark.asyncio
-    @patch("backend.app.services.print_scheduler.printer_manager")
-    async def test_fallback_returns_none_when_printer_status_unavailable(self, mock_pm, scheduler):
-        """When the printer has no status, the fallback also returns None gracefully."""
-        mock_pm.get_status.return_value = None
-
-        item = self._make_item(
-            filament_overrides_json='[{"slot_id": 1, "type": "PLA", "color": "#CBC6B8", "force_color_match": true}]'
-        )
-        db = AsyncMock()
-
-        with patch.object(scheduler, "_get_filament_requirements", return_value=None):
-            result = await scheduler._compute_ams_mapping_for_printer(db, 5, item)
-
-        assert result is None
+    assert await _match(None, item) == (None, "Printer status unavailable")

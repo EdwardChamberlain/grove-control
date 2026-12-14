@@ -205,21 +205,21 @@ class TestBuildQueueFilamentOverrides:
 
     def test_defaults_every_source_slot_to_force_colour(self):
         assert build_queue_filament_overrides(self.requirements) == [
-            {"slot_id": 1, "type": "PLA", "color": "#FF0000", "force_color_match": True},
-            {"slot_id": 2, "type": "PETG", "color": "#000000", "force_color_match": True},
+            {"slot_id": 1, "type": "PLA", "color": "#FF0000", "force_color_match": True, "force_finish_match": True},
+            {"slot_id": 2, "type": "PETG", "color": "#000000", "force_color_match": True, "force_finish_match": True},
         ]
 
     def test_global_false_is_explicit_opt_out(self):
         assert build_queue_filament_overrides(self.requirements, force_color_match=False) == [
-            {"slot_id": 1, "type": "PLA", "color": "#FF0000", "force_color_match": False},
-            {"slot_id": 2, "type": "PETG", "color": "#000000", "force_color_match": False},
+            {"slot_id": 1, "type": "PLA", "color": "#FF0000", "force_color_match": False, "force_finish_match": True},
+            {"slot_id": 2, "type": "PETG", "color": "#000000", "force_color_match": False, "force_finish_match": True},
         ]
 
     def test_explicit_per_slot_false_wins_over_safe_default(self):
         overrides = [{"slot_id": 1, "type": "PLA", "color": "#00FF00", "force_color_match": False}]
         assert build_queue_filament_overrides(self.requirements, overrides) == [
-            {"slot_id": 1, "type": "PLA", "color": "#00FF00", "force_color_match": False},
-            {"slot_id": 2, "type": "PETG", "color": "#000000", "force_color_match": True},
+            {"slot_id": 1, "type": "PLA", "color": "#00FF00", "force_color_match": False, "force_finish_match": True},
+            {"slot_id": 2, "type": "PETG", "color": "#000000", "force_color_match": True, "force_finish_match": True},
         ]
 
     @pytest.mark.parametrize("invalid_value", [None, 0, 1, "false", "true", "", []])
@@ -234,6 +234,40 @@ class TestBuildQueueFilamentOverrides:
         ]
 
         with pytest.raises(ValueError, match="force_color_match must be a boolean"):
+            build_queue_filament_overrides(self.requirements, overrides)
+
+    def test_unset_finish_flag_defaults_on_whatever_the_colour_flag_is(self):
+        """The finish flag is its own flag: unset means on, not the colour flag's value."""
+        overrides = [{"slot_id": 1, "type": "PLA", "color": "#FF0000", "force_color_match": False}]
+        result = build_queue_filament_overrides(self.requirements, overrides, force_color_match=True)
+
+        assert [(o["force_color_match"], o["force_finish_match"]) for o in result] == [(False, True), (True, True)]
+
+    def test_explicit_finish_flag_wins_over_colour_flag(self):
+        overrides = [{"slot_id": 1, "type": "PLA", "color": "#FF0000", "force_finish_match": False}]
+        result = build_queue_filament_overrides(self.requirements, overrides)
+
+        assert [(o["force_color_match"], o["force_finish_match"]) for o in result] == [(True, False), (True, True)]
+
+    @pytest.mark.parametrize("invalid_value", [None, 0, 1, "false", "true", "", []])
+    def test_rejects_non_boolean_finish_preference(self, invalid_value):
+        overrides = [{"slot_id": 1, "type": "PLA", "color": "#00FF00", "force_finish_match": invalid_value}]
+
+        with pytest.raises(ValueError, match="force_finish_match must be a boolean"):
+            build_queue_filament_overrides(self.requirements, overrides)
+
+    def test_pinned_tray_is_persisted_for_the_slot_only(self):
+        overrides = [{"slot_id": 1, "type": "PLA", "color": "#FF0000", "pinned_tray_id": 4}]
+        result = build_queue_filament_overrides(self.requirements, overrides)
+
+        assert [o.get("pinned_tray_id") for o in result] == [4, None]
+        assert "pinned_tray_id" not in result[1]
+
+    @pytest.mark.parametrize("invalid_value", [True, False, "4", 1.5, -1, [], {}])
+    def test_rejects_a_pinned_tray_that_is_not_a_non_negative_integer(self, invalid_value):
+        overrides = [{"slot_id": 1, "type": "PLA", "color": "#FF0000", "pinned_tray_id": invalid_value}]
+
+        with pytest.raises(ValueError, match="pinned_tray_id must be a non-negative integer"):
             build_queue_filament_overrides(self.requirements, overrides)
 
     def test_rejects_cross_material_override(self):
@@ -253,5 +287,5 @@ class TestBuildQueueFilamentOverrides:
         overrides = [{"slot_id": 1, "type": "PA12-CF", "color": "#333333"}]
 
         assert build_queue_filament_overrides(requirements, overrides) == [
-            {"slot_id": 1, "type": "PA12-CF", "color": "#333333", "force_color_match": True}
+            {"slot_id": 1, "type": "PA12-CF", "color": "#333333", "force_color_match": True, "force_finish_match": True}
         ]

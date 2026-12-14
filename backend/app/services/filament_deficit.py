@@ -273,8 +273,13 @@ async def _get_printer_backup_context(
 async def compute_deficit_for_queue_item(
     db: AsyncSession,
     item: PrintQueueItem,
+    *,
+    mapping: list[int] | None = None,
 ) -> list[FilamentDeficit]:
     """Return per-slot filament shortfalls for ``item``, or [] when it's safe to dispatch.
+
+    ``mapping`` is the AMS mapping to check (slot ``n`` at index ``n - 1``, global tray ID or -1);
+    when ``None`` the item's stored ``ams_mapping`` is used.
 
     Returns an empty list whenever any of the following hold:
 
@@ -323,7 +328,10 @@ async def compute_deficit_for_queue_item(
     if not requirements:
         return []
 
-    mapping = _parse_ams_mapping(item.ams_mapping)
+    # The scheduler passes the trays dispatch would pick. Callers that have no assignment of their
+    # own (the manual-start route) fall back to the mapping stored on the item.
+    if mapping is None:
+        mapping = _parse_ams_mapping(item.ams_mapping)
     if not mapping:
         return []
 

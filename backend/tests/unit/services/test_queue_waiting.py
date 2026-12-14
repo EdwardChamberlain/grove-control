@@ -59,3 +59,11 @@ def test_self_resolving_waits_need_no_action(reason):
 )
 def test_reasons_needing_a_person_are_flagged(reason):
     assert waiting_reason_needs_action(reason) is True
+
+
+def test_fit_reasons_are_classified_consistently_with_the_matching_service():
+    """Every hold reason the matching service writes: only the self-clearing one needs no action."""
+    from backend.app.services.filament_match_service import _FIT_REASON_PREFIXES, PRINTER_STATUS_UNAVAILABLE
+
+    for prefix in _FIT_REASON_PREFIXES:
+        assert waiting_reason_needs_action(prefix) is (prefix != PRINTER_STATUS_UNAVAILABLE), prefix

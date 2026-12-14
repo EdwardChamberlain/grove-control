@@ -1118,8 +1118,8 @@ class TestVirtualPrinterInstance:
         # Setting off keeps the material/colour metadata but marks colour as
         # a preference rather than an exact dispatch requirement.
         assert json.loads(queue_item.filament_overrides) == [
-            {"slot_id": 1, "type": "PLA", "color": "#FFFFFF", "force_color_match": False},
-            {"slot_id": 2, "type": "PETG", "color": "#000000", "force_color_match": False},
+            {"slot_id": 1, "type": "PLA", "color": "#FFFFFF", "force_color_match": False, "force_finish_match": True},
+            {"slot_id": 2, "type": "PETG", "color": "#000000", "force_color_match": False, "force_finish_match": True},
         ]
 
     @pytest.mark.asyncio
@@ -1187,8 +1187,8 @@ class TestVirtualPrinterInstance:
         assert queue_item.filament_overrides is not None
         overrides = json.loads(queue_item.filament_overrides)
         assert overrides == [
-            {"slot_id": 1, "type": "PLA", "color": "#FFFFFF", "force_color_match": True},
-            {"slot_id": 2, "type": "PLA", "color": "#FF00FF", "force_color_match": True},
+            {"slot_id": 1, "type": "PLA", "color": "#FFFFFF", "force_color_match": True, "force_finish_match": True},
+            {"slot_id": 2, "type": "PLA", "color": "#FF00FF", "force_color_match": True, "force_finish_match": True},
         ]
         # required_filament_types still populated alongside overrides.
         assert json.loads(queue_item.required_filament_types) == ["PLA"]
