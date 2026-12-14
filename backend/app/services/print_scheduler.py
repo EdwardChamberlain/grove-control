@@ -158,6 +158,15 @@ def _sliced_for_model(archive, library_file) -> str | None:
     return None
 
 
+def _returns_to_pool(item, reason: str) -> bool:
+    """Whether a hold sends a model-assigned item back to the model pool.
+
+    A nozzle hold is about one printer, not the job: another printer of the model may have the
+    nozzle, so the item gives up its printer. A job pinned to one printer (no target model) stays.
+    """
+    return bool(item.target_model) and reason.startswith(NOZZLE_UNAVAILABLE_PREFIX)
+
+
 def _incompatible_sliced_model_reason(sliced_for_model: str | None, printer) -> str | None:
     """Return an actionable reason when a sliced file cannot target a printer."""
     if not sliced_for_model or not printer or is_gcode_compatible(sliced_for_model, printer.model):
@@ -223,10 +232,9 @@ async def _defer_dispatch(
 
     if owns_handoff:
         current.waiting_reason = reason
-        if reason.startswith(NOZZLE_UNAVAILABLE_PREFIX) and current.target_model and not heat_soak_complete:
-            # A nozzle hold is about this printer, not the job: give a model-wide item back so the
-            # next pass can pick another printer. After a heat soak the abort below still needs
-            # the printer; the queue stage returns the item to the pool on its next pass.
+        if _returns_to_pool(current, reason) and not heat_soak_complete:
+            # After a heat soak the abort below still needs the printer; the queue stage returns
+            # the item to the pool on its next pass.
             current.printer_id = None
         if stop_retry:
             # The heat-soak finalizer returns this item to pending and turns
@@ -804,6 +812,10 @@ class PrintScheduler:
                         item.waiting_reason = None
                         await db.commit()
 
+                    if await self._apply_nozzle_hold(db, item):
+                        skip_reasons["nozzle_not_available"] = skip_reasons.get("nozzle_not_available", 0) + 1
+                        continue
+
                     interlock_reason = interlocked.get(item.printer_id)
                     if interlock_reason:
                         waiting_reason = f"Waiting on {interlock_reason}"
@@ -1151,11 +1163,39 @@ class PrintScheduler:
             # but deferred by a full pool.
             return bool(dispatch_ids) or bool(self._inflight)
 
+    async def _hold_for_fit(self, db: AsyncSession, item: PrintQueueItem, reason: str) -> None:
+        """Write a fit hold, returning a model-assigned item to the pool on a nozzle hold."""
+        to_pool = _returns_to_pool(item, reason) and item.printer_id is not None
+        if item.waiting_reason != reason or to_pool:
+            item.waiting_reason = reason
+            if to_pool:
+                item.printer_id = None
+            await db.commit()
+
+    async def _apply_nozzle_hold(self, db: AsyncSession, item: PrintQueueItem) -> bool:
+        """The nozzle step of the fit check, run before the busy, offline and interlock gates.
+
+        A nozzle that is not fitted does not depend on what the printer is doing, so the hold shows
+        at once, a busy printer does not hide it, and nothing is powered on for a job that cannot
+        fit. ``check_fit`` runs the same step again later with the material.
+        """
+        reason = nozzle_hold_reason(
+            sliced_nozzle_diameter(item.archive, item.library_file), printer_manager.get_status(item.printer_id)
+        )
+        if reason:
+            await self._hold_for_fit(db, item, reason)
+            return True
+        if item.waiting_reason and item.waiting_reason.startswith(NOZZLE_UNAVAILABLE_PREFIX):
+            item.waiting_reason = None
+            await db.commit()
+        return False
+
     async def _apply_fit(self, db: AsyncSession, item: PrintQueueItem, printer_id: int) -> bool:
         """Check that the printer can give every slot a tray. False (and held) when it cannot.
 
-        Compatibility only: nothing is assigned here, dispatch picks the trays. A fit hold is set
-        or cleared; any other waiting reason (drying, nozzle, busy) belongs to its own gate.
+        Compatibility only: nothing is assigned here, dispatch picks the trays. A fit hold (nozzle,
+        material, requirements) is set or cleared; any other waiting reason (drying, busy)
+        belongs to its own gate.
         """
         reason = await check_fit(
             db,
@@ -1164,12 +1204,7 @@ class PrintScheduler:
             sliced_nozzle_diameter(getattr(item, "archive", None), getattr(item, "library_file", None)),
         )
         if reason:
-            if item.waiting_reason != reason or (reason.startswith(NOZZLE_UNAVAILABLE_PREFIX) and item.target_model):
-                item.waiting_reason = reason
-                if reason.startswith(NOZZLE_UNAVAILABLE_PREFIX) and item.target_model:
-                    # Back to the pool: another printer of the model may have the nozzle.
-                    item.printer_id = None
-                await db.commit()
+            await self._hold_for_fit(db, item, reason)
             logger.info("Queue item %s waits on printer %s: %s", item.id, printer_id, reason)
             return False
         if is_fit_reason(item.waiting_reason):
@@ -2764,6 +2799,7 @@ class PrintScheduler:
         await db.refresh(printer, attribute_names=["model"])
         # The printer's nozzles can change during the transfer too.
         sliced_nozzle = sliced_nozzle_diameter(archive, library_file)
+        # Read the status only when there is a size to compare: most jobs carry none after upload.
         nozzle_reason = (
             nozzle_hold_reason(sliced_nozzle, printer_manager.get_status(item.printer_id)) if sliced_nozzle else None
         )

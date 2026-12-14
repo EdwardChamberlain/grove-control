@@ -17,6 +17,7 @@ from backend.app.models.archive import PrintArchive
 from backend.app.models.library import LibraryFile
 from backend.app.models.print_queue import PrintQueueItem
 from backend.app.models.printer import Printer
+from backend.app.services.filament_match_service import assign_trays
 from backend.app.services.filament_matcher import JobSlot
 from backend.app.services.print_scheduler import (
     PrintScheduler,
@@ -75,17 +76,24 @@ async def _seed(session_maker, sliced_nozzle, *, waiting_reason=None, target_mod
         return item.id
 
 
-async def _check_queue(session_maker, status, *, idle=True):
+async def _check_queue(session_maker, status, *, idle=True, connected=True, interlock=None):
     scheduler = PrintScheduler()
+    plug = SimpleNamespace(id=1, auto_on=True, enabled=True, controls_printer_power=True)
+    power_on = AsyncMock(return_value=True)
 
     async def bool_setting(_db, key, default=False):
         return default
 
     with (
         patch("backend.app.services.print_scheduler.async_session", session_maker),
-        patch("backend.app.services.print_scheduler.printer_manager.is_connected", return_value=True),
+        patch("backend.app.services.print_scheduler.printer_manager.is_connected", return_value=connected),
         patch("backend.app.services.print_scheduler.printer_manager.get_status", return_value=status),
-        patch("backend.app.services.print_scheduler.ha_sensor_manager.blocked_printers", AsyncMock(return_value={})),
+        patch(
+            "backend.app.services.print_scheduler.ha_sensor_manager.blocked_printers",
+            AsyncMock(return_value=interlock or {}),
+        ),
+        patch.object(scheduler, "_get_smart_plugs", AsyncMock(return_value=[plug])),
+        patch.object(scheduler, "_power_on_and_wait", power_on),
         patch("backend.app.services.print_scheduler.notification_service.on_queue_job_waiting", AsyncMock()),
         patch("backend.app.services.print_scheduler.notification_service.on_queue_job_assigned", AsyncMock()),
         patch.object(scheduler, "_get_bool_setting", side_effect=bool_setting),
@@ -101,6 +109,7 @@ async def _check_queue(session_maker, status, *, idle=True):
         patch.object(scheduler, "_launch_uploads", MagicMock()) as launched,
     ):
         await scheduler.check_queue()
+        launched.power_on = power_on
         return launched
 
 
@@ -127,6 +136,57 @@ async def test_queue_holds_job_and_clears_when_nozzle_fitted(test_engine):
     item = await _load(session_maker, item_id)
     assert item.waiting_reason is None
     launched.assert_called_once()
+
+
+@pytest.mark.asyncio
+async def test_queue_shows_the_nozzle_hold_on_a_busy_printer(test_engine):
+    session_maker = async_sessionmaker(test_engine, expire_on_commit=False)
+    item_id = await _seed(session_maker, 0.4, waiting_reason="Waiting for printer reservation on Bench")
+
+    await _check_queue(session_maker, _status("0.2"), idle=False)
+    assert (await _load(session_maker, item_id)).waiting_reason == NOZZLE_HOLD
+
+    # Once the nozzle is fitted the hold clears and the ordinary busy reason applies again.
+    await _check_queue(session_maker, _status("0.4"), idle=False)
+    assert not ((await _load(session_maker, item_id)).waiting_reason or "").startswith("Nozzle")
+
+
+@pytest.mark.asyncio
+async def test_queue_returns_a_model_item_to_the_pool_while_its_printer_is_busy(test_engine):
+    session_maker = async_sessionmaker(test_engine, expire_on_commit=False)
+    item_id = await _seed(session_maker, 0.4, target_model="H2D")
+
+    await _check_queue(session_maker, _status("0.2"), idle=False)
+    item = await _load(session_maker, item_id)
+    assert item.printer_id is None
+    assert item.waiting_reason == NOZZLE_HOLD
+
+
+@pytest.mark.asyncio
+async def test_queue_does_not_power_on_a_printer_for_a_job_that_cannot_fit(test_engine):
+    session_maker = async_sessionmaker(test_engine, expire_on_commit=False)
+    item_id = await _seed(session_maker, 0.4)
+
+    launched = await _check_queue(session_maker, _status("0.2"), connected=False)
+    launched.power_on.assert_not_called()
+    assert (await _load(session_maker, item_id)).waiting_reason == NOZZLE_HOLD
+
+    # A job that does fit still powers the printer on.
+    await _check_queue(session_maker, _status("0.4"), connected=False)
+    launched = await _check_queue(session_maker, _status("0.4"), connected=False)
+    assert launched.power_on.called
+
+
+@pytest.mark.asyncio
+async def test_queue_nozzle_hold_comes_before_the_ha_interlock(test_engine):
+    session_maker = async_sessionmaker(test_engine, expire_on_commit=False)
+    item_id = await _seed(session_maker, 0.4)
+
+    await _check_queue(session_maker, _status("0.2"), interlock={3: "Door open"})
+    assert (await _load(session_maker, item_id)).waiting_reason == NOZZLE_HOLD
+
+    await _check_queue(session_maker, _status("0.4"), interlock={3: "Door open"})
+    assert (await _load(session_maker, item_id)).waiting_reason == "Waiting on Door open"
 
 
 @pytest.mark.asyncio
@@ -268,9 +328,12 @@ async def test_backstop_keeps_pinned_item_on_its_printer(test_engine):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("target_model", [None, "H2D"])
-async def test_nozzle_hold_after_heat_soak_is_a_plain_hold_end_to_end(test_engine, target_model):
-    """The finalizer must switch the heaters off but not stop or error the job."""
+@pytest.mark.parametrize(
+    ("target_model", "hold_reason"),
+    [(None, NOZZLE_HOLD), ("H2D", NOZZLE_HOLD), (None, "Material not available: PLA #FF0000")],
+)
+async def test_fit_hold_after_heat_soak_is_a_plain_hold_end_to_end(test_engine, target_model, hold_reason):
+    """The finalizer must switch the heaters off but not stop or error the job, for any fit hold."""
     session_maker = async_sessionmaker(test_engine, expire_on_commit=False)
     scheduler = PrintScheduler()
     async with session_maker() as db:
@@ -309,12 +372,17 @@ async def test_nozzle_hold_after_heat_soak_is_a_plain_hold_end_to_end(test_engin
         patch("backend.app.services.chamber_heat_soak.printer_manager.get_client", return_value=client),
         patch("backend.app.services.chamber_heat_soak.printer_manager.is_connected", return_value=True),
         patch.object(scheduler, "_power_off_if_needed", AsyncMock()),
+        # A material miss comes from the tray assignment; the nozzle one is real.
+        patch(
+            "backend.app.services.print_scheduler.assign_trays",
+            AsyncMock(return_value=(None, hold_reason)) if hold_reason != NOZZLE_HOLD else assign_trays,
+        ),
     ):
         await scheduler._dispatch_after_heat_soak(1)
 
     item = await _load(session_maker, 1)
     assert item.status == "pending"
-    assert item.waiting_reason == NOZZLE_HOLD
+    assert item.waiting_reason == hold_reason
     assert item.manual_start is False
     assert item.error_message is None
     assert item.completed_at is None

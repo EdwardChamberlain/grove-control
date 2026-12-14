@@ -59,7 +59,8 @@ rounding both sizes to 0.01 mm (0.45 mm is not 0.4 mm). On a dual-nozzle
 printer either mounted nozzle passes. A file with no sliced size, or a printer
 that has not reported its nozzles, never holds a job. If the nozzle is not fitted,
 the job waits, still pending, with `Nozzle not available: 0.4 mm`, and the
-hold clears when a matching nozzle is fitted. A job for a model rather than
+hold clears when a matching nozzle is fitted. It is shown even while the printer
+is busy, and a printer that cannot take the job is not powered on for it. A job for a model rather than
 one printer is only offered printers that have the nozzle, and the message is
 shown only when none of them do. A job pinned to one printer waits until the
 nozzle is fitted.

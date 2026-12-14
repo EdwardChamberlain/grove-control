@@ -84,7 +84,7 @@ def test_installed_handles_no_status_or_no_nozzles():
 # ---------------------------------------------------------------------------
 
 
-def testrack_nozzle_diameters_exclude_stale_and_unmounted_entries():
+def test_rack_nozzle_diameters_exclude_stale_and_unmounted_entries():
     status = _h2c_state()
     assert installed_nozzle_diameters(status) == [0.4]
     assert rack_nozzle_diameters(status) == [0.4, 0.6, 0.2]
@@ -174,21 +174,32 @@ async def archive_case(tmp_path):
         await engine.dispose()
 
 
-def _assign_nozzle_only(status):
+def _assign_nozzle_only(current_status):
     """Dispatch's tray assignment with the material step stubbed out and the nozzle step real."""
 
     async def assign(_db, _printer_id, _slots, sliced_nozzle=None):
-        return None, nozzle_hold_reason(sliced_nozzle, status)
+        return None, nozzle_hold_reason(sliced_nozzle, current_status())
 
     return assign
 
 
-async def _run_start_print(ctx, *, installed_nozzles, nozzle_rack=None):
+async def _run_start_print(ctx, *, installed_nozzles, nozzle_rack=None, after_upload_nozzles=None):
     scheduler = PrintScheduler()
     status = SimpleNamespace(
         nozzles=[SimpleNamespace(nozzle_diameter=d) for d in installed_nozzles],
         nozzle_rack=nozzle_rack or [],
     )
+    holder = [status]
+    delete_file = AsyncMock(return_value=True)
+    if after_upload_nozzles is not None:
+        # The nozzle is changed while the file is being transferred.
+        async def swap_nozzle_during_upload(*_args, **_kwargs):
+            holder[0] = SimpleNamespace(
+                nozzles=[SimpleNamespace(nozzle_diameter=d) for d in after_upload_nozzles], nozzle_rack=[]
+            )
+            return True
+
+        ctx.upload.side_effect = swap_nozzle_during_upload
     # The mismatch case returns before the upload path; the match case drives it
     # to start_print, so mirror the post-guard dependency patches the
     # cleanup-library harness uses (get_ftp_retry_settings et al. open their own
@@ -196,11 +207,14 @@ async def _run_start_print(ctx, *, installed_nozzles, nozzle_rack=None):
     patches = [
         patch.object(scheduler_module.settings, "base_dir", ctx.base_dir),
         patch("backend.app.services.print_scheduler.printer_manager.is_connected", MagicMock(return_value=True)),
-        patch("backend.app.services.print_scheduler.printer_manager.get_status", MagicMock(return_value=status)),
+        patch(
+            "backend.app.services.print_scheduler.printer_manager.get_status",
+            MagicMock(side_effect=lambda _pid: holder[0]),
+        ),
         patch("backend.app.services.print_scheduler.printer_manager.start_print", ctx.start_print),
         patch("backend.app.services.print_scheduler.printer_manager.set_awaiting_plate_clear", MagicMock()),
         patch("backend.app.services.print_scheduler.upload_file_async", ctx.upload),
-        patch("backend.app.services.print_scheduler.delete_file_async", AsyncMock(return_value=True)),
+        patch("backend.app.services.print_scheduler.delete_file_async", delete_file),
         patch("backend.app.services.print_scheduler.cache_3mf_download", MagicMock()),
         patch("backend.app.services.print_scheduler.spawn_background_task", MagicMock()),
         patch(
@@ -210,7 +224,7 @@ async def _run_start_print(ctx, *, installed_nozzles, nozzle_rack=None):
         patch("backend.app.services.notification_service.notification_service.on_queue_job_failed", AsyncMock()),
         patch("backend.app.services.mqtt_relay.mqtt_relay.on_queue_job_started", AsyncMock()),
         patch.object(scheduler, "_propagate_owner_to_printer_manager", AsyncMock()),
-        patch("backend.app.services.print_scheduler.assign_trays", _assign_nozzle_only(status)),
+        patch("backend.app.services.print_scheduler.assign_trays", _assign_nozzle_only(lambda: holder[0])),
         patch.object(scheduler, "_power_off_if_needed", AsyncMock()),
     ]
     with ExitStack() as stack:
@@ -219,6 +233,7 @@ async def _run_start_print(ctx, *, installed_nozzles, nozzle_rack=None):
         async with ctx.session_maker() as db:
             item = await db.get(PrintQueueItem, ctx.queue_item_id)
             await scheduler._start_print(db, item)
+    return delete_file
 
 
 @pytest.mark.asyncio
@@ -234,6 +249,23 @@ async def test_start_print_returns_to_pending_on_nozzle_mismatch_before_upload(a
     assert item.waiting_reason == "Nozzle not available: 0.6 mm"
     assert item.error_message is None
     ctx.upload.assert_not_called()
+    ctx.start_print.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_start_print_rechecks_the_nozzle_after_upload(archive_case):
+    """The nozzle changes during the transfer: the item returns to pending held, the uploaded file
+    is deleted and the print is not started."""
+    ctx = await archive_case(sliced_nozzle=0.6)
+    delete_file = await _run_start_print(ctx, installed_nozzles=["0.6"], after_upload_nozzles=["0.4"])
+
+    async with ctx.session_maker() as db:
+        item = await db.get(PrintQueueItem, ctx.queue_item_id)
+    assert item.status == "pending"
+    assert item.waiting_reason == "Nozzle not available: 0.6 mm"
+    assert item.error_message is None
+    ctx.upload.assert_called_once()
+    delete_file.assert_called()
     ctx.start_print.assert_not_called()
 
 
