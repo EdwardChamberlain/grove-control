@@ -63,7 +63,7 @@ SOURCES = [
     # source("OrcaSlicer", "https://github.com/SoftFever/OrcaSlicer", ORCA_RAW),
 ]
 
-# fila_color_type in Orca's file is Chinese: single colour, gradient, multi-colour (split).
+# fila_color_type in the upstream file is Chinese: single colour, gradient, multi-colour (split).
 COLOUR_TYPES = {"单色": "single", "渐变色": "gradient", "多拼色": "multi"}
 SETTING_ID = re.compile(r"^GFS([A-Z]\d{2})(?:_\d+)?$")
 RGBA = re.compile(r"^#[0-9a-fA-F]{8}$")
@@ -97,7 +97,7 @@ def colours(raw: dict) -> dict[str, list[dict]]:
 def vote(base: str, setting_ids: list[str]) -> tuple[str, list[str]]:
     """The preset ID of ``base`` by majority vote over its profiles' ``setting_id``s, and any warnings.
 
-    Orca has stray profiles whose ``setting_id`` belongs to another preset, so the first one listed is
+    Upstream has stray profiles whose ``setting_id`` belongs to another preset, so the first one listed is
     not trusted. A disagreement is a warning; a tie for first place raises ``ValueError``.
     """
     counts: Counter[str] = Counter()
@@ -149,7 +149,8 @@ def merge_sources(
 
     A later source adds a preset ID the earlier ones lack and a colour row (by series and its full RGBA
     list) they lack. Another name for a preset ID, or for a colour the earlier ones have, is kept
-    as the earlier one says and reported in the returned warnings.
+    as the earlier one says and reported in the returned warnings. Rows within one source are never
+    merged with each other.
     """
     out_presets: dict[str, str] = {}
     out_colours: dict[str, list[dict]] = {}
@@ -162,8 +163,9 @@ def merge_sources(
                 warnings.append(f"{label}: preset {series} is {name!r}, keeping {out_presets[series]!r}")
         for series, rows in src_colours.items():
             have = out_colours.setdefault(series, [])
+            earlier = list(have)  # only rows of earlier sources can conflict: a source's own rows all stay
             for row in rows:
-                same = next((r for r in have if r["rgba"] == row["rgba"] and r["type"] == row["type"]), None)
+                same = next((r for r in earlier if r["rgba"] == row["rgba"] and r["type"] == row["type"]), None)
                 if same is None:
                     have.append(row)
                 elif same["name"] != row["name"]:

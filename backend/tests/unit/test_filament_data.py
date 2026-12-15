@@ -517,3 +517,46 @@ def test_a_second_source_only_adds_and_conflicts_warn():
         },
     )
     assert len(script.merge_sources([twin])[1]["GFA05"]) == 2 and not script.merge_sources([twin])[2]
+
+
+def test_the_meta_the_script_writes_names_the_source_and_hashes_the_fetched_colours(monkeypatch, tmp_path):
+    import hashlib
+
+    script = _script()
+    raw_bytes = json.dumps(
+        {
+            "data": [
+                {
+                    "fila_id": "GFA00",
+                    "fila_color_type": "单色",
+                    "fila_color_name": {"en": "Jade White"},
+                    "fila_color": ["#FFFFFFFF"],
+                }
+            ]
+        }
+    ).encode()
+    monkeypatch.setattr(script, "presets", lambda _src: ({"GFA00": "Bambu PLA Basic"}, "02.09.00.89"))
+    monkeypatch.setattr(script, "fetch_bytes", lambda _url: raw_bytes)
+    monkeypatch.setattr(script, "OUTPUT", tmp_path / "out.json")
+    assert script.main() == 0
+    meta = json.loads((tmp_path / "out.json").read_text())["_meta"]
+    src = script.SOURCES[0]
+    assert meta["upstream"] == ["Bambu Studio"] and meta["sources"][0]["name"] == "Bambu Studio"
+    assert meta["source"] == src["colours_url"] and meta["sources"][0]["colours_url"] == src["colours_url"]
+    assert meta["presets_source"].startswith(src["index_url"])
+    assert meta["licence"].startswith("AGPL-3.0 (Bambu Studio, https://github.com/bambulab/BambuStudio)")
+    assert meta["profile_pack_version"] == "02.09.00.89"
+    assert meta["source_sha256"] == meta["sources"][0]["colours_sha256"] == hashlib.sha256(raw_bytes).hexdigest()
+    assert meta["upstream_commit"] is None
+    assert re.fullmatch(r"\d{4}-\d{2}-\d{2}", meta["retrieved"])
+
+
+def test_rows_within_one_source_are_never_collapsed():
+    script = _script()
+    # Two rows of one source with the same colours (even the same name) both stay; only a later source's
+    # copy of an earlier row is merged.
+    dup = ("A", {}, {"GFA05": [_row("One", "0047BBFF"), _row("One", "0047BBFF"), _row("Two", "0047BBFF")]})
+    assert len(script.merge_sources([dup])[1]["GFA05"]) == 3
+    later = ("B", {}, {"GFA05": [_row("One", "0047BBFF"), _row("Extra", "111111FF")]})
+    colours = script.merge_sources([dup, later])[1]["GFA05"]
+    assert [r["name"] for r in colours] == ["Extra", "One", "One", "Two"]

@@ -6,8 +6,8 @@ not change labels (it still serves the inventory screens).
 
 | File | Edited by | Holds |
 |---|---|---|
-| `backend/app/data/bambu_filaments.json` | `scripts/update_bambu_filament_data.py` only | A trimmed copy of Bambu Studio's Bambu data: Bambu Lab presets (ID and name) and colour rows |
-| `backend/app/data/filament_corrections.json` | by hand | Grove's additions, replacements and removals, each with a reason, source and date |
+| `backend/app/data/bambu_filaments.json` | the refresh script only | Trimmed Bambu Studio data: Bambu Lab presets and colour rows |
+| `backend/app/data/filament_corrections.json` | by hand | Grove's additions, replacements and removals, each with reason, source, date |
 
 `backend/app/utils/filament_data.py` merges them (corrections win) into one table. `BUILTIN_FILAMENT_NAMES`
 in `preset_names.py` is that table's series names, and `services/filament_label.py` reads its colours. The
@@ -47,9 +47,9 @@ PETG Matte), so Orca adds nothing today.
 python scripts/update_bambu_filament_data.py
 ```
 
-The script uses the standard library only and rewrites `bambu_filaments.json` from the sources in `SOURCES`. It never writes the
-corrections file; it prints a warning for each correction that upstream now contains, contradicts or no
-longer needs, so the correction can be retired. Then run
+The script uses the standard library only and rewrites `bambu_filaments.json` from the sources in
+`SOURCES`. It never writes the corrections file; it prints a warning for each correction that upstream
+now contains, contradicts or no longer needs, so the correction can be retired. Then run
 `pytest backend/tests/unit/test_filament_data.py backend/tests/unit/services/test_filament_label.py`. A series
 ID that is new in the colour table fails `test_every_series_in_the_merged_colours_has_a_series_name` until a
 preset correction names it.
