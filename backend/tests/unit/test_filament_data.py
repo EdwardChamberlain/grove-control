@@ -1,4 +1,4 @@
-"""The shipped Orca copy, Grove's corrections and the merged lookup."""
+"""The shipped Bambu Studio copy, Grove's corrections and the merged lookup."""
 
 import json
 import re
@@ -25,13 +25,30 @@ def _row(name, *rgba, kind="single"):
 # ---------------------------------------------------------------- the pristine copy
 
 
-def test_the_orca_copy_has_the_expected_shape():
+def test_the_upstream_copy_has_the_expected_shape():
     raw = json.loads(data.DATA_FILE.read_text(encoding="utf-8"))
     assert set(raw) == {"_meta", "presets", "colours"}
     meta = raw["_meta"]
-    for key in ("source", "presets_source", "source_sha256", "upstream_commit", "retrieved", "licence", "trimmed"):
+    for key in (
+        "upstream",
+        "sources",
+        "source",
+        "presets_source",
+        "source_sha256",
+        "profile_pack_version",
+        "upstream_commit",
+        "retrieved",
+        "licence",
+        "trimmed",
+    ):
         assert key in meta
-    assert meta["source"].startswith("https://raw.githubusercontent.com/SoftFever/OrcaSlicer/")
+    # Bambu Studio is the upstream; Orca is only a documented optional second source, not shipped.
+    assert meta["upstream"] == ["Bambu Studio"]
+    assert [m["name"] for m in meta["sources"]] == ["Bambu Studio"]
+    assert "Bambu Studio" in meta["description"] and "BambuStudio" in meta["licence"]
+    assert meta["source"].startswith("https://raw.githubusercontent.com/bambulab/BambuStudio/")
+    assert "SoftFever" not in json.dumps(meta)
+    assert re.fullmatch(r"\d{2}\.\d{2}\.\d{2}\.\d{2}", meta["profile_pack_version"])
     assert "AGPL" in meta["licence"]
     assert re.fullmatch(r"\d{4}-\d{2}-\d{2}", meta["retrieved"])
     assert re.fullmatch(r"[0-9a-f]{64}", meta["source_sha256"])
@@ -47,6 +64,20 @@ def test_the_orca_copy_has_the_expected_shape():
             assert row["type"] in {"single", "gradient", "multi"}, row
             assert row["rgba"] and all(re.fullmatch(r"[0-9A-F]{8}", c) for c in row["rgba"]), row
             assert (len(row["rgba"]) == 1) == (row["type"] == "single"), row
+
+
+def test_the_upstream_copy_has_at_least_the_rows_it_shipped_with():
+    raw = data.load()
+    assert sum(len(rows) for rows in raw["colours"].values()) >= 342
+    assert len(raw["colours"]) >= 48 and len(raw["presets"]) >= 51
+    # Series that only Bambu Studio has (Orca's older tables lack them), and their series names.
+    assert raw["presets"]["GFA20"] == "Bambu PLA Palette"
+    assert raw["presets"]["GFU06"].startswith("Bambu TPU 75A")
+    assert {r["name"] for r in raw["colours"]["GFA20"]} == {"Cyan", "Key", "Magenta", "White", "Yellow"}
+    assert len(raw["colours"]["GFU06"]) == 10 and len(raw["colours"]["GFG03"]) >= 9
+    for series in ("GFA20", "GFU06"):
+        assert BUILTIN_FILAMENT_NAMES[series] == raw["presets"][series]
+    assert "GFG03" in BUILTIN_FILAMENT_NAMES
 
 
 def test_the_corrections_file_has_the_expected_shape():
@@ -347,9 +378,8 @@ def test_the_refresh_script_prints_the_warnings_and_never_writes_the_corrections
             }
         ]
     }
-    monkeypatch.setattr(script, "presets", lambda: {"GFA00": "Bambu PLA Basic", "GFL03": "eSUN PLA+"})
+    monkeypatch.setattr(script, "presets", lambda _src: ({"GFA00": "Bambu PLA Basic", "GFL03": "eSUN PLA+"}, "01.00"))
     monkeypatch.setattr(script, "fetch_bytes", lambda _url: json.dumps(raw).encode())
-    monkeypatch.setattr(script, "upstream_commit", lambda: None)
     monkeypatch.setattr(script, "OUTPUT", tmp_path / "out.json")
     assert script.main() == 0
     assert "retire it" in capsys.readouterr().err  # upstream now has the eSUN PLA+ preset we added
@@ -408,7 +438,7 @@ def _script():
 
 def test_the_refresh_script_votes_the_preset_id_over_stray_profiles():
     script = _script()
-    # Orca's "Bambu PLA Basic" has three profiles that carry another preset's setting_id, and the
+    # Upstream's "Bambu PLA Basic" has three profiles that carry another preset's setting_id, and the
     # stray one can be listed first.
     series, warnings = script.vote("Bambu PLA Basic", ["GFSA04_01", "GFSA00_04", "GFSA00_05", "GFSA00", "GFSA04_02"])
     assert series == "GFA00"
@@ -438,3 +468,52 @@ def test_ogfl99_is_the_generic_pla_matte_preset_and_names_no_colours():
     assert resolve_label("PLA", "OGFL99", "00000000") == "Generic PLA Matte Clear"
     # Only this one O-prefixed ID is shipped.
     assert [s for s in BUILTIN_FILAMENT_NAMES if s.startswith("O")] == ["OGFL99"]
+
+
+def test_the_refresh_script_ships_with_one_source_and_documents_orca_as_optional():
+    script = _script()
+    assert [s["name"] for s in script.SOURCES] == ["Bambu Studio"]
+    assert script.SOURCES[0]["colours_url"].startswith("https://raw.githubusercontent.com/bambulab/BambuStudio/master/")
+    text = (script.OUTPUT.parents[3] / "scripts" / "update_bambu_filament_data.py").read_text(encoding="utf-8")
+    assert '# source("OrcaSlicer"' in text  # present, commented out: adding it is one line
+
+
+def test_a_second_source_only_adds_and_conflicts_warn():
+    script = _script()
+    first = (
+        "A",
+        {"GFA00": "Bambu PLA Basic", "GFA01": "Bambu PLA Matte"},
+        {"GFA00": [_row("Jade White", "FFFFFFFF"), _row("Black", "000000FF")]},
+    )
+    second = (
+        "B",
+        {"GFA00": "Bambu PLA Basic Renamed", "GFA01": "Bambu PLA Matte", "GFA20": "Bambu PLA Palette"},
+        {
+            "GFA00": [_row("Snow", "FFFFFFFF"), _row("Black", "000000FF"), _row("Red", "FF0000FF")],
+            "GFA20": [_row("Cyan", "0090DAFF")],
+        },
+    )
+    presets, colours, warnings = script.merge_sources([first, second])
+    # The first source wins: its names stay.
+    assert presets["GFA00"] == "Bambu PLA Basic"
+    assert {r["name"] for r in colours["GFA00"]} >= {"Jade White", "Black"} and "Snow" not in str(colours)
+    # The second source adds what the first lacks.
+    assert presets["GFA20"] == "Bambu PLA Palette"
+    assert [r["name"] for r in colours["GFA00"]] == ["Black", "Jade White", "Red"]
+    assert colours["GFA20"] == [_row("Cyan", "0090DAFF")]
+    # Conflicts warn; an identical repeat is silent.
+    assert len(warnings) == 2
+    assert any("preset GFA00" in w and "Renamed" in w for w in warnings)
+    assert any("colour GFA00 FFFFFFFF" in w and "Snow" in w for w in warnings)
+    # One source alone has nothing to warn about, and two multi-colour rows of one source both stay.
+    twin = (
+        "A",
+        {},
+        {
+            "GFA05": [
+                _row("One", "0047BBFF", "7D1B49FF", kind="multi"),
+                _row("Two", "0047BBFF", "BB22A3FF", kind="multi"),
+            ]
+        },
+    )
+    assert len(script.merge_sources([twin])[1]["GFA05"]) == 2 and not script.merge_sources([twin])[2]

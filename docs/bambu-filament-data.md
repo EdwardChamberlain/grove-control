@@ -6,7 +6,7 @@ not change labels (it still serves the inventory screens).
 
 | File | Edited by | Holds |
 |---|---|---|
-| `backend/app/data/bambu_filaments.json` | `scripts/update_bambu_filament_data.py` only | A trimmed copy of OrcaSlicer's Bambu data: Bambu Lab presets (ID and name) and colour rows |
+| `backend/app/data/bambu_filaments.json` | `scripts/update_bambu_filament_data.py` only | A trimmed copy of Bambu Studio's Bambu data: Bambu Lab presets (ID and name) and colour rows |
 | `backend/app/data/filament_corrections.json` | by hand | Grove's additions, replacements and removals, each with a reason, source and date |
 
 `backend/app/utils/filament_data.py` merges them (corrections win) into one table. `BUILTIN_FILAMENT_NAMES`
@@ -15,19 +15,31 @@ third-party and Generic series (eSUN, Overture, PolyLite, Generic PLA, ...) and 
 
 ## Source and licence
 
-`bambu_filaments.json` is a copy of data from OrcaSlicer (AGPL-3.0, like Grove Control):
+The upstream is Bambu Studio (AGPL-3.0, like Grove Control, `https://github.com/bambulab/BambuStudio`, branch
+`master`). `bambu_filaments.json` is a copy of data from it:
 
 - colours: `resources/profiles/BBL/filament/filaments_color_codes.json`
 - preset IDs and names: the `setting_id` and `name` of the `Bambu ...` profiles listed in
-  `resources/profiles/BBL.json` (`GFSA18_05` is the preset `GFA18`). Orca has stray profiles whose
+  `resources/profiles/BBL.json` (`GFSA18_05` is the preset `GFA18`). Upstream has stray profiles whose
   `setting_id` belongs to another preset, so the script takes the ID that most of a preset's profiles
   agree on, prints a warning for any disagreement and exits non-zero on a tie.
 
-Both are read from `https://raw.githubusercontent.com/SoftFever/OrcaSlicer/main/resources/profiles/`. The
+Both are read from `https://raw.githubusercontent.com/bambulab/BambuStudio/master/resources/profiles/`. The
 file's `_meta` block records the source URLs, the retrieval date, the SHA-256 of the upstream colour file,
-the upstream commit (empty when GitHub's API could not be reached), the licence and what was trimmed:
-English colour names only, colours as upper-case `RRGGBBAA`, the colour type reduced to single, gradient or
-multi, and only Bambu Lab's own presets. Never edit this file by hand; the next refresh would undo it.
+the profile pack version of `BBL.json`, the licence and what was trimmed: English colour names only, colours
+as upper-case `RRGGBBAA`, the colour type reduced to single, gradient or multi, and only Bambu Lab's own
+presets. `upstream_commit` stays empty because GitHub's API is not reachable from the build; the hash and the
+pack version identify the upstream state. Never edit this file by hand; the next refresh would undo it.
+
+### Sources, and adding OrcaSlicer
+
+`SOURCES` in the script is an ordered list. The first source wins; a later one only adds series and colour
+rows the earlier ones lack, and any conflict (another name for the same series ID or colour) prints a warning
+and keeps the earlier value. It ships with Bambu Studio alone. OrcaSlicer (AGPL-3.0,
+`https://github.com/SoftFever/OrcaSlicer`) is in the list as a commented-out line: uncomment it to merge its
+tables in behind Bambu Studio's. When last compared (pack 02.09.00.89, Orca 02.08.00.16) every Orca colour row
+was already in Bambu Studio's with the same name, and Bambu Studio had 24 more (PLA Palette, TPU 75A(2.85mm),
+PETG Matte), so Orca adds nothing today.
 
 ## Refreshing
 
@@ -35,7 +47,7 @@ multi, and only Bambu Lab's own presets. Never edit this file by hand; the next 
 python scripts/update_bambu_filament_data.py
 ```
 
-The script uses the standard library only and rewrites `bambu_filaments.json`. It never writes the
+The script uses the standard library only and rewrites `bambu_filaments.json` from the sources in `SOURCES`. It never writes the
 corrections file; it prints a warning for each correction that upstream now contains, contradicts or no
 longer needs, so the correction can be retired. Then run
 `pytest backend/tests/unit/test_filament_data.py backend/tests/unit/services/test_filament_label.py`. A series

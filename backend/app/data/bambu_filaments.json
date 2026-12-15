@@ -1,12 +1,26 @@
 {
  "_meta": {
-  "description": "Bambu Lab filament colour names and preset names, trimmed from OrcaSlicer.",
-  "source": "https://raw.githubusercontent.com/SoftFever/OrcaSlicer/main/resources/profiles/BBL/filament/filaments_color_codes.json",
-  "presets_source": "https://raw.githubusercontent.com/SoftFever/OrcaSlicer/main/resources/profiles/BBL.json and the BBL/filament profiles it lists (setting_id, name)",
-  "source_sha256": "5af6c01befa0a3cd67b604869671ce05a1caf4df2bf473df644554ce98d559b4",
+  "description": "Bambu Lab filament colour names and preset names, trimmed from Bambu Studio.",
+  "upstream": [
+   "Bambu Studio"
+  ],
+  "sources": [
+   {
+    "name": "Bambu Studio",
+    "colours_url": "https://raw.githubusercontent.com/bambulab/BambuStudio/master/resources/profiles/BBL/filament/filaments_color_codes.json",
+    "presets_url": "https://raw.githubusercontent.com/bambulab/BambuStudio/master/resources/profiles/BBL.json and the BBL/filament profiles it lists (setting_id, name)",
+    "profile_pack_version": "02.09.00.89",
+    "colours_sha256": "b051786e40ecd3202c192465112c41fe23364b19d5ff2eeffcca4a2a02beef88",
+    "licence": "AGPL-3.0 (Bambu Studio, https://github.com/bambulab/BambuStudio); Grove Control is AGPL-3.0 too"
+   }
+  ],
+  "source": "https://raw.githubusercontent.com/bambulab/BambuStudio/master/resources/profiles/BBL/filament/filaments_color_codes.json",
+  "presets_source": "https://raw.githubusercontent.com/bambulab/BambuStudio/master/resources/profiles/BBL.json and the BBL/filament profiles it lists (setting_id, name)",
+  "source_sha256": "b051786e40ecd3202c192465112c41fe23364b19d5ff2eeffcca4a2a02beef88",
+  "profile_pack_version": "02.09.00.89",
   "upstream_commit": null,
-  "retrieved": "2026-12-14",
-  "licence": "AGPL-3.0 (OrcaSlicer, https://github.com/SoftFever/OrcaSlicer); Grove Control is AGPL-3.0 too",
+  "retrieved": "2026-12-15",
+  "licence": "AGPL-3.0 (Bambu Studio, https://github.com/bambulab/BambuStudio); Grove Control is AGPL-3.0 too",
   "trimmed": "English colour names only (other languages and fila_color_code/color_code dropped); fila_color_type mapped to single/gradient/multi; colours upper-cased as RRGGBBAA without '#'; presets limited to Bambu Lab's own ('Bambu ...') with the ID derived from setting_id by majority vote over each preset's profiles",
   "refresh": "python scripts/update_bambu_filament_data.py"
  },
@@ -28,6 +42,7 @@
   "GFA17": "Bambu PLA Translucent",
   "GFA18": "Bambu PLA Lite",
   "GFA19": "Bambu PLA Pure",
+  "GFA20": "Bambu PLA Palette",
   "GFA50": "Bambu PLA-CF",
   "GFB00": "Bambu ABS",
   "GFB01": "Bambu ASA",
@@ -59,7 +74,8 @@
   "GFU01": "Bambu TPU 95A",
   "GFU02": "Bambu TPU for AMS",
   "GFU03": "Bambu TPU 90A",
-  "GFU04": "Bambu TPU 85A"
+  "GFU04": "Bambu TPU 85A",
+  "GFU06": "Bambu TPU 75A(2.85mm)"
  },
  "colours": {
   "GFA00": [
@@ -1313,6 +1329,43 @@
     ]
    }
   ],
+  "GFA20": [
+   {
+    "name": "Cyan",
+    "type": "single",
+    "rgba": [
+     "0090DAFF"
+    ]
+   },
+   {
+    "name": "Key",
+    "type": "single",
+    "rgba": [
+     "000000FF"
+    ]
+   },
+   {
+    "name": "Magenta",
+    "type": "single",
+    "rgba": [
+     "E24585FF"
+    ]
+   },
+   {
+    "name": "White",
+    "type": "single",
+    "rgba": [
+     "FFFFFFFF"
+    ]
+   },
+   {
+    "name": "Yellow",
+    "type": "single",
+    "rgba": [
+     "FCE300FF"
+    ]
+   }
+  ],
   "GFA50": [
    {
     "name": "Black",
@@ -1960,10 +2013,38 @@
     ]
    },
    {
+    "name": "Caramel",
+    "type": "single",
+    "rgba": [
+     "BF9474FF"
+    ]
+   },
+   {
+    "name": "Cyan",
+    "type": "single",
+    "rgba": [
+     "00A9E0FF"
+    ]
+   },
+   {
+    "name": "Dark Blue",
+    "type": "single",
+    "rgba": [
+     "003087FF"
+    ]
+   },
+   {
     "name": "Gray",
     "type": "single",
     "rgba": [
      "7F7E83FF"
+    ]
+   },
+   {
+    "name": "Hot Pink",
+    "type": "single",
+    "rgba": [
+     "EF4A81FF"
     ]
    },
    {
@@ -1974,10 +2055,38 @@
     ]
    },
    {
+    "name": "Orange",
+    "type": "single",
+    "rgba": [
+     "FF671FFF"
+    ]
+   },
+   {
     "name": "Pink",
     "type": "single",
     "rgba": [
      "FABBCBFF"
+    ]
+   },
+   {
+    "name": "Red",
+    "type": "single",
+    "rgba": [
+     "D6001CFF"
+    ]
+   },
+   {
+    "name": "Rose Beige",
+    "type": "single",
+    "rgba": [
+     "F0BDA5FF"
+    ]
+   },
+   {
+    "name": "Turquoise",
+    "type": "single",
+    "rgba": [
+     "00C7B1FF"
     ]
    },
    {
@@ -1992,6 +2101,13 @@
     "type": "single",
     "rgba": [
      "FFFFFFFF"
+    ]
+   },
+   {
+    "name": "Yellow",
+    "type": "single",
+    "rgba": [
+     "FFD100FF"
     ]
    }
   ],
@@ -2399,6 +2515,78 @@
     "type": "single",
     "rgba": [
      "F3CFB2FF"
+    ]
+   }
+  ],
+  "GFU06": [
+   {
+    "name": "Black",
+    "type": "single",
+    "rgba": [
+     "000000FF"
+    ]
+   },
+   {
+    "name": "Cyan",
+    "type": "single",
+    "rgba": [
+     "00A3E1FF"
+    ]
+   },
+   {
+    "name": "Dark Green",
+    "type": "single",
+    "rgba": [
+     "617354FF"
+    ]
+   },
+   {
+    "name": "Dark Ivory",
+    "type": "single",
+    "rgba": [
+     "F1E6B2FF"
+    ]
+   },
+   {
+    "name": "Grass Green",
+    "type": "single",
+    "rgba": [
+     "7CCC6CFF"
+    ]
+   },
+   {
+    "name": "Lemon Yellow",
+    "type": "single",
+    "rgba": [
+     "FBDB65FF"
+    ]
+   },
+   {
+    "name": "Mandarin Orange",
+    "type": "single",
+    "rgba": [
+     "FFA06AFF"
+    ]
+   },
+   {
+    "name": "Pink",
+    "type": "single",
+    "rgba": [
+     "FABBCBFF"
+    ]
+   },
+   {
+    "name": "Purple",
+    "type": "single",
+    "rgba": [
+     "AD96DCFF"
+    ]
+   },
+   {
+    "name": "Red",
+    "type": "single",
+    "rgba": [
+     "E4002BFF"
     ]
    }
   ]

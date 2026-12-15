@@ -4,7 +4,7 @@ Shared by the cloud routes and the filament label resolver so both read one tabl
 name is the series name shown to the user ("Bambu PLA Matte", "eSUN PLA+", "Generic PLA"), so
 it must be unique: a test checks that no two IDs share a name.
 
-The table is data, not code: Bambu Lab's presets come from the OrcaSlicer copy
+The table is data, not code: Bambu Lab's presets come from the Bambu Studio copy
 (``data/bambu_filaments.json``) and the third-party and Generic series from Grove's corrections
 (``data/filament_corrections.json``), merged by ``utils/filament_data``. See docs/bambu-filament-data.md.
 """

@@ -3,12 +3,12 @@
 ## Unreleased
 
 - BREAKING, Filament labels: series and colour names now come from shipped data files instead of the
-  colour catalogue (#455). Bambu Lab names come from a trimmed copy of OrcaSlicer's Bambu tables, and the
+  colour catalogue (#455). Bambu Lab names come from a trimmed copy of Bambu Studio's Bambu tables (with a script to refresh it, and OrcaSlicer as an optional second source), and the
   third-party and Generic series from a hand-edited corrections file. Colours you add or edit in the colour
   catalogue no longer change a label (the inventory screens still use it). Colours are named by their first
   six hex digits per series, so a tray's `8E8E8E80` and a 3MF slot's `#8E8E8E` read the same; the alpha only
   separates colours of one series that share those digits. New series: Bambu PLA Lite, Tough+, Translucent,
-  Pure, PETG Matte and TPU 90A/85A. Silk gold, Silk+, the Support filaments, PVA and TPU 95A HF now name
+  Pure, Palette, PETG Matte, TPU 90A/85A and TPU 75A(2.85mm). Silk gold, Silk+, the Support filaments, PVA and TPU 95A HF now name
   their colours, and a Bambu Support For PLA/PETG tray at `00000000` reads "Nature" instead of "Clear".
   The Generic presets no longer name colours ("Generic PLA #000000"). Names the catalogue gave a Bambu
   series that Bambu's table does not list (for example Silk and PLA Tough sibling colours) show as a hex.
