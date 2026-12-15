@@ -1436,7 +1436,7 @@ class PrintScheduler:
             # so say "Busy" rather than naming a filament that is already loaded somewhere.
             reasons.append(f"{BUSY_PREFIX} {', '.join(printers_busy)}")
         elif missing_slots:
-            reasons.append(await fit_reason(db, list(missing_slots.values())))
+            reasons.append(fit_reason(list(missing_slots.values())))
         if printers_offline:
             reasons.append(f"Offline: {', '.join(printers_offline)}")
 

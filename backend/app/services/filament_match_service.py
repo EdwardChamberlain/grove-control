@@ -37,7 +37,7 @@ from backend.app.models.library import LibraryFile
 from backend.app.models.settings import Settings
 from backend.app.models.spool_assignment import SpoolAssignment
 from backend.app.models.spoolman_slot_assignment import SpoolmanSlotAssignment
-from backend.app.services.filament_label import load_label_lookups, resolve_label
+from backend.app.services.filament_label import resolve_label
 from backend.app.services.filament_matcher import JobSlot, SlotMatch, build_ams_mapping, match_slots
 from backend.app.services.printer_manager import printer_manager
 from backend.app.services.queue_waiting import PRINTER_STATUS_UNAVAILABLE_MESSAGE
@@ -601,7 +601,7 @@ def unmatched_slots(printer_id: int, slots: list[JobSlot] | None) -> list[tuple[
     return _unmatched(matches, fts)
 
 
-async def fit_reason(db: AsyncSession, entries: list[tuple[JobSlot, bool]]) -> str:
+def fit_reason(entries: list[tuple[JobSlot, bool]]) -> str:
     """The hold text for slots that have no tray, naming the level each failed on.
 
     ``Series not available: {label}, ...`` for slots that match on series and
@@ -613,12 +613,11 @@ async def fit_reason(db: AsyncSession, entries: list[tuple[JobSlot, bool]]) -> s
     """
     entries = sorted(entries, key=lambda e: e[0].slot_id)
     colour = [s.color if s.match_colour else None for s, _ in entries]
-    lookups = await load_label_lookups(db, colour)
     by_prefix: dict[str, list[str]] = {SERIES_UNAVAILABLE_PREFIX: [], MATERIAL_UNAVAILABLE_PREFIX: []}
     for (slot, show_nozzle), color in zip(entries, colour, strict=True):
         prefix = SERIES_UNAVAILABLE_PREFIX if slot.match_series else MATERIAL_UNAVAILABLE_PREFIX
         idx = slot.tray_info_idx if slot.match_series else None
-        label = resolve_label(slot.type, idx, color, lookups) or f"Slot {slot.slot_id}"
+        label = resolve_label(slot.type, idx, color) or f"Slot {slot.slot_id}"
         if show_nozzle:
             label += " (Left Nozzle)" if slot.nozzle_id == 1 else " (Right Nozzle)"
         if label not in by_prefix[prefix]:
@@ -647,7 +646,7 @@ async def check_fit(
     if not status:
         return None
     unmatched = unmatched_slots(printer_id, slots)
-    return await fit_reason(db, unmatched) if unmatched else None
+    return fit_reason(unmatched) if unmatched else None
 
 
 async def match_job(db: AsyncSession, printer_id: int, slots: list[JobSlot]) -> list[SlotMatch] | None:
@@ -688,7 +687,7 @@ async def assign_trays(
         return None, PRINTER_STATUS_UNAVAILABLE
     unmatched = _unmatched(matches, fts_installed(printer_manager.get_status(printer_id)))
     if unmatched:
-        return None, await fit_reason(db, unmatched)
+        return None, fit_reason(unmatched)
     return build_ams_mapping(matches), None
 
 
