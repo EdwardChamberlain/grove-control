@@ -408,7 +408,10 @@ export interface AMSTray {
   drying_temp: number | null;      // RFID-recommended drying temp
   drying_time: number | null;      // RFID-recommended drying time (hours)
   state: number | null;            // AMS tray state: 9=empty, 10=spool present not loaded, 11=loaded
-  label?: string;                  // Display name "{family} {finish} {colour}", e.g. "PLA Matte Ivory White"; "" for an empty tray
+  label?: string;                  // Display name "{series name} {colour name}", e.g. "Bambu PLA Matte Ivory White"; "" for an empty tray
+  series?: string;                 // Series name alone, e.g. "Bambu PLA Matte"; "{material} {id}" for an ID not in our table; "" for an empty tray
+  colour_name?: string | null;     // The series' own name for the colour ("Ivory White"); null when it has none
+  colour_name_reason?: 'generic' | 'unknown_series' | 'not_listed' | null;  // Why colour_name is null (generic series, ID not in our table, colour not listed)
 }
 
 export interface AMSUnit {

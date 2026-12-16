@@ -140,6 +140,31 @@ describe('resolveAmsSlotModel', () => {
   });
 });
 
+describe('resolveAmsSlotModel backend names (#457)', () => {
+  it('takes the series, family and colour name from the backend tray without looking anything up', () => {
+    const model = resolveAmsSlotModel({
+      ...baseArgs,
+      tray: makeTray({ tray_color: 'FFFFFFFF', tray_type: 'PLA', tray_info_idx: 'GFA01', series: 'Bambu PLA Matte', colour_name: 'Ivory White', colour_name_reason: null }),
+    });
+    expect(model.filamentData).toMatchObject({
+      colorName: 'Ivory White',
+      colorReason: null,
+      family: 'PLA',
+      series: 'Bambu PLA Matte',
+      seriesId: 'GFA01',
+    });
+  });
+
+  it('leaves the name empty with the backend reason when the backend has none', () => {
+    const model = resolveAmsSlotModel({
+      ...baseArgs,
+      tray: makeTray({ tray_color: 'FFFFFFFF', tray_info_idx: 'GFL99', series: 'Generic PLA', colour_name: null, colour_name_reason: 'generic' }),
+    });
+    expect(model.filamentData?.colorName).toBeNull();
+    expect(model.filamentData?.colorReason).toBe('generic');
+  });
+});
+
 describe('buildAmsInventoryConfig', () => {
   it('provides the same assigned spool and unassign action to every view', () => {
     const spool = makeSpool();

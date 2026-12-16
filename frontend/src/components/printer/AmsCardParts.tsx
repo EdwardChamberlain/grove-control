@@ -7,6 +7,7 @@ import { api, type AMSTray, type AMSUnit } from '../../api/client';
 import {
   EmptySlotHoverCard,
   FilamentHoverCard,
+  slotActionTileClass,
   type ConfigureSlotConfig,
   type FilamentData,
   type InventoryConfig,
@@ -154,21 +155,21 @@ export function AmsSlotActions({
   onUnload: () => void;
 }) {
   const { t } = useTranslation();
-  const actionClass = 'flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-xs text-white transition-colors hover:bg-bambu-dark-tertiary disabled:cursor-not-allowed disabled:text-bambu-gray/50';
+  const actionClass = slotActionTileClass;
   return (
     <>
       {includeRfid && (
         <button type="button" className={actionClass} onClick={onRefresh} disabled={isPrinting || isRefreshing || !canReadRfid} title={isPrinting ? t('printers.bedJog.disabledWhilePrinting') : !canReadRfid ? t('printers.permission.noAmsRfid') : undefined}>
-          <RefreshCw className={`h-3 w-3 ${isRefreshing ? 'animate-spin' : ''}`} />
+          <RefreshCw className={`h-3.5 w-3.5 ${isRefreshing ? 'animate-spin' : ''}`} />
           {t('printers.rfid.reread')}
         </button>
       )}
       <button type="button" className={actionClass} onClick={onLoad} disabled={isPrinting || !canControl} title={isPrinting ? t('printers.bedJog.disabledWhilePrinting') : !canControl ? t('printers.permission.noControl') : undefined}>
-        <LogIn className="h-3 w-3" />
+        <LogIn className="h-3.5 w-3.5" />
         {t('printers.ams.load')}
       </button>
       <button type="button" className={actionClass} onClick={onUnload} disabled={isPrinting || !canControl} title={isPrinting ? t('printers.bedJog.disabledWhilePrinting') : !canControl ? t('printers.permission.noControl') : undefined}>
-        <LogOut className="h-3 w-3" />
+        <LogOut className="h-3.5 w-3.5" />
         {t('printers.ams.unload')}
       </button>
     </>

@@ -6,12 +6,15 @@
 import { afterEach, describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '../utils';
 import { FilamentHoverCard, EmptySlotHoverCard } from '../../components/FilamentHoverCard';
+import { AmsSlotActions } from '../../components/printer/AmsCardParts';
 
 const baseFilamentData = {
-  vendor: 'Bambu Lab' as const,
   profile: 'PLA Basic',
-  colorName: 'Red',
+  colorName: 'Red' as string | null,
   colorHex: 'FF0000',
+  family: 'PLA',
+  series: 'Bambu PLA Basic',
+  seriesId: 'GFA00',
   kFactor: '0.030',
   fillLevel: 75,
   trayUuid: 'A1B2C3D4E5F6A1B2C3D4E5F6A1B2C3D4',
@@ -161,7 +164,7 @@ describe('FilamentHoverCard', () => {
       const onAssign = vi.fn();
       renderWithHover(
         <FilamentHoverCard
-          data={{ ...baseFilamentData, vendor: 'Bambu Lab' }}
+          data={baseFilamentData}
           inventory={{ assignedSpool: null, onAssignSpool: onAssign }}
         >
           <div>trigger</div>
@@ -181,7 +184,7 @@ describe('FilamentHoverCard', () => {
       const onUnassign = vi.fn();
       renderWithHover(
         <FilamentHoverCard
-          data={{ ...baseFilamentData, vendor: 'Bambu Lab' }}
+          data={baseFilamentData}
           inventory={{
             assignedSpool: {
               id: 1,
@@ -205,7 +208,7 @@ describe('FilamentHoverCard', () => {
       const onAssign = vi.fn();
       renderWithHover(
         <FilamentHoverCard
-          data={{ ...baseFilamentData, vendor: 'Polymaker' as unknown as 'Bambu Lab' }}
+          data={{ ...baseFilamentData, series: 'Polymaker PLA', seriesId: 'GFX99' }}
           inventory={{ assignedSpool: null, onAssignSpool: onAssign }}
         >
           <div>trigger</div>
@@ -221,7 +224,7 @@ describe('FilamentHoverCard', () => {
       const onAssign = vi.fn();
       renderWithHover(
         <FilamentHoverCard
-          data={{ ...baseFilamentData, vendor: 'Bambu Lab' }}
+          data={baseFilamentData}
           inventory={{ assignedSpool: null, onAssignSpool: onAssign, isAssigned: true }}
         >
           <div>trigger</div>
@@ -238,7 +241,7 @@ describe('FilamentHoverCard', () => {
       const onAssign = vi.fn();
       renderWithHover(
         <FilamentHoverCard
-          data={{ ...baseFilamentData, vendor: 'Bambu Lab' }}
+          data={baseFilamentData}
           inventory={{ assignedSpool: null, onAssignSpool: onAssign, isAssigned: true }}
         >
           <div>trigger</div>
@@ -277,7 +280,7 @@ describe('FilamentHoverCard', () => {
       );
       vi.advanceTimersByTime(100);
       await waitFor(() => {
-        expect(screen.getByText(/assigned/i)).toBeInTheDocument();
+        expect(screen.getByText('#42')).toBeInTheDocument();
       });
       expect(screen.queryAllByTitle('Open in Inventory')).toHaveLength(1);
     });
@@ -294,7 +297,7 @@ describe('FilamentHoverCard', () => {
       );
       vi.advanceTimersByTime(100);
       await waitFor(() => {
-        expect(screen.getByText(/assigned/i)).toBeInTheDocument();
+        expect(screen.getByText('#42')).toBeInTheDocument();
       });
       expect(screen.queryAllByTitle('Open in Inventory')).toHaveLength(2);
     });
@@ -310,7 +313,7 @@ describe('FilamentHoverCard', () => {
       );
       vi.advanceTimersByTime(100);
       await waitFor(() => {
-        expect(screen.getByText(/assigned/i)).toBeInTheDocument();
+        expect(screen.getByText('#42')).toBeInTheDocument();
       });
       expect(screen.queryAllByTitle('Open in Inventory')).toHaveLength(1);
     });
@@ -329,6 +332,153 @@ describe('FilamentHoverCard', () => {
         expect(screen.getByText('#42')).toBeInTheDocument();
       });
     });
+  });
+});
+
+describe('FilamentHoverCard layout A (#457)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+  });
+
+  async function open(ui: React.ReactElement) {
+    renderWithHover(ui);
+    vi.advanceTimersByTime(100);
+    await waitFor(() => expect(screen.getByTestId('filament-card-header')).toBeInTheDocument());
+  }
+
+  const matte = {
+    ...baseFilamentData,
+    colorName: 'Ivory White',
+    colorHex: 'FFFFFFFF',
+    series: 'Bambu PLA Matte',
+    seriesId: 'GFA01',
+  };
+
+  it('names a known series colour in the header with the hex underneath, family and series in rows', async () => {
+    await open(<FilamentHoverCard data={matte}><div>trigger</div></FilamentHoverCard>);
+
+    const header = screen.getByTestId('filament-card-header');
+    expect(header).toHaveTextContent('Ivory White');
+    expect(header).toHaveTextContent('#FFFFFF');
+    expect(screen.getByText('Family')).toBeInTheDocument();
+    expect(screen.getByText('PLA')).toBeInTheDocument();
+    expect(screen.getByText('Series')).toBeInTheDocument();
+    expect(screen.getByText('Bambu PLA Matte')).toBeInTheDocument();
+    expect(screen.getByText('GFA01')).toBeInTheDocument();
+    expect(screen.queryByText('BBL')).not.toBeInTheDocument();
+    expect(screen.queryByText('GEN')).not.toBeInTheDocument();
+  });
+
+  it('shows the hex as the title and a reason for a generic series', async () => {
+    await open(
+      <FilamentHoverCard data={{ ...baseFilamentData, colorName: null, colorReason: 'generic', series: 'Generic PLA', seriesId: 'GFL99' }}>
+        <div>trigger</div>
+      </FilamentHoverCard>
+    );
+    const header = screen.getByTestId('filament-card-header');
+    expect(header).toHaveTextContent('#FF0000');
+    expect(header).toHaveTextContent('No colour name for generic series');
+  });
+
+  it('shows the hex as the title and a reason for a series ID not in our table', async () => {
+    await open(
+      <FilamentHoverCard data={{ ...baseFilamentData, colorName: null, colorReason: 'unknown_series', series: 'PETG GFX99', seriesId: 'GFX99' }}>
+        <div>trigger</div>
+      </FilamentHoverCard>
+    );
+    expect(screen.getByTestId('filament-card-header')).toHaveTextContent('Series ID not in our table');
+  });
+
+  it('shows a reason when the series does not list the colour', async () => {
+    await open(
+      <FilamentHoverCard data={{ ...baseFilamentData, colorName: null, colorReason: 'not_listed' }}>
+        <div>trigger</div>
+      </FilamentHoverCard>
+    );
+    expect(screen.getByTestId('filament-card-header')).toHaveTextContent('This series does not list this colour');
+  });
+
+  it('labels the fill row Remaining, not Fill, with percentage and grams', async () => {
+    await open(
+      <FilamentHoverCard
+        data={matte}
+        inventory={{ assignedSpool: { id: 7, material: 'PLA', brand: 'Bambu', color_name: null, remainingWeightGrams: 600 } }}
+      >
+        <div>trigger</div>
+      </FilamentHoverCard>
+    );
+    expect(screen.getByText('Remaining')).toBeInTheDocument();
+    expect(screen.queryByText('Fill')).not.toBeInTheDocument();
+    expect(screen.getByText('75%')).toBeInTheDocument();
+    expect(screen.getByText('• 600g')).toBeInTheDocument();
+  });
+
+  it('shows the assigned spool with an Open in Inventory button that navigates', async () => {
+    await open(
+      <FilamentHoverCard data={matte} inventory={{ assignedSpool: { id: 7, material: 'PLA', brand: 'Bambu', color_name: 'White' } }}>
+        <div>trigger</div>
+      </FilamentHoverCard>
+    );
+    expect(screen.getByText('Spool')).toBeInTheDocument();
+    expect(screen.getByText('Bambu PLA - White')).toBeInTheDocument();
+    expect(screen.getByText('#7')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /assign spool/i })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Open in Inventory' }));
+  });
+
+  it('shows Assign spool inline when no spool is assigned and fires it', async () => {
+    const onAssign = vi.fn();
+    await open(
+      <FilamentHoverCard data={matte} inventory={{ assignedSpool: null, onAssignSpool: onAssign }}>
+        <div>trigger</div>
+      </FilamentHoverCard>
+    );
+    expect(screen.queryByRole('button', { name: 'Open in Inventory' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /assign spool/i }));
+    expect(onAssign).toHaveBeenCalledOnce();
+  });
+
+  it('renders Configure, Re-read RFID, Load and Unload as labelled buttons that fire', async () => {
+    const onConfigure = vi.fn();
+    const onRefresh = vi.fn();
+    const onLoad = vi.fn();
+    const onUnload = vi.fn();
+    await open(
+      <FilamentHoverCard
+        data={matte}
+        configureSlot={{ enabled: true, onConfigure }}
+        actions={<AmsSlotActions isPrinting={false} canReadRfid canControl onRefresh={onRefresh} onLoad={onLoad} onUnload={onUnload} />}
+      >
+        <div>trigger</div>
+      </FilamentHoverCard>
+    );
+    const controls = screen.getByTestId('filament-card-controls');
+    expect(controls.querySelectorAll('button')).toHaveLength(4);
+    fireEvent.click(screen.getByRole('button', { name: 'Configure' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Re-read RFID' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Load' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Unload' }));
+    expect(onConfigure).toHaveBeenCalledOnce();
+    expect(onRefresh).toHaveBeenCalledOnce();
+    expect(onLoad).toHaveBeenCalledOnce();
+    expect(onUnload).toHaveBeenCalledOnce();
+  });
+
+  it('keeps profile, copy spool UUID and unassign reachable in the low-key footer', async () => {
+    const onUnassign = vi.fn();
+    await open(
+      <FilamentHoverCard
+        data={matte}
+        spoolman={{ enabled: true }}
+        inventory={{ assignedSpool: { id: 7, material: 'PLA', brand: null, color_name: null }, onUnassignSpool: onUnassign }}
+      >
+        <div>trigger</div>
+      </FilamentHoverCard>
+    );
+    expect(screen.getByText('PLA Basic')).toBeInTheDocument();
+    expect(screen.getByTitle('Copy spool UUID')).toBeInTheDocument();
+    fireEvent.click(screen.getByText(/unassign/i));
+    expect(onUnassign).toHaveBeenCalledOnce();
   });
 });
 

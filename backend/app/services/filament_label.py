@@ -55,6 +55,35 @@ def series_name(family: str | None, tray_info_idx: str | None) -> str:
     return BUILTIN_FILAMENT_NAMES.get(idx) or f"{material} {idx}".strip()
 
 
+def resolve_colour_name(color: str | None, tray_info_idx: str | None) -> str | None:
+    """The colour's name alone: the series' own name, else "Clear" for alpha 00, else None (no name).
+
+    ``resolve_color`` is this with the ``#RRGGBB`` hex as the fallback.
+    """
+    rgb, alpha = normalize_hex(color)
+    if not rgb:
+        return None
+    name = filament_data.colour_name(tray_info_idx, rgb, alpha)
+    if name:
+        return name
+    return CLEAR if alpha == "00" else None
+
+
+def colour_name_reason(color: str | None, tray_info_idx: str | None) -> str | None:
+    """Why ``resolve_colour_name`` has no name, or None when it has one (or there is no colour).
+
+    ``unknown_series``: the ID is empty or not in the series table. ``generic``: a known series that has
+    no colour rows (the Generic presets). ``not_listed``: a series with colour rows that does not list it.
+    """
+    rgb, _alpha = normalize_hex(color)
+    if not rgb or resolve_colour_name(color, tray_info_idx):
+        return None
+    idx = (tray_info_idx or "").strip()
+    if idx not in BUILTIN_FILAMENT_NAMES:
+        return "unknown_series"
+    return "not_listed" if filament_data.has_colours(idx) else "generic"
+
+
 def resolve_color(color: str | None, tray_info_idx: str | None) -> str:
     """Colour text: the series' own name for the colour, else "Clear" for alpha 00, else ``#RRGGBB``.
 
@@ -62,13 +91,10 @@ def resolve_color(color: str | None, tray_info_idx: str | None) -> str:
     read the same; the alpha only separates colours of one series that share those digits. A series' own
     name for an alpha-00 colour ("Nature") therefore beats the generic "Clear".
     """
-    rgb, alpha = normalize_hex(color)
+    rgb, _alpha = normalize_hex(color)
     if not rgb:
         return ""
-    name = filament_data.colour_name(tray_info_idx, rgb, alpha)
-    if name:
-        return name
-    return CLEAR if alpha == "00" else f"#{rgb.upper()}"
+    return resolve_colour_name(color, tray_info_idx) or f"#{rgb.upper()}"
 
 
 def resolve_label(family: str | None, tray_info_idx: str | None, color: str | None) -> str:

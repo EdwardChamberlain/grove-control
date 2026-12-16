@@ -5,11 +5,26 @@ import { useTranslation } from 'react-i18next';
 import { Droplets, Copy, Check, Settings2, Package, Unlink } from 'lucide-react';
 import { isLightColor } from '../utils/colors';
 
+/** Why the backend has no name for a colour (`colour_name_reason` on a tray). */
+export type ColourNameReason = 'generic' | 'unknown_series' | 'not_listed';
+
+/** Shared look of the slot action tiles (Configure, Re-read RFID, Load, Unload). */
+export const slotActionTileClass =
+  'flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-md px-1 py-1.5 text-center text-[10px] leading-tight font-medium text-white transition-colors hover:bg-bambu-dark-tertiary disabled:cursor-not-allowed disabled:text-bambu-gray/50 disabled:hover:bg-transparent';
+
 export interface FilamentData {
-  vendor: 'Bambu Lab' | 'Generic';
   profile: string;
-  colorName: string;
+  /** The series' own name for the colour, from the backend; null when it has none. */
+  colorName: string | null;
+  /** Why `colorName` is null; the card shows the hex and this reason instead of a name. */
+  colorReason?: ColourNameReason | null;
   colorHex: string | null;
+  /** Material family, from the tray ("PLA"). */
+  family: string;
+  /** Series name from the backend ("Bambu PLA Matte"). */
+  series: string;
+  /** Series (filament preset) ID, shown small beside the series name ("GFA01"). */
+  seriesId?: string | null;
   kFactor: string;
   fillLevel: number | null; // null = unknown
   trayUuid?: string | null; // Bambu Lab spool UUID for Spoolman linking
@@ -172,7 +187,26 @@ export function FilamentHoverCard({ data, children, disabled, className = '', sp
   };
 
   const colorHex = data.colorHex ? `#${data.colorHex.replace('#', '')}` : null;
+  // #RRGGBB for display; the tray reports RRGGBBAA
+  const displayHex = colorHex ? colorHex.slice(0, 7).toUpperCase() : null;
   const assignedRemainingWeight = inventory?.assignedSpool?.remainingWeightGrams ?? null;
+  const reasonText = data.colorName ? null : data.colorReason === 'generic'
+    ? t('ams.noColourGeneric')
+    : data.colorReason === 'unknown_series'
+      ? t('ams.noColourUnknownSeries')
+      : data.colorReason === 'not_listed'
+        ? t('ams.noColourNotListed')
+        : null;
+  // The spool row opens the assigned inventory spool, else the Spoolman-linked one. When both exist and
+  // differ, the second link moves to the footer so neither is lost.
+  const primarySpoolId = inventory?.assignedSpool?.id ?? spoolman?.linkedSpoolId ?? null;
+  const secondarySpoolId = inventory?.assignedSpool && spoolman?.linkedSpoolId && inventory.assignedSpool.id !== spoolman.linkedSpoolId
+    ? spoolman.linkedSpoolId
+    : null;
+  // A Spoolman-linked spool takes the spool row's button; assigning an inventory spool stays reachable here.
+  const showFooterAssign = !inventory?.assignedSpool && !!spoolman?.linkedSpoolId && !!inventory?.onAssignSpool;
+  const keyClass = 'text-[10px] uppercase tracking-wider text-bambu-gray font-medium';
+  const inlineButtonClass = 'shrink-0 flex items-center gap-1 px-2 py-0.5 text-[10px] font-medium rounded-md transition-colors bg-bambu-green/20 hover:bg-bambu-green/30 text-bambu-green';
 
   return (
     <div
@@ -205,68 +239,57 @@ export function FilamentHoverCard({ data, children, disabled, className = '', sp
         >
           {/* Card container */}
           <div className="
-            w-52 bg-bambu-dark-secondary border border-bambu-dark-tertiary
+            w-60 bg-bambu-dark-secondary border border-bambu-dark-tertiary
             rounded-lg shadow-xl overflow-hidden
             backdrop-blur-sm
           ">
-            {/* Color swatch header - the hero element */}
+            {/* Header strip in the tray colour: colour name (or hex plus a reason), hex underneath */}
             <div
-              className="h-12 relative overflow-hidden"
-              style={{
-                backgroundColor: colorHex || '#3d3d3d',
-              }}
+              data-testid="filament-card-header"
+              className="px-3 py-2.5"
+              style={{ backgroundColor: colorHex || '#3d3d3d' }}
             >
-              {/* Subtle gradient overlay for depth */}
-              <div className="absolute inset-0 bg-gradient-to-b from-white/10 to-transparent" />
-
-              {/* Color name on swatch */}
-              <div className={`
-                absolute inset-0 flex items-center justify-center
-                font-semibold text-sm tracking-wide
-                ${isLightColor(colorHex) ? 'text-black/80' : 'text-white/90'}
-              `}>
-                {data.colorName}
-              </div>
-
-              {/* Vendor badge - solid background for visibility on any color */}
-              <div className={`
-                absolute top-1.5 right-1.5 px-1.5 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider
-                ${data.vendor === 'Bambu Lab'
-                  ? 'bg-black/60 text-white'
-                  : 'bg-black/50 text-white/90'}
-              `}>
-                {data.vendor === 'Bambu Lab' ? 'BBL' : 'GEN'}
+              <div className={isLightColor(colorHex) ? 'text-black/80' : 'text-white/90'}>
+                <div className="text-base font-bold leading-tight break-words">
+                  {data.colorName ?? displayHex ?? '—'}
+                </div>
+                {data.colorName ? (
+                  displayHex && <div className="text-[10px] font-mono opacity-75">{displayHex}</div>
+                ) : reasonText && (
+                  <div className="text-[10px] opacity-75">{reasonText}</div>
+                )}
               </div>
             </div>
 
             {/* Details section */}
             <div className="p-3 space-y-2.5">
-              {/* Profile name */}
-              <div className="flex items-center justify-between">
-                <span className="text-[10px] uppercase tracking-wider text-bambu-gray font-medium">
-                  {t('ams.profile')}
-                </span>
-                <span className="text-xs text-white font-semibold truncate max-w-[120px]">
-                  {data.profile}
-                </span>
+              <div className="grid grid-cols-2 gap-2">
+                <div className="min-w-0">
+                  <div className={keyClass}>{t('ams.family')}</div>
+                  <div className="text-xs text-white font-semibold truncate">{data.family || '—'}</div>
+                </div>
+                <div className="min-w-0">
+                  <div className={keyClass}>{t('ams.kFactor')}</div>
+                  <div className="text-xs text-bambu-green font-mono font-bold">{data.kFactor}</div>
+                </div>
               </div>
 
-              {/* K Factor */}
-              <div className="flex items-center justify-between">
-                <span className="text-[10px] uppercase tracking-wider text-bambu-gray font-medium">
-                  {t('ams.kFactor')}
-                </span>
-                <span className="text-xs text-bambu-green font-mono font-bold">
-                  {data.kFactor}
-                </span>
+              <div>
+                <div className={keyClass}>{t('ams.series')}</div>
+                <div className="flex items-baseline gap-1.5 min-w-0">
+                  <span className="text-xs text-white font-bold truncate">{data.series || '—'}</span>
+                  {data.seriesId && (
+                    <span className="text-[10px] font-mono text-bambu-gray/70 shrink-0">{data.seriesId}</span>
+                  )}
+                </div>
               </div>
 
-              {/* Fill Level */}
+              {/* Remaining */}
               <div className="space-y-1">
                 <div className="flex items-center justify-between">
-                  <span className="text-[10px] uppercase tracking-wider text-bambu-gray font-medium flex items-center gap-1">
+                  <span className={`${keyClass} flex items-center gap-1`}>
                     <Droplets className="w-3 h-3" />
-                    {t('ams.fill')}
+                    {t('ams.remaining')}
                   </span>
                   <span className="text-xs text-white font-semibold flex items-center gap-1">
                     <span>{data.fillLevel !== null ? `${data.fillLevel}%` : '—'}</span>
@@ -275,7 +298,6 @@ export function FilamentHoverCard({ data, children, disabled, className = '', sp
                     )}
                   </span>
                 </div>
-                {/* Fill bar */}
                 <div className="h-1.5 bg-black/40 rounded-full overflow-hidden">
                   {data.fillLevel !== null ? (
                     <div
@@ -291,154 +313,145 @@ export function FilamentHoverCard({ data, children, disabled, className = '', sp
                 </div>
               </div>
 
-              {/* Spoolman section - only show if enabled */}
-              {spoolman?.enabled && (
-                <div className="pt-2 mt-2 border-t border-bambu-dark-tertiary space-y-2">
-                  {/* Tray UUID with copy button */}
-                  <div className="flex items-center justify-between">
-                    <span className="text-[10px] uppercase tracking-wider text-bambu-gray font-medium">
-                      {t('spoolman.spoolId')}
-                    </span>
-                    {data.trayUuid ? (
+              {/* Spool: the assigned spool and an inline Open in Inventory / Assign spool button.
+                  Shown for every vendor including Bambu Lab (#1133). */}
+              {(inventory || spoolman?.linkedSpoolId) && (
+                <div data-testid="filament-card-spool">
+                  <div className={keyClass}>{t('ams.spool')}</div>
+                  <div className="flex items-center justify-between gap-2 min-w-0">
+                    <div className="flex items-baseline gap-1.5 min-w-0">
+                      {inventory?.assignedSpool ? (
+                        <>
+                          <span className="text-xs text-white truncate">
+                            {inventory.assignedSpool.brand ? `${inventory.assignedSpool.brand} ` : ''}
+                            {inventory.assignedSpool.material}
+                            {inventory.assignedSpool.color_name ? ` - ${inventory.assignedSpool.color_name}` : ''}
+                          </span>
+                          <span className="text-[10px] font-mono text-bambu-gray shrink-0">#{inventory.assignedSpool.id}</span>
+                        </>
+                      ) : spoolman?.linkedSpoolId ? (
+                        <span className="text-[10px] font-mono text-bambu-gray">#{spoolman.linkedSpoolId}</span>
+                      ) : (
+                        <span className="text-xs text-bambu-gray">—</span>
+                      )}
+                    </div>
+                    {primarySpoolId ? (
                       <button
                         onClick={(e) => {
                           e.stopPropagation();
-                          handleCopyUuid();
+                          navigate(`/inventory?spool=${primarySpoolId}`);
                         }}
-                        className="flex items-center gap-1 text-xs text-bambu-gray hover:text-white transition-colors"
-                        title="Copy spool UUID"
-                      >
-                        <span className="font-mono text-[10px] truncate max-w-[80px]">
-                          {data.trayUuid.slice(0, 8)}...
-                        </span>
-                        {copied ? (
-                          <Check className="w-3 h-3 text-bambu-green" />
-                        ) : (
-                          <Copy className="w-3 h-3" />
-                        )}
-                      </button>
-                    ) : (
-                      <span className="text-[10px] text-bambu-gray">—</span>
-                    )}
-                  </div>
-
-                  {/* Open in inventory button (when already linked to a Spoolman spool) */}
-                  {spoolman.linkedSpoolId && (
-                    <>
-                      <button
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          navigate(`/inventory?spool=${spoolman.linkedSpoolId}`);
-                        }}
-                        className="w-full flex items-center justify-center gap-1.5 px-2 py-1.5 text-xs font-medium rounded transition-colors bg-bambu-green/20 hover:bg-bambu-green/30 text-bambu-green"
+                        className={inlineButtonClass}
                         title={t('inventory.openInInventory')}
                       >
-                        <Package className="w-3.5 h-3.5" />
+                        <Package className="w-3 h-3" />
                         {t('inventory.openInInventory')}
                       </button>
-
-                    </>
-                  )}
-
-                  {/* Link/Unlink action buttons intentionally NOT rendered
-                      here. The inventory section below already provides
-                      Assign/Unassign for slot-binding (the primary user
-                      flow in Spoolman mode). Showing the spoolman tag-link
-                      buttons in addition surfaced two red Unlink-icon
-                      buttons for what users perceive as the same action,
-                      regardless of whether the labels said "Unlink Spool"
-                      vs "Unassign Spool". Tag-linking remains available
-                      via dedicated UI (LinkSpoolModal can be opened from
-                      Spoolman settings / inventory page). */}
+                    ) : inventory?.onAssignSpool ? (
+                      <button
+                        onClick={inventory.isAssigned ? undefined : (e) => {
+                          e.stopPropagation();
+                          inventory.onAssignSpool?.();
+                        }}
+                        disabled={!!inventory.isAssigned}
+                        className={`${inlineButtonClass} ${inventory.isAssigned ? 'opacity-50 cursor-not-allowed' : ''}`}
+                      >
+                        <Package className="w-3 h-3" />
+                        {t('inventory.assignSpool')}
+                      </button>
+                    ) : null}
+                  </div>
                 </div>
               )}
 
-              {/* Inventory section — shown for every vendor including
-                  Bambu Lab (#1133). The earlier "non-Bambu only" gate
-                  prevented users from manually assigning a Bambu spool
-                  in inventory to an AMS slot when they didn't want to
-                  rescan a tag. */}
-              {inventory && (
-                <div className="pt-2 mt-2 border-t border-bambu-dark-tertiary space-y-2">
-                  {inventory.assignedSpool ? (
-                    <>
-                      <div className="flex items-center gap-1.5">
-                        <Package className="w-3 h-3 text-bambu-green" />
-                        <span className="text-[10px] uppercase tracking-wider text-bambu-gray font-medium">
-                          {t('inventory.assigned')}
-                        </span>
-                      </div>
-                      <div className="flex items-baseline gap-1.5 min-w-0 mb-1">
-                        <p className="text-xs text-white truncate">
-                          {inventory.assignedSpool.brand ? `${inventory.assignedSpool.brand} ` : ''}
-                          {inventory.assignedSpool.material}
-                          {inventory.assignedSpool.color_name ? ` - ${inventory.assignedSpool.color_name}` : ''}
-                        </p>
-                        <span className="text-[10px] font-mono text-bambu-gray shrink-0">#{inventory.assignedSpool.id}</span>
-                      </div>
-                      {(!spoolman?.linkedSpoolId || inventory.assignedSpool!.id !== spoolman.linkedSpoolId) && (
-                        <button
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            navigate(`/inventory?spool=${inventory.assignedSpool!.id}`);
-                          }}
-                          className="w-full flex items-center justify-center gap-1.5 px-2 py-1.5 text-xs font-medium rounded transition-colors bg-bambu-green/20 hover:bg-bambu-green/30 text-bambu-green"
-                          title={t('inventory.openInInventory')}
-                        >
-                          <Package className="w-3.5 h-3.5" />
-                          {t('inventory.openInInventory')}
-                        </button>
-                      )}
-                      {inventory.onUnassignSpool && (
-                        <button
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            inventory.onUnassignSpool?.();
-                          }}
-                          className="w-full flex items-center justify-center gap-1.5 px-2 py-1.5 text-xs font-medium rounded transition-colors bg-red-500/20 hover:bg-red-500/30 text-red-400"
-                        >
-                          <Unlink className="w-3.5 h-3.5" />
-                          {t('inventory.unassignSpool')}
-                        </button>
-                      )}
-                    </>
-                  ) : inventory.onAssignSpool ? (
+              {/* Four labelled controls */}
+              {(configureSlot?.enabled || actions) && (
+                <div className="flex gap-0.5 pt-2 border-t border-bambu-dark-tertiary" data-testid="filament-card-controls">
+                  {configureSlot?.enabled && (
                     <button
-                      onClick={inventory.isAssigned ? undefined : (e) => {
+                      onClick={(e) => {
                         e.stopPropagation();
-                        inventory.onAssignSpool?.();
+                        configureSlot.onConfigure?.();
                       }}
-                      disabled={!!inventory.isAssigned}
-                      className={`w-full flex items-center justify-center gap-1.5 px-2 py-1.5 text-xs font-medium rounded transition-colors bg-bambu-blue/20 text-bambu-blue ${
-                        inventory.isAssigned ? 'opacity-50 cursor-not-allowed' : 'hover:bg-bambu-blue/30'
-                      }`}
+                      className={slotActionTileClass}
+                      title={t('ams.configureSlot')}
                     >
-                      <Package className="w-3.5 h-3.5" />
+                      <Settings2 className="w-3.5 h-3.5" />
+                      {t('ams.configure')}
+                    </button>
+                  )}
+                  {actions}
+                </div>
+              )}
+
+              {/* Low-key extras, re-homed from the old card: profile, Spoolman tag, a second
+                  Open in Inventory link, and unassign. */}
+              {(data.profile || spoolman?.enabled || secondarySpoolId || showFooterAssign || inventory?.onUnassignSpool) && (
+                <div className="pt-2 border-t border-bambu-dark-tertiary space-y-1.5 text-[10px] text-bambu-gray">
+                  {data.profile && (
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="uppercase tracking-wider font-medium">{t('ams.profile')}</span>
+                      <span className="truncate max-w-[130px] text-white/80">{data.profile}</span>
+                    </div>
+                  )}
+                  {spoolman?.enabled && (
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="uppercase tracking-wider font-medium">{t('spoolman.spoolId')}</span>
+                      {data.trayUuid ? (
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleCopyUuid();
+                          }}
+                          className="flex items-center gap-1 hover:text-white transition-colors"
+                          title="Copy spool UUID"
+                        >
+                          <span className="font-mono truncate max-w-[80px]">{data.trayUuid.slice(0, 8)}...</span>
+                          {copied ? <Check className="w-3 h-3 text-bambu-green" /> : <Copy className="w-3 h-3" />}
+                        </button>
+                      ) : (
+                        <span>—</span>
+                      )}
+                    </div>
+                  )}
+                  {secondarySpoolId && (
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        navigate(`/inventory?spool=${secondarySpoolId}`);
+                      }}
+                      className="flex items-center gap-1 hover:text-white transition-colors"
+                      title={t('inventory.openInInventory')}
+                    >
+                      <Package className="w-3 h-3" />
+                      {t('inventory.openInInventory')}
+                    </button>
+                  )}
+                  {showFooterAssign && (
+                    <button
+                      onClick={inventory!.isAssigned ? undefined : (e) => {
+                        e.stopPropagation();
+                        inventory!.onAssignSpool?.();
+                      }}
+                      disabled={!!inventory!.isAssigned}
+                      className={`flex items-center gap-1 hover:text-white transition-colors ${inventory!.isAssigned ? 'opacity-50 cursor-not-allowed' : ''}`}
+                    >
+                      <Package className="w-3 h-3" />
                       {t('inventory.assignSpool')}
                     </button>
-                  ) : null}
-                </div>
-              )}
-
-              {/* Configure slot section - always show if enabled */}
-              {configureSlot?.enabled && (
-                <div className={`${spoolman?.enabled && data.trayUuid ? '' : 'pt-2 mt-2 border-t border-bambu-dark-tertiary'}`}>
-                  <button
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      configureSlot.onConfigure?.();
-                    }}
-                    className="w-full flex items-center justify-center gap-1.5 px-2 py-1.5 text-xs font-medium rounded transition-colors bg-bambu-blue/20 hover:bg-bambu-blue/30 text-bambu-blue"
-                    title={t('ams.configureSlot')}
-                  >
-                    <Settings2 className="w-3.5 h-3.5" />
-                    {t('ams.configure')}
-                  </button>
-                </div>
-              )}
-              {actions && (
-                <div className="pt-2 mt-2 border-t border-bambu-dark-tertiary space-y-1">
-                  {actions}
+                  )}
+                  {inventory?.assignedSpool && inventory.onUnassignSpool && (
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        inventory.onUnassignSpool?.();
+                      }}
+                      className="flex items-center gap-1 text-red-400 hover:text-red-300 transition-colors"
+                    >
+                      <Unlink className="w-3 h-3" />
+                      {t('inventory.unassignSpool')}
+                    </button>
+                  )}
                 </div>
               )}
             </div>
@@ -620,7 +633,7 @@ export function EmptySlotHoverCard({ children, className = '', configureSlot, on
                   </button>
                 )}
                 {actions && (
-                  <div className="pt-1 mt-1 border-t border-bambu-dark-tertiary space-y-1">
+                  <div className="pt-1 mt-1 border-t border-bambu-dark-tertiary flex gap-0.5">
                     {actions}
                   </div>
                 )}

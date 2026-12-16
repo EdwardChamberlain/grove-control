@@ -4152,6 +4152,50 @@ class TestPrinterStatusTrayLabel:
 
     @pytest.mark.asyncio
     @pytest.mark.integration
+    async def test_trays_carry_series_and_colour_name(self, async_client: AsyncClient, printer_factory):
+        """Matte white is Ivory White and Basic white is Jade White; generic, unknown and empty trays have no name."""
+        from backend.app.services.bambu_mqtt import PrinterState
+
+        printer = await printer_factory()
+        state = PrinterState()
+        state.connected = True
+        state.state = "IDLE"
+        state.raw_data = {
+            "ams": [
+                {
+                    "id": 0,
+                    "tray": [
+                        {"id": 0, "tray_type": "PLA", "tray_info_idx": "GFA01", "tray_color": "FFFFFFFF"},
+                        {"id": 1, "tray_type": "PLA", "tray_info_idx": "GFA00", "tray_color": "FFFFFFFF"},
+                        {"id": 2, "tray_type": "PLA", "tray_info_idx": "GFL99", "tray_color": "123456FF"},
+                        {"id": 3, "tray_type": "PETG", "tray_info_idx": "GFX99", "tray_color": "123456FF"},
+                    ],
+                },
+                {"id": 1, "tray": [{"id": 0, "tray_type": "", "tray_color": "00000000"}, {"id": 1}]},
+            ],
+            "vt_tray": [{"id": 254, "tray_type": "PLA", "tray_info_idx": "GFA01", "tray_color": "FFFFFFFF"}],
+        }
+        with patch("backend.app.api.routes.printers.printer_manager") as mock_pm:
+            mock_pm.get_status.return_value = state
+            mock_pm.is_awaiting_plate_clear.return_value = False
+            response = await async_client.get(f"/api/v1/printers/{printer.id}/status")
+
+        assert response.status_code == 200
+        body = response.json()
+        got = [(t["series"], t["colour_name"], t["colour_name_reason"]) for t in body["ams"][0]["tray"]]
+        assert got == [
+            ("Bambu PLA Matte", "Ivory White", None),
+            ("Bambu PLA Basic", "Jade White", None),
+            ("Generic PLA", None, "generic"),
+            ("PETG GFX99", None, "unknown_series"),
+        ]
+        empty = body["ams"][1]["tray"]
+        assert [(t["series"], t["colour_name"], t["colour_name_reason"]) for t in empty] == [("", None, None)] * 2
+        vt = body["vt_tray"][0]
+        assert (vt["series"], vt["colour_name"]) == ("Bambu PLA Matte", "Ivory White")
+
+    @pytest.mark.asyncio
+    @pytest.mark.integration
     async def test_cloud_preset_cache_is_not_a_label_layer(self, async_client: AsyncClient, printer_factory):
         """The process-wide cloud name cache is not per user, so it never names a tray."""
         from backend.app.api.routes import cloud
