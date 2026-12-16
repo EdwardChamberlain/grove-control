@@ -4505,6 +4505,7 @@ export default {
     family: 'Aile',
     series: 'Seri',
     spool: 'Makara',
+    unknownSeries: 'Bilinmeyen seri',
     noColourGeneric: 'Genel seri için renk adı yok',
     noColourUnknownSeries: 'Seri kimliği tablomuzda yok',
     noColourNotListed: 'Bu seri bu rengi listelemiyor',

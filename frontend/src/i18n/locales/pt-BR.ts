@@ -4516,6 +4516,7 @@ export default {
     family: 'Família',
     series: 'Série',
     spool: 'Carretel',
+    unknownSeries: 'Série desconhecida',
     noColourGeneric: 'Sem nome de cor para a série genérica',
     noColourUnknownSeries: 'ID da série não está na nossa tabela',
     noColourNotListed: 'Esta série não lista esta cor',

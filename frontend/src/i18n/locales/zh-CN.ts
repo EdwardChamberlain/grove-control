@@ -4515,6 +4515,7 @@ export default {
     family: '系列族',
     series: '系列',
     spool: '线轴',
+    unknownSeries: '未知系列',
     noColourGeneric: '通用系列没有颜色名称',
     noColourUnknownSeries: '系列 ID 不在我们的表中',
     noColourNotListed: '该系列未列出此颜色',

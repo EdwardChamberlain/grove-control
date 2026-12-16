@@ -4528,6 +4528,7 @@ export default {
     family: 'Familie',
     series: 'Serie',
     spool: 'Spule',
+    unknownSeries: 'Unbekannte Serie',
     noColourGeneric: 'Kein Farbname für generische Serie',
     noColourUnknownSeries: 'Serien-ID nicht in unserer Tabelle',
     noColourNotListed: 'Diese Serie führt diese Farbe nicht auf',

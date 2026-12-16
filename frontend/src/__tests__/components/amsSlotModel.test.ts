@@ -165,6 +165,24 @@ describe('resolveAmsSlotModel backend names (#457)', () => {
   });
 });
 
+describe('resolveAmsSlotModel profile (#457)', () => {
+  it('uses the tray sub-brand as the profile, as the old card did, not just the material', () => {
+    const model = resolveAmsSlotModel({
+      ...baseArgs,
+      tray: makeTray({ tray_type: 'PLA', tray_sub_brands: 'PLA Matte' }),
+    });
+    expect(model.filamentData?.profile).toBe('PLA Matte');
+  });
+
+  it('falls back to the material when there is no sub-brand', () => {
+    const model = resolveAmsSlotModel({
+      ...baseArgs,
+      tray: makeTray({ tray_type: 'PETG', tray_sub_brands: null }),
+    });
+    expect(model.filamentData?.profile).toBe('PETG');
+  });
+});
+
 describe('buildAmsInventoryConfig', () => {
   it('provides the same assigned spool and unassign action to every view', () => {
     const spool = makeSpool();
