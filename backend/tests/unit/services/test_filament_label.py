@@ -234,6 +234,8 @@ def test_colour_name_and_reason(idx, color, name, reason):
         ("", "", "", "", None, None),
         ("", "", "FFFFFFFF", "", None, None),
         ("PLA", "GFA01", "", "Bambu PLA Matte", None, None),
+        # An unlisted ID is reported as unknown even with no colour (job slots, matches and available filaments).
+        ("PLA", "P1234", "", "PLA P1234", None, "unknown_series"),
     ],
 )
 def test_label_fields_split_the_label_into_series_and_colour_name(family, idx, color, series, colour_name, reason):
@@ -250,15 +252,18 @@ def test_requirements_carry_label_series_and_colour_name():
         {"slot_id": 1, "type": "PLA", "color": "#FFFFFF", "tray_info_idx": "GFA01"},
         {"slot_id": 2, "type": "PLA", "color": "#FFFFFF", "tray_info_idx": "GFA00"},
         {"slot_id": 3, "type": "PETG", "color": "#123456"},
+        {"slot_id": 4, "type": "PLA", "color": "", "tray_info_idx": "P1234"},
     ]
     add_labels_to_requirements(filaments)
     assert [(f["series"], f["colour_name"], f["colour_name_reason"]) for f in filaments] == [
         ("Bambu PLA Matte", "Ivory White", None),
         ("Bambu PLA Basic", "Jade White", None),
         ("PETG", None, "unknown_series"),
+        ("PLA P1234", None, "unknown_series"),
     ]
     assert [f["label"] for f in filaments] == [
         "Bambu PLA Matte Ivory White",
         "Bambu PLA Basic Jade White",
         "PETG #123456",
+        "PLA P1234",
     ]
