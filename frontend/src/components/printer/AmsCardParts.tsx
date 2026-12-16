@@ -160,16 +160,16 @@ export function AmsSlotActions({
     <>
       {includeRfid && (
         <button type="button" className={actionClass} onClick={onRefresh} disabled={isPrinting || isRefreshing || !canReadRfid} title={isPrinting ? t('printers.bedJog.disabledWhilePrinting') : !canReadRfid ? t('printers.permission.noAmsRfid') : undefined}>
-          <RefreshCw className={`h-3.5 w-3.5 ${isRefreshing ? 'animate-spin' : ''}`} />
+          <RefreshCw className={`h-3 w-3 ${isRefreshing ? 'animate-spin' : ''}`} />
           {t('printers.rfid.reread')}
         </button>
       )}
       <button type="button" className={actionClass} onClick={onLoad} disabled={isPrinting || !canControl} title={isPrinting ? t('printers.bedJog.disabledWhilePrinting') : !canControl ? t('printers.permission.noControl') : undefined}>
-        <LogIn className="h-3.5 w-3.5" />
+        <LogIn className="h-3 w-3" />
         {t('printers.ams.load')}
       </button>
       <button type="button" className={actionClass} onClick={onUnload} disabled={isPrinting || !canControl} title={isPrinting ? t('printers.bedJog.disabledWhilePrinting') : !canControl ? t('printers.permission.noControl') : undefined}>
-        <LogOut className="h-3.5 w-3.5" />
+        <LogOut className="h-3 w-3" />
         {t('printers.ams.unload')}
       </button>
     </>

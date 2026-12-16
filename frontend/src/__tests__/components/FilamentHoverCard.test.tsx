@@ -4,6 +4,12 @@
  */
 
 import { afterEach, describe, it, expect, vi, beforeEach } from 'vitest';
+
+const navigateMock = vi.hoisted(() => vi.fn());
+vi.mock('react-router-dom', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('react-router-dom')>()),
+  useNavigate: () => navigateMock,
+}));
 import { render, screen, fireEvent, waitFor } from '../utils';
 import { FilamentHoverCard, EmptySlotHoverCard } from '../../components/FilamentHoverCard';
 import { AmsSlotActions } from '../../components/printer/AmsCardParts';
@@ -21,6 +27,7 @@ const baseFilamentData = {
 };
 
 afterEach(() => {
+  navigateMock.mockClear();
   vi.useRealTimers();
 });
 
@@ -387,6 +394,10 @@ describe('FilamentHoverCard layout A (#457)', () => {
       </FilamentHoverCard>
     );
     expect(screen.getByTestId('filament-card-header')).toHaveTextContent('Series ID not in our table');
+    // The bold series text is "Unknown series" with the raw ID muted beside it, so the ID is not shown twice.
+    expect(screen.getByText('Unknown series')).toBeInTheDocument();
+    expect(screen.queryByText('PETG GFX99')).not.toBeInTheDocument();
+    expect(screen.getAllByText('GFX99')).toHaveLength(1);
   });
 
   it('shows a reason when the series does not list the colour', async () => {
@@ -424,6 +435,7 @@ describe('FilamentHoverCard layout A (#457)', () => {
     expect(screen.getByText('#7')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /assign spool/i })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Open in Inventory' }));
+    expect(navigateMock).toHaveBeenCalledWith('/inventory?spool=7');
   });
 
   it('shows Assign spool inline when no spool is assigned and fires it', async () => {
@@ -462,6 +474,154 @@ describe('FilamentHoverCard layout A (#457)', () => {
     expect(onRefresh).toHaveBeenCalledOnce();
     expect(onLoad).toHaveBeenCalledOnce();
     expect(onUnload).toHaveBeenCalledOnce();
+  });
+
+  it('lays the four controls out as a 2x2 grid', async () => {
+    await open(
+      <FilamentHoverCard
+        data={matte}
+        configureSlot={{ enabled: true, onConfigure: vi.fn() }}
+        actions={<AmsSlotActions isPrinting={false} canReadRfid canControl onRefresh={vi.fn()} onLoad={vi.fn()} onUnload={vi.fn()} />}
+      >
+        <div>trigger</div>
+      </FilamentHoverCard>
+    );
+    const controls = screen.getByTestId('filament-card-controls');
+    expect(controls).toHaveClass('grid', 'grid-cols-2');
+    expect(controls.querySelectorAll('button')).toHaveLength(4);
+  });
+
+  it('keeps the printing and permission gates on the card controls', async () => {
+    await open(
+      <FilamentHoverCard
+        data={matte}
+        actions={<AmsSlotActions isPrinting canReadRfid={false} canControl onRefresh={vi.fn()} onLoad={vi.fn()} onUnload={vi.fn()} />}
+      >
+        <div>trigger</div>
+      </FilamentHoverCard>
+    );
+    expect(screen.getByRole('button', { name: 'Re-read RFID' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Load' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Unload' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Load' })).toHaveAttribute('title');
+  });
+
+  it('footer: opens the second inventory link when Spoolman and inventory point to different spools', async () => {
+    await open(
+      <FilamentHoverCard
+        data={matte}
+        spoolman={{ enabled: true, linkedSpoolId: 99 }}
+        inventory={{ assignedSpool: { id: 7, material: 'PLA', brand: null, color_name: null } }}
+      >
+        <div>trigger</div>
+      </FilamentHoverCard>
+    );
+    const links = screen.getAllByRole('button', { name: 'Open in Inventory' });
+    expect(links).toHaveLength(2);
+    fireEvent.click(links[0]);
+    expect(navigateMock).toHaveBeenLastCalledWith('/inventory?spool=7');
+    fireEvent.click(links[1]);
+    expect(navigateMock).toHaveBeenLastCalledWith('/inventory?spool=99');
+  });
+
+  it('footer: keeps Assign spool reachable when a Spoolman link holds the Spool row button', async () => {
+    const onAssign = vi.fn();
+    await open(
+      <FilamentHoverCard
+        data={matte}
+        spoolman={{ enabled: true, linkedSpoolId: 99 }}
+        inventory={{ assignedSpool: null, onAssignSpool: onAssign }}
+      >
+        <div>trigger</div>
+      </FilamentHoverCard>
+    );
+    fireEvent.click(screen.getByRole('button', { name: /assign spool/i }));
+    expect(onAssign).toHaveBeenCalledOnce();
+    expect(screen.getAllByRole('button', { name: 'Open in Inventory' })).toHaveLength(1);
+  });
+
+  it('footer: Assign spool stays disabled when the slot is already assigned (isAssigned)', async () => {
+    await open(
+      <FilamentHoverCard
+        data={matte}
+        spoolman={{ enabled: true, linkedSpoolId: 99 }}
+        inventory={{ assignedSpool: null, onAssignSpool: vi.fn(), isAssigned: true }}
+      >
+        <div>trigger</div>
+      </FilamentHoverCard>
+    );
+    expect(screen.getByRole('button', { name: /assign spool/i })).toBeDisabled();
+  });
+
+  it('Spool row: a Spoolman-only link shows its id and opens it', async () => {
+    await open(
+      <FilamentHoverCard data={matte} spoolman={{ enabled: true, linkedSpoolId: 99 }}>
+        <div>trigger</div>
+      </FilamentHoverCard>
+    );
+    expect(screen.getByText('#99')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Open in Inventory' }));
+    expect(navigateMock).toHaveBeenCalledWith('/inventory?spool=99');
+  });
+
+  it('Spool row: inventory without an assign handler shows a dash and no button', async () => {
+    await open(
+      <FilamentHoverCard data={matte} inventory={{ assignedSpool: null }}>
+        <div>trigger</div>
+      </FilamentHoverCard>
+    );
+    const row = screen.getByTestId('filament-card-spool');
+    expect(row).toHaveTextContent('—');
+    expect(row.querySelectorAll('button')).toHaveLength(0);
+  });
+
+  it('footer: shows the profile name it was given (sub-brand, not just the material)', async () => {
+    await open(
+      <FilamentHoverCard data={{ ...matte, profile: 'PLA Matte' }}>
+        <div>trigger</div>
+      </FilamentHoverCard>
+    );
+    expect(screen.getByText('Profile')).toBeInTheDocument();
+    expect(screen.getByText('PLA Matte')).toBeInTheDocument();
+  });
+
+  it('orders the card: header, family, series, remaining, spool, profile, controls, then footer extras', async () => {
+    await open(
+      <FilamentHoverCard
+        data={{ ...matte, profile: 'PLA Matte' }}
+        spoolman={{ enabled: true }}
+        configureSlot={{ enabled: true, onConfigure: vi.fn() }}
+        inventory={{ assignedSpool: { id: 7, material: 'PLA', brand: null, color_name: null }, onUnassignSpool: vi.fn() }}
+      >
+        <div>trigger</div>
+      </FilamentHoverCard>
+    );
+    const order = [
+      screen.getByText('Family'),
+      screen.getByText('Series'),
+      screen.getByText('Remaining'),
+      screen.getByTestId('filament-card-spool'),
+      screen.getByTestId('filament-card-profile'),
+      screen.getByTestId('filament-card-controls'),
+      screen.getByTitle('Copy spool UUID'),
+    ];
+    for (let i = 0; i < order.length - 1; i++) {
+      expect(order[i].compareDocumentPosition(order[i + 1]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    }
+  });
+
+  it('gives the action buttons and the inline spool button a visible border', async () => {
+    await open(
+      <FilamentHoverCard
+        data={matte}
+        configureSlot={{ enabled: true, onConfigure: vi.fn() }}
+        inventory={{ assignedSpool: null, onAssignSpool: vi.fn() }}
+      >
+        <div>trigger</div>
+      </FilamentHoverCard>
+    );
+    expect(screen.getByRole('button', { name: 'Configure' })).toHaveClass('border');
+    expect(screen.getByRole('button', { name: /assign spool/i })).toHaveClass('border');
   });
 
   it('keeps profile, copy spool UUID and unassign reachable in the low-key footer', async () => {

@@ -4304,6 +4304,7 @@ export default {
     family: '계열',
     series: '시리즈',
     spool: '스풀',
+    unknownSeries: '알 수 없는 시리즈',
     noColourGeneric: '일반 시리즈에는 색상 이름이 없습니다',
     noColourUnknownSeries: '시리즈 ID가 테이블에 없습니다',
     noColourNotListed: '이 시리즈에 없는 색상입니다',

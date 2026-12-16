@@ -10,7 +10,7 @@ export type ColourNameReason = 'generic' | 'unknown_series' | 'not_listed';
 
 /** Shared look of the slot action tiles (Configure, Re-read RFID, Load, Unload). */
 export const slotActionTileClass =
-  'flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-md px-1 py-1.5 text-center text-[10px] leading-tight font-medium text-white transition-colors hover:bg-bambu-dark-tertiary disabled:cursor-not-allowed disabled:text-bambu-gray/50 disabled:hover:bg-transparent';
+  'flex min-w-0 items-center justify-center gap-1 rounded-md px-1 py-1.5 text-center text-xs leading-tight font-medium break-words text-white border border-bambu-dark-tertiary bg-bambu-dark/50 transition-colors hover:bg-bambu-dark-tertiary disabled:cursor-not-allowed disabled:text-bambu-gray/50 disabled:hover:bg-bambu-dark/50';
 
 export interface FilamentData {
   profile: string;
@@ -206,7 +206,7 @@ export function FilamentHoverCard({ data, children, disabled, className = '', sp
   // A Spoolman-linked spool takes the spool row's button; assigning an inventory spool stays reachable here.
   const showFooterAssign = !inventory?.assignedSpool && !!spoolman?.linkedSpoolId && !!inventory?.onAssignSpool;
   const keyClass = 'text-[10px] uppercase tracking-wider text-bambu-gray font-medium';
-  const inlineButtonClass = 'shrink-0 flex items-center gap-1 px-2 py-0.5 text-[10px] font-medium rounded-md transition-colors bg-bambu-green/20 hover:bg-bambu-green/30 text-bambu-green';
+  const inlineButtonClass = 'shrink-0 flex items-center gap-1 px-2 py-0.5 text-[10px] font-medium rounded-md transition-colors border border-bambu-green/40 bg-bambu-green/15 hover:bg-bambu-green/25 text-bambu-green';
 
   return (
     <div
@@ -239,31 +239,31 @@ export function FilamentHoverCard({ data, children, disabled, className = '', sp
         >
           {/* Card container */}
           <div className="
-            w-60 bg-bambu-dark-secondary border border-bambu-dark-tertiary
+            w-64 bg-bambu-dark-secondary border border-bambu-dark-tertiary
             rounded-lg shadow-xl overflow-hidden
             backdrop-blur-sm
           ">
             {/* Header strip in the tray colour: colour name (or hex plus a reason), hex underneath */}
             <div
               data-testid="filament-card-header"
-              className="px-3 py-2.5"
+              className="px-3.5 py-3 min-h-[3.75rem] flex flex-col justify-center border-b border-bambu-dark-tertiary"
               style={{ backgroundColor: colorHex || '#3d3d3d' }}
             >
-              <div className={isLightColor(colorHex) ? 'text-black/80' : 'text-white/90'}>
-                <div className="text-base font-bold leading-tight break-words">
+              <div className={`text-left ${isLightColor(colorHex) ? 'text-black/80' : 'text-white/90'}`}>
+                <div className="text-[17px] font-bold leading-tight break-words">
                   {data.colorName ?? displayHex ?? '—'}
                 </div>
                 {data.colorName ? (
-                  displayHex && <div className="text-[10px] font-mono opacity-75">{displayHex}</div>
+                  displayHex && <div className="mt-0.5 text-[10px] leading-tight font-mono opacity-75">{displayHex}</div>
                 ) : reasonText && (
-                  <div className="text-[10px] opacity-75">{reasonText}</div>
+                  <div className="mt-0.5 text-[10px] leading-tight opacity-75">{reasonText}</div>
                 )}
               </div>
             </div>
 
             {/* Details section */}
-            <div className="p-3 space-y-2.5">
-              <div className="grid grid-cols-2 gap-2">
+            <div className="divide-y divide-bambu-dark-tertiary">
+              <div className="grid grid-cols-2 gap-2 px-3 py-2.5">
                 <div className="min-w-0">
                   <div className={keyClass}>{t('ams.family')}</div>
                   <div className="text-xs text-white font-semibold truncate">{data.family || '—'}</div>
@@ -274,10 +274,12 @@ export function FilamentHoverCard({ data, children, disabled, className = '', sp
                 </div>
               </div>
 
-              <div>
+              <div className="px-3 py-2.5">
                 <div className={keyClass}>{t('ams.series')}</div>
                 <div className="flex items-baseline gap-1.5 min-w-0">
-                  <span className="text-xs text-white font-bold truncate">{data.series || '—'}</span>
+                  <span className="text-xs text-white font-bold truncate">
+                    {data.colorReason === 'unknown_series' ? t('ams.unknownSeries') : data.series || '—'}
+                  </span>
                   {data.seriesId && (
                     <span className="text-[10px] font-mono text-bambu-gray/70 shrink-0">{data.seriesId}</span>
                   )}
@@ -285,7 +287,7 @@ export function FilamentHoverCard({ data, children, disabled, className = '', sp
               </div>
 
               {/* Remaining */}
-              <div className="space-y-1">
+              <div className="space-y-1 px-3 py-2.5">
                 <div className="flex items-center justify-between">
                   <span className={`${keyClass} flex items-center gap-1`}>
                     <Droplets className="w-3 h-3" />
@@ -316,7 +318,7 @@ export function FilamentHoverCard({ data, children, disabled, className = '', sp
               {/* Spool: the assigned spool and an inline Open in Inventory / Assign spool button.
                   Shown for every vendor including Bambu Lab (#1133). */}
               {(inventory || spoolman?.linkedSpoolId) && (
-                <div data-testid="filament-card-spool">
+                <div data-testid="filament-card-spool" className="px-3 py-2.5">
                   <div className={keyClass}>{t('ams.spool')}</div>
                   <div className="flex items-center justify-between gap-2 min-w-0">
                     <div className="flex items-baseline gap-1.5 min-w-0">
@@ -364,9 +366,17 @@ export function FilamentHoverCard({ data, children, disabled, className = '', sp
                 </div>
               )}
 
+              {/* Profile (slot preset, spool profile or sub-brand), directly below the Spool row */}
+              {data.profile && (
+                <div data-testid="filament-card-profile" className="flex items-center justify-between gap-2 px-3 py-2.5">
+                  <span className={keyClass}>{t('ams.profile')}</span>
+                  <span className="truncate max-w-[130px] text-xs text-white font-semibold">{data.profile}</span>
+                </div>
+              )}
+
               {/* Four labelled controls */}
               {(configureSlot?.enabled || actions) && (
-                <div className="flex gap-0.5 pt-2 border-t border-bambu-dark-tertiary" data-testid="filament-card-controls">
+                <div className="grid grid-cols-2 gap-1.5 p-3" data-testid="filament-card-controls">
                   {configureSlot?.enabled && (
                     <button
                       onClick={(e) => {
@@ -376,7 +386,7 @@ export function FilamentHoverCard({ data, children, disabled, className = '', sp
                       className={slotActionTileClass}
                       title={t('ams.configureSlot')}
                     >
-                      <Settings2 className="w-3.5 h-3.5" />
+                      <Settings2 className="w-3 h-3" />
                       {t('ams.configure')}
                     </button>
                   )}
@@ -386,14 +396,8 @@ export function FilamentHoverCard({ data, children, disabled, className = '', sp
 
               {/* Low-key extras, re-homed from the old card: profile, Spoolman tag, a second
                   Open in Inventory link, and unassign. */}
-              {(data.profile || spoolman?.enabled || secondarySpoolId || showFooterAssign || inventory?.onUnassignSpool) && (
-                <div className="pt-2 border-t border-bambu-dark-tertiary space-y-1.5 text-[10px] text-bambu-gray">
-                  {data.profile && (
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="uppercase tracking-wider font-medium">{t('ams.profile')}</span>
-                      <span className="truncate max-w-[130px] text-white/80">{data.profile}</span>
-                    </div>
-                  )}
+              {(spoolman?.enabled || secondarySpoolId || showFooterAssign || inventory?.onUnassignSpool) && (
+                <div className="px-3 py-2.5 space-y-1.5 text-[10px] text-bambu-gray">
                   {spoolman?.enabled && (
                     <div className="flex items-center justify-between gap-2">
                       <span className="uppercase tracking-wider font-medium">{t('spoolman.spoolId')}</span>
@@ -633,7 +637,7 @@ export function EmptySlotHoverCard({ children, className = '', configureSlot, on
                   </button>
                 )}
                 {actions && (
-                  <div className="pt-1 mt-1 border-t border-bambu-dark-tertiary flex gap-0.5">
+                  <div className="pt-1 mt-1 border-t border-bambu-dark-tertiary grid grid-cols-2 gap-1">
                     {actions}
                   </div>
                 )}

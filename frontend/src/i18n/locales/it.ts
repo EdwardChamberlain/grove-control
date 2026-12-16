@@ -4516,6 +4516,7 @@ export default {
     family: 'Famiglia',
     series: 'Serie',
     spool: 'Bobina',
+    unknownSeries: 'Serie sconosciuta',
     noColourGeneric: 'Nessun nome colore per la serie generica',
     noColourUnknownSeries: 'ID serie non presente nella nostra tabella',
     noColourNotListed: 'Questa serie non elenca questo colore',

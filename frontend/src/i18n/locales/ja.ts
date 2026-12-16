@@ -4528,6 +4528,7 @@ export default {
     family: 'ファミリー',
     series: 'シリーズ',
     spool: 'スプール',
+    unknownSeries: '不明なシリーズ',
     noColourGeneric: '汎用シリーズには色名がありません',
     noColourUnknownSeries: 'シリーズIDがテーブルにありません',
     noColourNotListed: 'このシリーズにはこの色が登録されていません',
