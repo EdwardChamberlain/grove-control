@@ -1,13 +1,14 @@
+import { useRef } from 'react';
 import { useQueries } from '@tanstack/react-query';
 import { api } from '../api/client';
-import type { FilamentMatchRequest, FilamentMatchResponse } from '../api/client';
+import type { FilamentMatchRequest, FilamentMatchTray } from '../api/client';
 import { useDebouncedValue } from './useDebouncedValue';
 
 /** Wait this long after the last change before asking the backend again. */
 const MATCH_DEBOUNCE_MS = 250;
 
 export type MatchSlotInput = NonNullable<FilamentMatchRequest['slots']>[number];
-export type MatchedTray = NonNullable<FilamentMatchResponse['slots'][number]['tray']>;
+export type MatchedTray = FilamentMatchTray;
 
 /** The two per-slot checks a user can turn off. */
 export interface SlotChecksValue {
@@ -76,6 +77,11 @@ export interface FilamentMatchResult {
   id: number;
   /** The tray each slot would use, or null when no tray passes its checks. */
   trayBySlot: Map<number, MatchedTray | null>;
+  /**
+   * The trays a manual pick may offer for each slot, by the matcher's own pin rule. The tray picker
+   * lists exactly these. Kept while the next answer loads, so the picker does not empty on every pick.
+   */
+  eligibleBySlot: Map<number, MatchedTray[]>;
   isLoading: boolean;
   isError: boolean;
 }
@@ -88,6 +94,7 @@ export interface FilamentMatchResult {
  */
 export function useFilamentMatches(inputs: FilamentMatchInput[]): FilamentMatchResult[] {
   const debounced = useDebouncedValue(inputs, MATCH_DEBOUNCE_MS);
+  const lastEligible = useRef(new Map<number, Map<number, MatchedTray[]>>());
   const queries = useQueries({
     queries: debounced.map(({ request, statusKey }) => ({
       queryKey: ['filament-match', request, statusKey ?? ''],
@@ -100,9 +107,13 @@ export function useFilamentMatches(inputs: FilamentMatchInput[]): FilamentMatchR
   return debounced.map((input, index) => {
     const query = queries[index];
     const data = input.request && query ? query.data : undefined;
+    if (data) {
+      lastEligible.current.set(input.id, new Map(data.slots.map((slot) => [slot.slot_id, slot.eligible_trays])));
+    }
     return {
       id: input.id,
       trayBySlot: new Map((data?.slots ?? []).map((slot) => [slot.slot_id, slot.tray])),
+      eligibleBySlot: lastEligible.current.get(input.id) ?? new Map<number, MatchedTray[]>(),
       isLoading: query?.isFetching ?? false,
       isError: query?.isError ?? false,
     };
@@ -115,6 +126,7 @@ export function useFilamentMatch(input: FilamentMatchInput): FilamentMatchResult
 
 const NO_MATCH: Omit<FilamentMatchResult, 'id'> = {
   trayBySlot: new Map(),
+  eligibleBySlot: new Map(),
   isLoading: false,
   isError: false,
 };

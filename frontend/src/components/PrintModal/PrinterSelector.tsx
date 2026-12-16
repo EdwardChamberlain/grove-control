@@ -14,7 +14,6 @@ import { Spinner } from '../Spinner';
 import { effectiveState, isPlateClearTracked } from '../../utils/printerStatus';
 import { api, type PrinterStatus } from '../../api/client';
 import { isGcodeCompatible } from '../../utils/printer';
-import { filterFilamentsByNozzle, canonicalFilamentType } from '../../utils/amsHelpers';
 import type { PrinterSelectorProps, AssignmentMode } from './types';
 import type { PrinterMappingResult, PerPrinterConfig } from '../../hooks/useMultiPrinterFilamentMapping';
 import type { FilamentRequirement } from '../../hooks/useFilamentMapping';
@@ -128,14 +127,10 @@ function InlineMappingEditor({
           requiredTitle={`${req.label || req.type} - ${req.color}`}
           value={loaded ? String(loaded.globalTrayId) : ''}
           emptyLabel={t('printModal.selectFilamentSlot')}
-          options={filterFilamentsByNozzle(printerResult.loadedFilaments, req.nozzle_id)
-            .filter((filament) =>
-              canonicalFilamentType(filament.type) === canonicalFilamentType(req.type)
-            )
-            .map((filament) => ({
-              value: String(filament.globalTrayId),
-              label: `${filament.label}: ${filament.trayLabel || filament.traySubBrands || filament.type}`,
-            }))}
+          options={(printerResult.eligibleBySlot.get(req.slot_id || 0) ?? []).map((tray) => ({
+            value: String(tray.global_tray_id),
+            label: `${printerResult.loadedFilaments.find((f) => f.globalTrayId === tray.global_tray_id)?.label ?? tray.global_tray_id}: ${tray.label}`,
+          }))}
           onChange={(value) => handleSlotChange(req.slot_id || 0, value)}
           isManual={isManual}
           selectTitle={isManual ? t('printModal.manuallySelected') : t('printModal.automaticallyMatched')}

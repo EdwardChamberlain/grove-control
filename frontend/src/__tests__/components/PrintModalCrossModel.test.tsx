@@ -25,11 +25,18 @@ const CANDIDATES = [
  *  The dropdown only ever offers the slot's own material (overriding PLA with
  *  PETG is not a colour choice), so the spool that proves the union works has
  *  to be a PLA the X1C does not have. */
+const basicWhite = {
+  type: 'PLA', color: '#FFFFFF', tray_info_idx: 'GFA00', tray_sub_brands: 'PLA Basic', extruder_id: null,
+  label: 'Bambu PLA Basic Jade White', series: 'Bambu PLA Basic', colour_name: 'Jade White', eligible_slot_ids: [1],
+};
 const BY_MODEL: Record<string, Array<Record<string, unknown>>> = {
-  X1C: [{ type: 'PLA', color: '#FFFFFF', tray_info_idx: 'GFA00', tray_sub_brands: 'PLA Basic', extruder_id: null }],
+  X1C: [basicWhite],
   H2D: [
-    { type: 'PLA', color: '#FFFFFF', tray_info_idx: 'GFA00', tray_sub_brands: 'PLA Basic', extruder_id: null },
-    { type: 'PLA', color: '#00FF00', tray_info_idx: 'GFA01', tray_sub_brands: 'PLA Matte', extruder_id: null },
+    basicWhite,
+    {
+      type: 'PLA', color: '#00FF00', tray_info_idx: 'GFA01', tray_sub_brands: 'PLA Matte', extruder_id: null,
+      label: 'Bambu PLA Matte Grass Green', series: 'Bambu PLA Matte', colour_name: 'Grass Green', eligible_slot_ids: [1],
+    },
   ],
 };
 
@@ -99,8 +106,8 @@ describe('PrintModal cross-model mode', () => {
     // can land there, and choosing it simply narrows which candidates match.
     await waitFor(() => {
       const options = screen.getAllByRole('option').map((o) => o.textContent ?? '');
-      expect(options.some((o) => o.includes('PLA Matte'))).toBe(true);
-      expect(options.some((o) => o.includes('PLA Basic'))).toBe(true);
+      expect(options).toContain('Bambu PLA Matte Grass Green');
+      expect(options).toContain('Bambu PLA Basic Jade White');
     });
   });
 

@@ -29,11 +29,17 @@ afterEach(() => {
   cleanup();
 });
 
+/** A tray as the backend names it in a preview response. */
+const tray = (id: number, label: string) => ({
+  global_tray_id: id, label, series: '', colour_name: '', color: '#FFFFFF', tray_info_idx: '', extruder_id: null,
+});
+
 /** A preview response in which every listed slot uses the given tray. */
 const previewWith = (...trayIds: number[]) => ({
   slots: trayIds.map((id, index) => ({
     slot_id: index + 1,
-    tray: { global_tray_id: id, label: 'PLA', color: '#FFFFFF', tray_info_idx: 'GFA00', extruder_id: null },
+    tray: { ...tray(id, 'PLA'), color: '#FFFFFF', tray_info_idx: 'GFA00' },
+    eligible_trays: [tray(id, 'PLA')],
   })),
   ams_mapping: trayIds,
 });
@@ -95,7 +101,11 @@ describe('useFilamentMatch', () => {
   const response = {
     slots: [{
       slot_id: 1,
-      tray: { global_tray_id: 2, label: 'PLA Matte Ivory White', color: '#FFFFF0', tray_info_idx: 'GFA01', extruder_id: null },
+      tray: {
+        global_tray_id: 2, label: 'Bambu PLA Matte Ivory White', series: 'Bambu PLA Matte', colour_name: 'Ivory White',
+        color: '#FFFFF0', tray_info_idx: 'GFA01', extruder_id: null,
+      },
+      eligible_trays: [tray(2, 'Bambu PLA Matte Ivory White'), tray(3, 'Bambu PLA Basic Jade White')],
     }],
     ams_mapping: [2],
   };
@@ -111,14 +121,47 @@ describe('useFilamentMatch', () => {
     const { result } = renderHook(() => useFilamentMatch({ id: 1, request }), { wrapper: makeWrapper() });
 
     await waitFor(() => expect(trayOf(result.current)).toBe(2));
-    expect(result.current.trayBySlot.get(1)?.label).toBe('PLA Matte Ivory White');
+    expect(result.current.trayBySlot.get(1)?.label).toBe('Bambu PLA Matte Ivory White');
+    expect(result.current.trayBySlot.get(1)?.colour_name).toBe('Ivory White');
     expect(bodies).toEqual([request]);
+  });
+
+  it('returns the trays a pin may offer per slot, as the backend listed them', async () => {
+    server.use(http.post('/api/v1/queue/filament-match', () => HttpResponse.json(response)));
+    const { result } = renderHook(() => useFilamentMatch({ id: 1, request }), { wrapper: makeWrapper() });
+
+    await waitFor(() => expect(result.current.eligibleBySlot.has(1)).toBe(true));
+    expect(result.current.eligibleBySlot.get(1)?.map((t) => t.global_tray_id)).toEqual([2, 3]);
+  });
+
+  it('keeps the last eligible trays while the next answer loads, so a picker does not empty on every pick', async () => {
+    let release: () => void = () => {};
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    let calls = 0;
+    server.use(
+      http.post('/api/v1/queue/filament-match', async () => {
+        calls += 1;
+        if (calls > 1) await gate;
+        return HttpResponse.json(response);
+      }),
+    );
+    const { result, rerender } = renderHook(({ statusKey }) => useFilamentMatch({ id: 1, request, statusKey }), {
+      wrapper: makeWrapper(),
+      initialProps: { statusKey: 'a' },
+    });
+    await waitFor(() => expect(result.current.eligibleBySlot.get(1)).toHaveLength(2));
+
+    rerender({ statusKey: 'b' });
+    await waitFor(() => expect(calls).toBe(2));
+    expect(result.current.trayBySlot.size).toBe(0);  // the new answer has not arrived
+    expect(result.current.eligibleBySlot.get(1)).toHaveLength(2);
+    release();
   });
 
   it('keeps a slot with no passing tray as null', async () => {
     server.use(
       http.post('/api/v1/queue/filament-match', () =>
-        HttpResponse.json({ slots: [{ slot_id: 1, tray: null }], ams_mapping: [-1] })),
+        HttpResponse.json({ slots: [{ slot_id: 1, tray: null, eligible_trays: [] }], ams_mapping: [-1] })),
     );
     const { result } = renderHook(() => useFilamentMatch({ id: 1, request }), { wrapper: makeWrapper() });
 
@@ -134,6 +177,7 @@ describe('useFilamentMatch', () => {
     await new Promise((resolve) => setTimeout(resolve, 400));
     expect(calls).toBe(0);
     expect(result.current.trayBySlot.size).toBe(0);
+    expect(result.current.eligibleBySlot.size).toBe(0);
   });
 
   it('reports an error and no tray when the preview fails', async () => {

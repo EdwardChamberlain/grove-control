@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Palette, RefreshCw, ChevronDown, ChevronUp } from 'lucide-react';
 import { api } from '../../api/client';
 import { buildLoadedFilaments } from '../../hooks/useFilamentMapping';
-import { canonicalFilamentType, getGlobalTrayId } from '../../utils/amsHelpers';
+import { getGlobalTrayId } from '../../utils/amsHelpers';
 import { ReactSelect } from '../ToolbarControls';
 import { FilamentSlotsTable } from './FilamentSlotsTable';
 import type { FilamentMappingProps } from './types';
@@ -12,8 +12,9 @@ import type { FilamentMappingProps } from './types';
 /**
  * Filament mapping table: one row per sliced filament, with the tray to use
  * and the per-slot Match Series / Match Colour checks. Which tray a slot
- * would get is decided by the backend matcher and passed in as `trayBySlot`;
- * picking a tray by hand skips both checks for that slot.
+ * would get is decided by the backend matcher and passed in as `trayBySlot`,
+ * and the trays a hand pick may offer as `eligibleBySlot`; picking a tray by
+ * hand skips both checks for that slot.
  */
 export function FilamentMapping({
   printerId,
@@ -23,6 +24,7 @@ export function FilamentMapping({
   slotChecks,
   onSlotChecksChange,
   trayBySlot,
+  eligibleBySlot,
   matchError = false,
   currencySymbol,
   defaultCostPerKg,
@@ -193,23 +195,24 @@ export function FilamentMapping({
               const slotId = req.slot_id ?? 0;
               const name = req.label || req.type;
               const isManual = manualMappings[slotId] !== undefined;
-              const options = loadedFilaments
-                .filter((filament) => canonicalFilamentType(filament.type) === canonicalFilamentType(req.type))
-                .map((filament) => {
-                  const remainingWeight = trayRemainingWeightMap.get(filament.globalTrayId);
+              const options = (eligibleBySlot.get(slotId) ?? [])
+                .map((tray) => {
+                  const filament = loadedFilaments.find((f) => f.globalTrayId === tray.global_tray_id);
+                  const globalTrayId = tray.global_tray_id;
+                  const remainingWeight = trayRemainingWeightMap.get(globalTrayId);
                   const remainingLabel = remainingWeight != null
                     ? t('printModal.slotRemainingShort', {
                         grams: remainingWeight,
                         defaultValue: ` - ${remainingWeight}g left`,
                       })
                     : '';
-                  const ftsTargetExtruder = ftsInstalled ? ftsExtruderForSlot(filament.globalTrayId) : null;
+                  const ftsTargetExtruder = ftsInstalled ? ftsExtruderForSlot(globalTrayId) : null;
                   const ftsBadge = ftsTargetExtruder == null
                     ? ''
                     : ` [${ftsTargetExtruder === 1 ? t('printModal.leftNozzle') : t('printModal.rightNozzle')}]`;
                   return {
-                    value: String(filament.globalTrayId),
-                    label: `${filament.label}: ${filament.trayLabel || filament.traySubBrands || filament.type}${remainingLabel}${ftsBadge}`,
+                    value: String(globalTrayId),
+                    label: `${filament?.label ?? globalTrayId}: ${tray.label}${remainingLabel}${ftsBadge}`,
                   };
                 });
               return (

@@ -1,6 +1,5 @@
-import { getColorName } from '../utils/colors';
 import { normalizeColor, formatSlotLabel, getGlobalTrayId } from '../utils/amsHelpers';
-import type { PrinterStatus } from '../api/client';
+import type { ColourNameReason, PrinterStatus } from '../api/client';
 
 /**
  * Build loaded filaments list from printer status (non-hook version).
@@ -32,7 +31,6 @@ export function buildLoadedFilaments(printerStatus: PrinterStatus | undefined): 
         filaments.push({
           type: tray.tray_type,
           color,
-          colorName: getColorName(color),
           amsId: amsUnit.id,
           trayId: tray.id,
           isHt,
@@ -58,7 +56,6 @@ export function buildLoadedFilaments(printerStatus: PrinterStatus | undefined): 
       filaments.push({
         type: extTray.tray_type,
         color,
-        colorName: getColorName(color),
         amsId: -1,
         trayId: trayId - 254,
         isHt: false,
@@ -83,7 +80,6 @@ export function buildLoadedFilaments(printerStatus: PrinterStatus | undefined): 
 export interface LoadedFilament {
   type: string;
   color: string;
-  colorName: string;
   amsId: number;
   trayId: number;
   isHt: boolean;
@@ -112,8 +108,13 @@ export interface FilamentRequirement {
   used_grams: number;
   /** Unique spool identifier from slicing (e.g., "GFA00", "P4d64437") */
   tray_info_idx?: string;
-  /** Display name from the shared label resolver (e.g. "PLA Matte Ivory White") */
+  /** Display name from the shared label resolver (e.g. "Bambu PLA Matte Ivory White") */
   label?: string;
+  /** The series part of the label (e.g. "Bambu PLA Matte") */
+  series?: string;
+  /** The colour part of the label (e.g. "Ivory White"): the series' own name for it, else a hex */
+  colour_name?: string | null;
+  colour_name_reason?: ColourNameReason | null;
   /** Target nozzle for dual-nozzle printers (0=right, 1=left) */
   nozzle_id?: number;
 }

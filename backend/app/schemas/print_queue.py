@@ -52,6 +52,8 @@ class FilamentOverride(BaseModel):
     slot_id: int = Field(gt=0)
     type: str = Field(min_length=1)
     color: str = Field(min_length=1)
+    # Accepted from older clients and ignored: a name is never taken from the client or stored, since
+    # colours are named only by the shared lookup (services/filament_label), by series.
     color_name: str | None = None
     # Kept deliberately untyped at the HTTP boundary so the queue service can
     # preserve its established 400 response for invalid values (rather than
@@ -95,7 +97,10 @@ class FilamentMatchRequest(BaseModel):
 
 class FilamentMatchTray(BaseModel):
     global_tray_id: int
-    label: str
+    label: str  # "{series} {colour name}", from services/filament_label.label_fields
+    series: str = ""
+    colour_name: str | None = None  # the series' own name for the colour; None when it has none
+    colour_name_reason: Literal["generic", "unknown_series", "not_listed"] | None = None
     color: str  # #RRGGBB, or #RRGGBBAA when the printer reports an alpha byte
     tray_info_idx: str
     extruder_id: int | None = None
@@ -104,6 +109,9 @@ class FilamentMatchTray(BaseModel):
 class FilamentMatchSlotResult(BaseModel):
     slot_id: int
     tray: FilamentMatchTray | None = None  # None when no tray passes the slot's checks
+    # The trays a manual pin may offer for this slot, from the matcher's pin rule: the slot's material
+    # family. The tray picker lists exactly these.
+    eligible_trays: list[FilamentMatchTray] = []
 
 
 class FilamentMatchResponse(BaseModel):

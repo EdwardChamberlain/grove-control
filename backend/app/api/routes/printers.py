@@ -55,7 +55,7 @@ from backend.app.services.bambu_ftp import (
     get_storage_info_async,
     list_files_async,
 )
-from backend.app.services.filament_label import colour_name_reason, resolve_colour_name, resolve_label, series_name
+from backend.app.services.filament_label import label_fields
 from backend.app.services.printer_diagnostic import run_connection_diagnostic
 from backend.app.services.printer_manager import (
     drying_screen_only,
@@ -201,13 +201,32 @@ async def list_usb_cameras(
 async def get_available_filaments(
     model: str = Query(..., description="Target printer model"),
     location: str | None = Query(None, description="Optional location filter"),
+    slot: list[str] = Query(
+        default=[],
+        description="Job slots to rate each filament against, as 'slot_id:material[:nozzle_id]' (repeatable)",
+    ),
     _=RequirePermissionIfAuthEnabled(Permission.QUEUE_CREATE),
     db: AsyncSession = Depends(get_db),
 ):
     """Get deduplicated list of filaments loaded across all active printers of a given model.
 
-    Used by the frontend to offer filament override options for model-based queue assignment.
+    Used by the frontend to offer filament override options for model-based queue assignment. Each
+    filament carries its display strings (``label``, ``series``, ``colour_name``) and
+    ``eligible_slot_ids``: the ``slot`` values it may be offered for, by the matcher's own rule
+    (``filament_matcher.eligible_trays_on_nozzle``). The frontend renders both and compares nothing itself.
     """
+    from backend.app.services.filament_matcher import JobSlot, eligible_trays_on_nozzle
+
+    job_slots: list[JobSlot] = []
+    for raw in slot:
+        slot_id, _sep, rest = raw.partition(":")
+        material, _sep, nozzle = rest.partition(":")
+        if not slot_id.strip().isdigit() or not material.strip() or (nozzle and not nozzle.strip().isdigit()):
+            raise HTTPException(400, f"Invalid slot '{raw}': expected 'slot_id:material[:nozzle_id]'")
+        job_slots.append(
+            JobSlot(slot_id=int(slot_id), type=material.strip(), nozzle_id=int(nozzle) if nozzle else None)
+        )
+
     from backend.app.utils.printer_models import normalize_printer_model, normalize_printer_model_id
 
     # Normalize model name
@@ -298,6 +317,12 @@ async def get_available_filaments(
                         "extruder_id": extruder_id,
                     }
                 )
+
+    for filament in filaments:
+        filament.update(label_fields(filament["type"], filament["tray_info_idx"], filament["color"]))
+        filament["eligible_slot_ids"] = [
+            job_slot.slot_id for job_slot in job_slots if eligible_trays_on_nozzle(job_slot, [filament])
+        ]
 
     return filaments
 
@@ -698,11 +723,8 @@ async def get_printer_status(
     # Display label per tray.
     all_trays = [t for unit in ams_units for t in unit.tray] + vt_tray
     for tray in all_trays:
-        tray.label = resolve_label(tray.tray_type, tray.tray_info_idx, tray.tray_color)
-        tray.series = series_name(tray.tray_type, tray.tray_info_idx)
-        if tray.series:  # an empty tray has no series, so no colour name either
-            tray.colour_name = resolve_colour_name(tray.tray_color, tray.tray_info_idx)
-            tray.colour_name_reason = colour_name_reason(tray.tray_color, tray.tray_info_idx)
+        for field, value in label_fields(tray.tray_type, tray.tray_info_idx, tray.tray_color).items():
+            setattr(tray, field, value)
 
     # Convert nozzle info to response format
     nozzles = [

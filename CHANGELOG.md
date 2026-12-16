@@ -8,6 +8,17 @@
   (with its series ID), Remaining (renamed from Fill) and the assigned spool with Open in Inventory or Assign
   spool beside it, and Configure, Re-read RFID, Load and Unload sit in one labelled row. The BBL badge is gone.
   The printer status API adds `series`, `colour_name` and `colour_name_reason` to each tray.
+- Print dialog: filament names and tray choices now come only from the backend (#458). This is a behaviour-neutral
+  refactor except that names now come from the series-aware lookup. The sliced filaments, the loaded trays,
+  the matched tray and the "Filament to use" lists (single printer, several printers and model-based
+  assignment) show the backend's `label`, `series` and `colour_name`, so the same white reads "Bambu PLA Matte
+  Ivory White" or "Bambu PLA Basic Jade White" by series, never a guess from the hex. `GET .../filament-requirements`,
+  `POST /queue/filament-match` and `GET /printers/available-filaments` send the new fields. The manual pick
+  lists exactly the trays the matcher honours a pin to (the slot's material), returned as `eligible_trays` by
+  `POST /queue/filament-match` and as `eligible_slot_ids` by `GET /printers/available-filaments` (which now
+  takes repeatable `slot=<id>:<material>[:<nozzle>]` parameters). The multi-printer editor now lists trays
+  on either nozzle like the single-printer one. The queue no longer stores a client-supplied `color_name` on a
+  slot (nothing read it); an older client may still send it.
 - BREAKING, Filament labels: series and colour names now come from shipped data files instead of the
   colour catalogue (#455). Bambu Lab names come from a trimmed copy of Bambu Studio's Bambu tables (with a script to refresh it,
   and OrcaSlicer as an optional second source), and the

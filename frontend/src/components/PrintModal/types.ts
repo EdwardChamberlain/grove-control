@@ -1,4 +1,4 @@
-import type { PrintQueueItem, Printer, CalibrationMode } from '../../api/client';
+import type { PrintQueueItem, Printer, CalibrationMode, ColourNameReason } from '../../api/client';
 import type { VariantCandidate } from './VariantCandidates';
 import type { MatchedTray, SlotChecksValue } from '../../hooks/useFilamentMatch';
 
@@ -227,6 +227,11 @@ export interface FilamentReqsData {
     tray_info_idx?: string;
     /** Display name "{series name} {colour name}" from the shared label resolver, e.g. "Bambu PLA Matte Ivory White". */
     label?: string;
+    /** The series part of the label, e.g. "Bambu PLA Matte". */
+    series?: string;
+    /** The colour part of the label, e.g. "Ivory White". */
+    colour_name?: string | null;
+    colour_name_reason?: ColourNameReason | null;
   }>;
 }
 
@@ -246,6 +251,8 @@ export interface FilamentMappingProps {
   onSlotChecksChange: (slotId: number, change: Partial<SlotChecksValue>) => void;
   /** The tray the backend matcher picks for each slot, null when none passes. */
   trayBySlot: Map<number, MatchedTray | null>;
+  /** The trays a manual pick may offer for each slot, by the matcher's pin rule: the picker lists exactly these. */
+  eligibleBySlot: Map<number, MatchedTray[]>;
   /** The backend preview failed; the panel says matching is unavailable. */
   matchError?: boolean;
 }
