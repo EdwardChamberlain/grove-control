@@ -205,6 +205,10 @@ export function FilamentHoverCard({ data, children, disabled, className = '', sp
     : null;
   // A Spoolman-linked spool takes the spool row's button; assigning an inventory spool stays reachable here.
   const showFooterAssign = !inventory?.assignedSpool && !!spoolman?.linkedSpoolId && !!inventory?.onAssignSpool;
+  const assignedSpoolName = inventory?.assignedSpool
+    ? `${inventory.assignedSpool.brand ? `${inventory.assignedSpool.brand} ` : ''}${inventory.assignedSpool.material}${inventory.assignedSpool.color_name ? ` - ${inventory.assignedSpool.color_name}` : ''}`
+    : '';
+  const primarySpoolName = inventory?.assignedSpool ? assignedSpoolName : `#${primarySpoolId}`;
   const keyClass = 'text-[10px] uppercase tracking-wider text-bambu-gray font-medium';
   const inlineButtonClass = 'shrink-0 flex items-center gap-1 px-2 py-0.5 text-[10px] font-medium rounded-md transition-colors border border-bambu-green/40 bg-bambu-green/15 hover:bg-bambu-green/25 text-bambu-green';
 
@@ -315,41 +319,36 @@ export function FilamentHoverCard({ data, children, disabled, className = '', sp
                 </div>
               </div>
 
-              {/* Spool: the assigned spool and an inline Open in Inventory / Assign spool button.
+              {/* Spool: the assigned spool (its name opens it in Inventory) and an inline Assign spool button.
                   Shown for every vendor including Bambu Lab (#1133). */}
               {(inventory || spoolman?.linkedSpoolId) && (
                 <div data-testid="filament-card-spool" className="px-3 py-2.5">
                   <div className={keyClass}>{t('ams.spool')}</div>
                   <div className="flex items-center justify-between gap-2 min-w-0">
                     <div className="flex items-baseline gap-1.5 min-w-0">
-                      {inventory?.assignedSpool ? (
+                      {primarySpoolId ? (
                         <>
-                          <span className="text-xs text-white truncate">
-                            {inventory.assignedSpool.brand ? `${inventory.assignedSpool.brand} ` : ''}
-                            {inventory.assignedSpool.material}
-                            {inventory.assignedSpool.color_name ? ` - ${inventory.assignedSpool.color_name}` : ''}
-                          </span>
-                          <span className="text-[10px] font-mono text-bambu-gray shrink-0">#{inventory.assignedSpool.id}</span>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              navigate(`/inventory?spool=${primarySpoolId}`);
+                            }}
+                            className="min-w-0 truncate text-left text-xs text-white cursor-pointer hover:text-bambu-green hover:underline focus-visible:underline focus-visible:outline-none"
+                            title={`${primarySpoolName} — ${t('inventory.openInInventory')}`}
+                            aria-label={`${t('inventory.openInInventory')}: ${primarySpoolName}`}
+                          >
+                            {inventory?.assignedSpool ? assignedSpoolName : `#${primarySpoolId}`}
+                          </button>
+                          {inventory?.assignedSpool && (
+                            <span className="text-[10px] font-mono text-bambu-gray shrink-0">#{inventory.assignedSpool.id}</span>
+                          )}
                         </>
-                      ) : spoolman?.linkedSpoolId ? (
-                        <span className="text-[10px] font-mono text-bambu-gray">#{spoolman.linkedSpoolId}</span>
                       ) : (
                         <span className="text-xs text-bambu-gray">—</span>
                       )}
                     </div>
-                    {primarySpoolId ? (
-                      <button
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          navigate(`/inventory?spool=${primarySpoolId}`);
-                        }}
-                        className={inlineButtonClass}
-                        title={t('inventory.openInInventory')}
-                      >
-                        <Package className="w-3 h-3" />
-                        {t('inventory.openInInventory')}
-                      </button>
-                    ) : inventory?.onAssignSpool ? (
+                    {primarySpoolId ? null : inventory?.onAssignSpool ? (
                       <button
                         onClick={inventory.isAssigned ? undefined : (e) => {
                           e.stopPropagation();
@@ -425,10 +424,10 @@ export function FilamentHoverCard({ data, children, disabled, className = '', sp
                         navigate(`/inventory?spool=${secondarySpoolId}`);
                       }}
                       className="flex items-center gap-1 hover:text-white transition-colors"
-                      title={t('inventory.openInInventory')}
+                      title={`${t('inventory.openInInventory')}: #${secondarySpoolId}`}
                     >
                       <Package className="w-3 h-3" />
-                      {t('inventory.openInInventory')}
+                      {t('inventory.openInInventory')}: #{secondarySpoolId}
                     </button>
                   )}
                   {showFooterAssign && (
