@@ -359,6 +359,47 @@ describe('useWebSocket hook', () => {
       vi.unstubAllGlobals();
     });
 
+    it('keeps the tray colour name and series after a printer_status push over the REST status (#457)', async () => {
+      vi.useFakeTimers();
+      vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => {
+        cb(0);
+        return 0;
+      });
+      const { useWebSocket } = await import('../../hooks/useWebSocket');
+      const named = (remain: number) => ({
+        id: 0, tray_color: 'F7F3F0FF', tray_type: 'PLA', tray_info_idx: 'GFA07', remain,
+        label: 'Bambu PLA Marble White Marble', series: 'Bambu PLA Marble',
+        colour_name: 'White Marble', colour_name_reason: null,
+      });
+      // REST-loaded status, then a push as the backend now builds it (same naming fields on every tray)
+      queryClient.setQueryDefaults(['printerStatus'], { gcTime: Infinity }); // no observer here, keep the entry
+      queryClient.setQueryData(['printerStatus', 1], { state: 'IDLE', ams: [{ id: 0, tray: [named(80)] }] });
+
+      renderHook(() => useWebSocket(), { wrapper: createWrapper(queryClient) });
+      const ws = await waitForWs();
+      act(() => { ws.open(); });
+      act(() => {
+        ws.simulateMessage({
+          type: 'printer_status',
+          printer_id: 1,
+          data: { state: 'RUNNING', ams: [{ id: 0, tray: [named(79)] }] },
+        });
+      });
+      await act(async () => { vi.advanceTimersByTime(300); });
+
+      const cached = queryClient.getQueryData(['printerStatus', 1]) as {
+        state: string;
+        ams: { tray: { remain: number; series: string; colour_name: string | null }[] }[];
+      };
+      expect(cached.state).toBe('RUNNING');
+      expect(cached.ams[0].tray[0].remain).toBe(79);
+      expect(cached.ams[0].tray[0].series).toBe('Bambu PLA Marble');
+      expect(cached.ams[0].tray[0].colour_name).toBe('White Marble');
+
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+    });
+
     it('invalidates archives on archive_created message', async () => {
       vi.useFakeTimers();
       vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => {

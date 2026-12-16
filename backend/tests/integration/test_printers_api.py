@@ -4198,6 +4198,49 @@ class TestPrinterStatusTrayLabel:
 
     @pytest.mark.asyncio
     @pytest.mark.integration
+    async def test_rest_and_websocket_carry_identical_tray_names(self, async_client: AsyncClient, printer_factory):
+        """The same trays through the REST route and the WebSocket dict give identical naming fields.
+
+        The frontend shallow-merges a push over the REST status, so any field only REST has is lost.
+        """
+        from backend.app.services.bambu_mqtt import PrinterState
+        from backend.app.services.printer_manager import printer_state_to_dict
+
+        printer = await printer_factory()
+        state = PrinterState()
+        state.connected = True
+        state.state = "IDLE"
+        state.raw_data = {
+            "ams": [
+                {
+                    "id": 0,
+                    "tray": [
+                        {"id": 0, "tray_type": "PLA", "tray_info_idx": "GFA07", "tray_color": "F7F3F0FF"},
+                        {"id": 1, "tray_type": "PLA", "tray_info_idx": "GFL99", "tray_color": "123456FF"},
+                        {"id": 2, "tray_type": "PETG", "tray_info_idx": "GFX99", "tray_color": "123456FF"},
+                        {"id": 3},
+                    ],
+                }
+            ],
+            "vt_tray": [{"id": 254, "tray_type": "PLA", "tray_info_idx": "GFA01", "tray_color": "FFFFFFFF"}],
+        }
+        with patch("backend.app.api.routes.printers.printer_manager") as mock_pm:
+            mock_pm.get_status.return_value = state
+            mock_pm.is_awaiting_plate_clear.return_value = False
+            rest = (await async_client.get(f"/api/v1/printers/{printer.id}/status")).json()
+        ws = printer_state_to_dict(state)
+
+        keys = ("label", "series", "colour_name", "colour_name_reason")
+
+        def pick(trays):
+            return [{k: t[k] for k in keys} for t in trays]
+
+        assert pick(rest["ams"][0]["tray"]) == pick(ws["ams"][0]["tray"])
+        assert pick(rest["vt_tray"]) == pick(ws["vt_tray"])
+        assert rest["ams"][0]["tray"][0]["colour_name"] == "White Marble"
+
+    @pytest.mark.asyncio
+    @pytest.mark.integration
     async def test_cloud_preset_cache_is_not_a_label_layer(self, async_client: AsyncClient, printer_factory):
         """The process-wide cloud name cache is not per user, so it never names a tray."""
         from backend.app.api.routes import cloud

@@ -112,6 +112,24 @@ def resolve_label(family: str | None, tray_info_idx: str | None, color: str | No
     return " ".join(part for part in (name, resolve_color(color, tray_info_idx)) if part)
 
 
+def label_fields(family: str | None, tray_info_idx: str | None, color: str | None) -> dict:
+    """The display fields for a filament: ``label``, ``series``, ``colour_name`` and ``colour_name_reason``.
+
+    ``label`` is ``resolve_label``. ``series`` is the series name alone, and ``colour_name`` the series' own
+    name for the colour (``resolve_colour_name``): None when it has none, with ``colour_name_reason`` saying
+    why. An empty tray has no series, so no colour name either. Every emitter of tray data (the REST status,
+    the WebSocket push) gets these from here, so the frontend renders them and never names a colour.
+    """
+    series = series_name(family, tray_info_idx)
+    named = bool(series)
+    return {
+        "label": resolve_label(family, tray_info_idx, color),
+        "series": series,
+        "colour_name": resolve_colour_name(color, tray_info_idx) if named else None,
+        "colour_name_reason": colour_name_reason(color, tray_info_idx) if named else None,
+    }
+
+
 def add_labels_to_requirements(filaments: list[dict]) -> None:
     """Set ``label`` on each 3MF filament requirement dict, in place."""
     for f in filaments:
