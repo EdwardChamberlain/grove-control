@@ -1685,7 +1685,10 @@ describe('PrintModal', () => {
         // have both arrived before saving.
         await waitFor(() => expect(assignmentRequests).toBeGreaterThanOrEqual(2));
         await user.click(await screen.findByRole('button', { name: /filament mapping/i }));
-        await user.click(await screen.findByRole('combobox', { name: /Filament to use for PLA/i }));
+        const picker = await screen.findByRole('combobox', { name: /Filament to use for PLA/i });
+        // The picker is disabled until the backend has listed the trays it may offer.
+        await waitFor(() => expect(picker).toBeEnabled());
+        await user.click(picker);
         await user.click(await screen.findByRole('option', { name: /50g left/i }));
         await user.click(screen.getByRole('button', { name: /save/i }));
 

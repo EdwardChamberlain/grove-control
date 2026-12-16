@@ -65,6 +65,18 @@ export function buildMatchSlots(
   });
 }
 
+/** What the eligible trays depend on: printer, file, plate and slot IDs (not the picks or the checks). */
+function eligibleSignature(request: FilamentMatchRequest | null): string {
+  if (!request) return '';
+  return JSON.stringify([
+    request.printer_id,
+    request.archive_id ?? null,
+    request.library_file_id ?? null,
+    request.plate_id ?? null,
+    (request.slots ?? []).map((slot) => slot.slot_id).sort((a, b) => a - b),
+  ]);
+}
+
 export interface FilamentMatchInput {
   /** Caller's key for this request (the printer ID), echoed in the result. */
   id: number;
@@ -79,7 +91,8 @@ export interface FilamentMatchResult {
   trayBySlot: Map<number, MatchedTray | null>;
   /**
    * The trays a manual pick may offer for each slot, by the matcher's own pin rule. The tray picker
-   * lists exactly these. Kept while the next answer loads, so the picker does not empty on every pick.
+   * lists exactly these. Kept while the next answer loads for the same printer, file, plate and slots, so
+   * the picker does not empty on every pick; dropped as soon as any of those change or there is no request.
    */
   eligibleBySlot: Map<number, MatchedTray[]>;
   isLoading: boolean;
@@ -94,7 +107,7 @@ export interface FilamentMatchResult {
  */
 export function useFilamentMatches(inputs: FilamentMatchInput[]): FilamentMatchResult[] {
   const debounced = useDebouncedValue(inputs, MATCH_DEBOUNCE_MS);
-  const lastEligible = useRef(new Map<number, Map<number, MatchedTray[]>>());
+  const lastEligible = useRef(new Map<number, { signature: string; bySlot: Map<number, MatchedTray[]> }>());
   const queries = useQueries({
     queries: debounced.map(({ request, statusKey }) => ({
       queryKey: ['filament-match', request, statusKey ?? ''],
@@ -107,13 +120,22 @@ export function useFilamentMatches(inputs: FilamentMatchInput[]): FilamentMatchR
   return debounced.map((input, index) => {
     const query = queries[index];
     const data = input.request && query ? query.data : undefined;
-    if (data) {
-      lastEligible.current.set(input.id, new Map(data.slots.map((slot) => [slot.slot_id, slot.eligible_trays])));
+    // The eligible trays depend on the printer, the file, the plate and the slots, not on the picks or
+    // checks, so they are only carried over a refetch of that same job and cleared when it changes.
+    const signature = eligibleSignature(input.request);
+    if (!input.request || query?.isError) {
+      lastEligible.current.delete(input.id);
+    } else if (data) {
+      lastEligible.current.set(input.id, {
+        signature,
+        bySlot: new Map(data.slots.map((slot) => [slot.slot_id, slot.eligible_trays])),
+      });
     }
+    const kept = lastEligible.current.get(input.id);
     return {
       id: input.id,
       trayBySlot: new Map((data?.slots ?? []).map((slot) => [slot.slot_id, slot.tray])),
-      eligibleBySlot: lastEligible.current.get(input.id) ?? new Map<number, MatchedTray[]>(),
+      eligibleBySlot: kept && kept.signature === signature ? kept.bySlot : new Map<number, MatchedTray[]>(),
       isLoading: query?.isFetching ?? false,
       isError: query?.isError ?? false,
     };

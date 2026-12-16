@@ -241,8 +241,17 @@ describe('FilamentMapping — table', () => {
     useStatus({ fila_switch: null });
     renderMapping({ eligibleBySlot: new Map([[1, []]]) });
 
-    fireEvent.click(await screen.findByRole('combobox'));
-    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['Use Sliced Filament']);
+    // Nothing to pick, so the picker is disabled (as the model-based override picker is) rather than silently empty.
+    const combobox = await screen.findByRole('combobox');
+    expect(combobox).toBeDisabled();
+    expect(Array.from(combobox.querySelectorAll('option')).map((o) => o.textContent)).toEqual(['Use Sliced Filament']);
+  });
+
+  it('keeps a manual pick clearable when the backend later lists no tray', async () => {
+    useStatus({ fila_switch: null });
+    renderMapping({ eligibleBySlot: new Map([[1, []]]), manualMappings: { 1: 1 } });
+
+    expect(await screen.findByRole('combobox')).toBeEnabled();
   });
 
   it('keeps the pin picker to the eligible list of its own slot', async () => {

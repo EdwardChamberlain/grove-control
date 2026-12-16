@@ -212,13 +212,15 @@ export function FilamentMapping({
                     : ` [${ftsTargetExtruder === 1 ? t('printModal.leftNozzle') : t('printModal.rightNozzle')}]`;
                   return {
                     value: String(globalTrayId),
-                    label: `${filament?.label ?? globalTrayId}: ${tray.label}${remainingLabel}${ftsBadge}`,
+                    label: `${filament ? `${filament.label}: ` : ''}${tray.label}${remainingLabel}${ftsBadge}`,
                   };
                 });
               return (
                 <ReactSelect
                   value={isManual ? String(manualMappings[slotId]) : ''}
                   onChange={(event) => handleSlotChange(slotId, event.target.value)}
+                  // Nothing to pick: the backend offers no tray for this slot (a manual pick can still be cleared).
+                  disabled={options.length === 0 && !isManual}
                   aria-label={t('printModal.filamentToUseFor', { name })}
                   className={`w-full min-w-0 px-2 py-1 rounded border text-xs bg-bambu-dark-secondary focus:outline-none focus:ring-1 focus:ring-bambu-green ${
                     isManual

@@ -383,6 +383,38 @@ class TestPreviewParity:
         ]
 
 
+class TestPreviewSnapshot:
+    @pytest.mark.asyncio
+    async def test_matches_and_eligible_lists_come_from_one_status_snapshot(self, printer, db_session):
+        first = _status(_tray(0, color=RED), _tray(1, color=GREEN))
+        second = _status(_tray(0, "PETG", color=RED))
+        snapshots = iter([first, second, second, second])
+        printer.status = None
+        requirements = [{"slot_id": 1, "type": "PLA", "color": "#FF0000", "tray_info_idx": "GFA00"}]
+        with (
+            patch.object(svc.printer_manager, "get_status", side_effect=lambda _pid: next(snapshots)) as get_status,
+            patch.object(svc, "job_requirements", return_value=requirements),
+        ):
+            preview = await preview_match(
+                db_session, 1, archive_id=1, library_file_id=None, plate_id=None, slot_settings=[]
+            )
+
+        # The status changed after the first read; the preview used only that first read.
+        assert get_status.call_count == 1
+        assert [m.tray["global_tray_id"] for m in preview] == [0]
+        assert [t["global_tray_id"] for t in preview.eligible[1]] == [0, 1]
+
+    @pytest.mark.asyncio
+    async def test_no_status_means_no_preview(self, printer, db_session):
+        printer.status = None
+        requirements = [{"slot_id": 1, "type": "PLA", "color": "#FF0000", "tray_info_idx": "GFA00"}]
+        with patch.object(svc, "job_requirements", return_value=requirements):
+            assert (
+                await preview_match(db_session, 1, archive_id=1, library_file_id=None, plate_id=None, slot_settings=[])
+                is None
+            )
+
+
 class TestNoSlotsReasons:
     """A job without material information is never valid: the hold text says which kind."""
 

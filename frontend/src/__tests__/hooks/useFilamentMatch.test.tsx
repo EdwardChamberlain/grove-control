@@ -158,6 +158,68 @@ describe('useFilamentMatch', () => {
     release();
   });
 
+  it('does not carry the eligible trays over to another plate while its answer loads', async () => {
+    let release: () => void = () => {};
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    const slots = [{ slot_id: 1, force_color_match: true, force_series_match: true }];
+    server.use(
+      http.post('/api/v1/queue/filament-match', async ({ request: req }) => {
+        const body = (await req.json()) as { plate_id?: number };
+        if (body.plate_id === 2) await gate;
+        return HttpResponse.json(body.plate_id === 2 ? previewWith(9) : response);
+      }),
+    );
+    const onPlate = (plate: number): FilamentMatchInput => ({
+      id: 1,
+      request: buildMatchRequest(1, { archiveId: 5, plateId: plate }, slots),
+    });
+    const { result, rerender } = renderHook(({ input }) => useFilamentMatch(input), {
+      wrapper: makeWrapper(),
+      initialProps: { input: onPlate(1) },
+    });
+    await waitFor(() => expect(result.current.eligibleBySlot.get(1)).toHaveLength(2));
+
+    rerender({ input: onPlate(2) });
+    await new Promise((resolve) => setTimeout(resolve, 450));
+    // Plate 2 has not answered: plate 1's trays are not offered for its slot 1.
+    expect(result.current.eligibleBySlot.size).toBe(0);
+    release();
+    await waitFor(() => expect(result.current.eligibleBySlot.get(1)?.map((t) => t.global_tray_id)).toEqual([9]));
+  });
+
+  it('clears the eligible trays when there is no longer a request', async () => {
+    server.use(http.post('/api/v1/queue/filament-match', () => HttpResponse.json(response)));
+    const { result, rerender } = renderHook(({ input }) => useFilamentMatch(input), {
+      wrapper: makeWrapper(),
+      initialProps: { input: { id: 1, request } as FilamentMatchInput },
+    });
+    await waitFor(() => expect(result.current.eligibleBySlot.get(1)).toHaveLength(2));
+
+    rerender({ input: { id: 1, request: null } });
+    await waitFor(() => expect(result.current.eligibleBySlot.size).toBe(0));
+    // And they do not come back from the cache when the request does.
+    rerender({ input: { id: 1, request: null } });
+    expect(result.current.eligibleBySlot.size).toBe(0);
+  });
+
+  it('drops the eligible trays when the preview fails', async () => {
+    let fail = false;
+    server.use(
+      http.post('/api/v1/queue/filament-match', () =>
+        fail ? HttpResponse.json({ detail: 'no' }, { status: 409 }) : HttpResponse.json(response)),
+    );
+    const { result, rerender } = renderHook(({ statusKey }) => useFilamentMatch({ id: 1, request, statusKey }), {
+      wrapper: makeWrapper(),
+      initialProps: { statusKey: 'a' },
+    });
+    await waitFor(() => expect(result.current.eligibleBySlot.get(1)).toHaveLength(2));
+
+    fail = true;
+    rerender({ statusKey: 'b' });
+    await waitFor(() => expect(result.current.isError).toBe(true));
+    expect(result.current.eligibleBySlot.size).toBe(0);
+  });
+
   it('keeps a slot with no passing tray as null', async () => {
     server.use(
       http.post('/api/v1/queue/filament-match', () =>

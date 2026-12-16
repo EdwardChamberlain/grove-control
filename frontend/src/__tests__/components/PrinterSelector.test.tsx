@@ -123,6 +123,28 @@ describe('PrinterSelector inline mapping editor', () => {
 
     const select = await screen.findByRole('combobox', { name: 'Bambu PLA Matte Ivory White filament profile' });
     expect(Array.from(select.querySelectorAll('option')).map((o) => o.textContent)).toEqual(['Select a loaded slot']);
+    // Nothing to pick, so the picker is disabled rather than silently empty.
+    expect(select).toBeDisabled();
+  });
+
+  it('leaves a manual pick clearable when the backend lists no tray', async () => {
+    renderSelector(result({
+      eligibleBySlot: new Map([[1, []]]),
+      config: { useDefault: false, manualMappings: { 1: 0 }, autoConfigured: false },
+    }));
+
+    expect(await screen.findByRole('combobox', { name: 'Bambu PLA Matte Ivory White filament profile' })).toBeEnabled();
+  });
+
+  it('labels a tray by its backend label alone until the printer status has loaded', async () => {
+    renderSelector(result({ loadedFilaments: [] }));
+
+    const select = await screen.findByRole('combobox', { name: 'Bambu PLA Matte Ivory White filament profile' });
+    expect(Array.from(select.querySelectorAll('option')).map((o) => o.textContent)).toEqual([
+      'Select a loaded slot',
+      'Bambu PLA Matte Ivory White',
+      'Bambu PLA Basic Jade White',
+    ]);
   });
 
   it('offers nothing while the backend has not answered', async () => {

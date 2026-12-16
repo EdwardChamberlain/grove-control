@@ -251,3 +251,15 @@ class TestEligibleTrays:
             result = match_slots([s], self.TRAYS, pins={1: t["global_tray_id"]})[0]
             assert (result.reason is None) == (t["global_tray_id"] in eligible)
             assert pin_eligible(s, t) == (t["global_tray_id"] in eligible)
+
+    def test_a_tray_with_no_extruder_is_not_eligible_for_a_nozzle_slot(self):
+        # The matcher's rule, the same one dispatch applies: no extruder is not "any extruder".
+        # This is a printer with no ams_extruder_map, or a single-nozzle model in a cross-model job.
+        no_extruder = [tray(0, type="PLA", extruder=None), tray(1, type="PLA", extruder=1)]
+        assert self.ids(eligible_trays_on_nozzle(slot(type="PLA", nozzle=1), no_extruder)) == [1]
+        assert eligible_trays_on_nozzle(slot(type="PLA", nozzle=0), no_extruder) == []
+        # A slot with no nozzle (a single-nozzle job) does not care.
+        assert self.ids(eligible_trays_on_nozzle(slot(type="PLA"), no_extruder)) == [0, 1]
+        # Dispatch agrees: an unpinned slot never matches a tray with no extruder.
+        result = match_slots([slot(type="PLA", nozzle=0, series=False, colour=False)], no_extruder)[0]
+        assert result.reason == NO_MATCH

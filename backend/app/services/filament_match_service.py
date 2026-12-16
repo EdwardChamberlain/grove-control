@@ -656,6 +656,18 @@ async def check_fit(
     return fit_reason(unmatched) if unmatched else None
 
 
+async def _match_on(
+    db: AsyncSession, printer_id: int, slots: list[JobSlot], status, trays: list[dict]
+) -> list[SlotMatch]:
+    return match_slots(
+        slots,
+        trays,
+        pins=_pins(slots),
+        fts_installed=fts_installed(status),
+        prefer_key=await prefer_lowest_key(db, printer_id, status, trays),
+    )
+
+
 async def match_job(db: AsyncSession, printer_id: int, slots: list[JobSlot]) -> list[SlotMatch] | None:
     """Choose a tray for every slot from the printer's live trays: the one assignment function.
 
@@ -666,14 +678,7 @@ async def match_job(db: AsyncSession, printer_id: int, slots: list[JobSlot]) -> 
     if not status:
         logger.warning("Cannot match filaments: printer %s status unavailable", printer_id)
         return None
-    trays = build_loaded_trays(status)
-    return match_slots(
-        slots,
-        trays,
-        pins=_pins(slots),
-        fts_installed=fts_installed(status),
-        prefer_key=await prefer_lowest_key(db, printer_id, status, trays),
-    )
+    return await _match_on(db, printer_id, slots, status, build_loaded_trays(status))
 
 
 async def assign_trays(
@@ -727,11 +732,12 @@ async def preview_match(
         plate_id=plate_id,
         filament_overrides=json.dumps(slot_settings),
     )
-    matches = await match_job(db, printer_id, slots)
-    if matches is None:
-        return None
+    # One status snapshot feeds both the match and the eligible lists, so they always agree.
     status = printer_manager.get_status(printer_id)
+    if not status:
+        logger.warning("Cannot match filaments: printer %s status unavailable", printer_id)
+        return None
     trays = build_loaded_trays(status)
-    preview = MatchPreview(matches)
+    preview = MatchPreview(await _match_on(db, printer_id, slots, status, trays))
     preview.eligible = {slot.slot_id: eligible_trays(slot, trays) for slot in slots}
     return preview

@@ -111,6 +111,23 @@ describe('PrintModal cross-model mode', () => {
     });
   });
 
+  it('offers a filament for a slot when any candidate model makes it eligible', async () => {
+    // The X1C reports the filament as not eligible for the slot, the H2D as eligible: the job can land
+    // on the H2D, so it is offered (the union of the models' lists).
+    server.use(
+      http.get('/api/v1/printers/available-filaments', ({ request }) => {
+        const model = new URL(request.url).searchParams.get('model');
+        return HttpResponse.json([{ ...basicWhite, eligible_slot_ids: model === 'H2D' ? [1] : [] }]);
+      }),
+    );
+    renderCrossModel();
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Filament Requirements' }));
+    const profile = await screen.findByRole('combobox', { name: /Filament to use for/i });
+    await waitFor(() => expect(profile).toBeEnabled());
+    expect(Array.from(profile.querySelectorAll('option')).map((o) => o.textContent)).toContain('Bambu PLA Basic Jade White');
+  });
+
   it('shows a queued job its alternatives instead of a printer picker', async () => {
     // Before this, editing a cross-model item showed "Any H2D" with a live
     // Target Model dropdown and a Specific Printer toggle. Saving that left a

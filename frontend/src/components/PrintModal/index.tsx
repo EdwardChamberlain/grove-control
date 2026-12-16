@@ -498,15 +498,22 @@ export function PrintModal({
       : [],
   });
   const crossModelFilaments = useMemo(() => {
-    const seen = new Set<string>();
+    const seen = new Map<string, NonNullable<typeof availableFilaments>[number]>();
     const merged: NonNullable<typeof availableFilaments> = [];
     for (const query of candidateFilamentQueries) {
       for (const filament of query.data ?? []) {
-        // Same type+colour loaded on two models is one choice, not two.
+        // Same type+colour+series loaded on two models is one choice, not two. The job can land on any
+        // candidate, so a filament is offered for a slot when it is eligible for it on any model (union).
         const key = `${filament.type}|${filament.color}|${filament.tray_info_idx}`;
-        if (!seen.has(key)) {
-          seen.add(key);
-          merged.push(filament);
+        const existing = seen.get(key);
+        if (!existing) {
+          const copy = { ...filament, eligible_slot_ids: [...filament.eligible_slot_ids] };
+          seen.set(key, copy);
+          merged.push(copy);
+        } else {
+          for (const slotId of filament.eligible_slot_ids) {
+            if (!existing.eligible_slot_ids.includes(slotId)) existing.eligible_slot_ids.push(slotId);
+          }
         }
       }
     }
