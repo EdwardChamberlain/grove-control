@@ -4169,6 +4169,7 @@ class TestPrinterStatusTrayLabel:
                         {"id": 1, "tray_type": "PLA", "tray_info_idx": "GFA00", "tray_color": "FFFFFFFF"},
                         {"id": 2, "tray_type": "PLA", "tray_info_idx": "GFL99", "tray_color": "123456FF"},
                         {"id": 3, "tray_type": "PETG", "tray_info_idx": "GFX99", "tray_color": "123456FF"},
+                        {"id": 4, "tray_type": "PETG", "tray_info_idx": "GFX99"},
                     ],
                 },
                 {"id": 1, "tray": [{"id": 0, "tray_type": "", "tray_color": "00000000"}, {"id": 1}]},
@@ -4188,6 +4189,7 @@ class TestPrinterStatusTrayLabel:
             ("Bambu PLA Basic", "Jade White", None),
             ("Generic PLA", None, "generic"),
             ("PETG GFX99", None, "unknown_series"),
+            ("PETG GFX99", None, "unknown_series"),  # unknown ID with no colour value
         ]
         empty = body["ams"][1]["tray"]
         assert [(t["series"], t["colour_name"], t["colour_name_reason"]) for t in empty] == [("", None, None)] * 2

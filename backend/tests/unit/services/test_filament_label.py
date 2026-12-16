@@ -205,6 +205,10 @@ def test_the_decided_collision_behaviour_is_unchanged():
         ("GFX99", "123456FF", None, "unknown_series"),
         ("", "123456FF", None, "unknown_series"),
         ("GFA01", "", None, None),
+        ("GFX99", "", None, "unknown_series"),
+        ("GFX99", None, None, "unknown_series"),
+        ("", "", None, None),
+        ("GFL99", "", None, None),
     ],
 )
 def test_colour_name_and_reason(idx, color, name, reason):
