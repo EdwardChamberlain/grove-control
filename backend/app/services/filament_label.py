@@ -117,8 +117,9 @@ def label_fields(family: str | None, tray_info_idx: str | None, color: str | Non
 
     ``label`` is ``resolve_label``. ``series`` is the series name alone, and ``colour_name`` the series' own
     name for the colour (``resolve_colour_name``): None when it has none, with ``colour_name_reason`` saying
-    why. An empty tray has no series, so no colour name either. A printer tray, a job slot, a match and an
-    available filament all get these from here, so the frontend renders them and never names a colour.
+    why. An empty tray has no series, so no colour name either. Every emitter of tray data (the REST status,
+    the WebSocket push, a job slot, a match and an available filament) gets these from here, so the frontend
+    renders them and never names a colour.
     """
     series = series_name(family, tray_info_idx)
     named = bool(series)
