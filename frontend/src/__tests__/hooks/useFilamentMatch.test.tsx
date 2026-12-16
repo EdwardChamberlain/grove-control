@@ -202,6 +202,63 @@ describe('useFilamentMatch', () => {
     expect(result.current.eligibleBySlot.size).toBe(0);
   });
 
+  it('does not bring the old eligible trays back when the request returns after a null one', async () => {
+    let release: () => void = () => {};
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    let calls = 0;
+    server.use(
+      http.post('/api/v1/queue/filament-match', async () => {
+        calls += 1;
+        if (calls > 1) await gate;
+        return HttpResponse.json(calls > 1 ? previewWith(9) : response);
+      }),
+    );
+    const { result, rerender } = renderHook(({ input }) => useFilamentMatch(input), {
+      wrapper: makeWrapper(),
+      initialProps: { input: { id: 1, request } as FilamentMatchInput },
+    });
+    await waitFor(() => expect(result.current.eligibleBySlot.get(1)).toHaveLength(2));
+
+    rerender({ input: { id: 1, request: null } });
+    await waitFor(() => expect(result.current.eligibleBySlot.size).toBe(0));
+    rerender({ input: { id: 1, request } });
+    await waitFor(() => expect(calls).toBe(2));
+    // The same job is back but has not answered: the old list is not offered.
+    expect(result.current.eligibleBySlot.size).toBe(0);
+    release();
+    await waitFor(() => expect(result.current.eligibleBySlot.get(1)?.map((t) => t.global_tray_id)).toEqual([9]));
+  });
+
+  it('does not show the old eligible trays for different slot ids of the same file and plate', async () => {
+    let release: () => void = () => {};
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    const withSlots = (ids: number[]): FilamentMatchInput => ({
+      id: 1,
+      request: buildMatchRequest(
+        1, { archiveId: 5, plateId: 1 },
+        ids.map((slot_id) => ({ slot_id, force_color_match: true, force_series_match: true })),
+      ),
+    });
+    server.use(
+      http.post('/api/v1/queue/filament-match', async ({ request: req }) => {
+        const body = (await req.json()) as { slots: Array<{ slot_id: number }> };
+        if (body.slots.length === 2) await gate;
+        return HttpResponse.json(response);
+      }),
+    );
+    const { result, rerender } = renderHook(({ input }) => useFilamentMatch(input), {
+      wrapper: makeWrapper(),
+      initialProps: { input: withSlots([1]) },
+    });
+    await waitFor(() => expect(result.current.eligibleBySlot.get(1)).toHaveLength(2));
+
+    rerender({ input: withSlots([1, 2]) });  // re-sliced: another set of slots
+    await new Promise((resolve) => setTimeout(resolve, 450));
+    expect(result.current.eligibleBySlot.size).toBe(0);
+    release();
+    await waitFor(() => expect(result.current.eligibleBySlot.get(1)).toHaveLength(2));
+  });
+
   it('drops the eligible trays when the preview fails', async () => {
     let fail = false;
     server.use(
@@ -296,6 +353,37 @@ describe('useFilamentMatch', () => {
 });
 
 describe('useFilamentMatches', () => {
+  it('does not show a printer\'s old eligible trays when it leaves the list and returns with the same job', async () => {
+    let release: () => void = () => {};
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    let printer2Calls = 0;
+    server.use(
+      http.post('/api/v1/queue/filament-match', async ({ request: req }) => {
+        const body = (await req.json()) as { printer_id: number };
+        if (body.printer_id === 2) {
+          printer2Calls += 1;
+          if (printer2Calls > 1) await gate;
+        }
+        return HttpResponse.json(previewWith(2));
+      }),
+    );
+    const slots = [{ slot_id: 1, force_color_match: true, force_series_match: true }];
+    const input = (id: number): FilamentMatchInput => ({ id, request: buildMatchRequest(id, { archiveId: 5 }, slots) });
+    const { result, rerender } = renderHook(({ inputs }) => useFilamentMatches(inputs), {
+      wrapper: makeWrapper(),
+      initialProps: { inputs: [input(1), input(2)] },
+    });
+    await waitFor(() => expect(result.current.every((r) => r.eligibleBySlot.size === 1)).toBe(true));
+
+    rerender({ inputs: [input(1)] });
+    await waitFor(() => expect(result.current).toHaveLength(1));
+    rerender({ inputs: [input(1), input(2)] });
+    await waitFor(() => expect(printer2Calls).toBe(2));
+    expect(result.current.find((r) => r.id === 2)?.eligibleBySlot.size).toBe(0);
+    release();
+    await waitFor(() => expect(result.current.find((r) => r.id === 2)?.eligibleBySlot.size).toBe(1));
+  });
+
   it('returns one result per printer, looked up by id', async () => {
     server.use(
       http.post('/api/v1/queue/filament-match', async ({ request: req }) => {

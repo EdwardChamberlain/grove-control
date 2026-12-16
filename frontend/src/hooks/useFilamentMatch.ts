@@ -117,6 +117,12 @@ export function useFilamentMatches(inputs: FilamentMatchInput[]): FilamentMatchR
     })),
   });
 
+  // A printer that has left the list keeps nothing, so it does not show an old answer if it comes back.
+  const present = new Set(debounced.map((input) => input.id));
+  for (const id of [...lastEligible.current.keys()]) {
+    if (!present.has(id)) lastEligible.current.delete(id);
+  }
+
   return debounced.map((input, index) => {
     const query = queries[index];
     const data = input.request && query ? query.data : undefined;
