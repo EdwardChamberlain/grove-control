@@ -400,6 +400,43 @@ describe('FilamentHoverCard layout A (#457)', () => {
     expect(screen.getAllByText('GFX99')).toHaveLength(1);
   });
 
+  it('shows Unknown series once with the muted ID for an unknown ID on a tray with no colour', async () => {
+    await open(
+      <FilamentHoverCard data={{ ...baseFilamentData, colorName: null, colorHex: null, colorReason: 'unknown_series', series: 'PETG GFX99', seriesId: 'GFX99' }}>
+        <div>trigger</div>
+      </FilamentHoverCard>
+    );
+    expect(screen.getAllByText('Unknown series')).toHaveLength(1);
+    expect(screen.queryByText('PETG GFX99')).not.toBeInTheDocument();
+    const id = screen.getByText('GFX99');
+    expect(id).toHaveClass('font-mono');
+    expect(id.className).toMatch(/text-bambu-gray/);
+  });
+
+  it('keeps the definition: header bottom border, row dividers and a vertically centred header block', async () => {
+    await open(<FilamentHoverCard data={{ ...matte, profile: 'PLA Matte' }} spoolman={{ enabled: true }} inventory={{ assignedSpool: null }} configureSlot={{ enabled: true, onConfigure: vi.fn() }}><div>trigger</div></FilamentHoverCard>);
+    const header = screen.getByTestId('filament-card-header');
+    expect(header).toHaveClass('border-b', 'border-bambu-dark-tertiary');
+    expect(header).toHaveClass('flex', 'flex-col', 'justify-center');
+    expect(header.className).toMatch(/\bpy-3\b/);
+    const body = screen.getByTestId('filament-card-body');
+    expect(body).toHaveClass('divide-y', 'divide-bambu-dark-tertiary');
+    // every row is a direct child of the divided body, so each gets a divider above it
+    for (const el of [
+      screen.getByText('Family'),
+      screen.getByText('Series'),
+      screen.getByText('Remaining'),
+      screen.getByTestId('filament-card-spool'),
+      screen.getByTestId('filament-card-profile'),
+      screen.getByTestId('filament-card-controls'),
+    ]) {
+      let row: HTMLElement = el;
+      while (row.parentElement !== body) row = row.parentElement!;
+      expect(row.parentElement).toBe(body);
+    }
+    expect(body.children.length).toBeGreaterThanOrEqual(6);
+  });
+
   it('shows a reason when the series does not list the colour', async () => {
     await open(
       <FilamentHoverCard data={{ ...baseFilamentData, colorName: null, colorReason: 'not_listed' }}>

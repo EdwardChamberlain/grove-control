@@ -70,17 +70,20 @@ def resolve_colour_name(color: str | None, tray_info_idx: str | None) -> str | N
 
 
 def colour_name_reason(color: str | None, tray_info_idx: str | None) -> str | None:
-    """Why ``resolve_colour_name`` has no name, or None when it has one (or there is no colour).
+    """Why ``resolve_colour_name`` has no name, or None when it has one (or there is nothing to name).
 
-    ``unknown_series``: the ID is empty or not in the series table. ``generic``: a known series that has
-    no colour rows (the Generic presets). ``not_listed``: a series with colour rows that does not list it.
+    ``unknown_series``: a non-empty ID that is not in the series table, whether or not the tray has a
+    colour (an empty ID with a colour counts too). ``generic``: a known series that has no colour rows
+    (the Generic presets). ``not_listed``: a series with colour rows that does not list the colour.
     """
-    rgb, _alpha = normalize_hex(color)
-    if not rgb or resolve_colour_name(color, tray_info_idx):
+    if resolve_colour_name(color, tray_info_idx):
         return None
     idx = (tray_info_idx or "").strip()
+    has_colour = bool(normalize_hex(color)[0])
     if idx not in BUILTIN_FILAMENT_NAMES:
-        return "unknown_series"
+        return "unknown_series" if idx or has_colour else None
+    if not has_colour:
+        return None
     return "not_listed" if filament_data.has_colours(idx) else "generic"
 
 
