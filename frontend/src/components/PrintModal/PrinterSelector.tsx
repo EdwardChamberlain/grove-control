@@ -14,7 +14,6 @@ import { Spinner } from '../Spinner';
 import { effectiveState, isPlateClearTracked } from '../../utils/printerStatus';
 import { api, type PrinterStatus } from '../../api/client';
 import { isGcodeCompatible } from '../../utils/printer';
-import { filterFilamentsByNozzle, canonicalFilamentType } from '../../utils/amsHelpers';
 import type { PrinterSelectorProps, AssignmentMode } from './types';
 import type { PrinterMappingResult, PerPrinterConfig } from '../../hooks/useMultiPrinterFilamentMapping';
 import type { FilamentRequirement } from '../../hooks/useFilamentMapping';
@@ -101,7 +100,7 @@ function InlineMappingEditor({
     const loaded = trayId === undefined
       ? undefined
       : printerResult.loadedFilaments.find((f) => f.globalTrayId === trayId);
-    return { req, loaded, isManual: manualTrayId !== undefined };
+    return { req, loaded, isManual: manualTrayId !== undefined, eligible: printerResult.eligibleBySlot.get(slotId) ?? [] };
   });
 
   return (
@@ -119,7 +118,7 @@ function InlineMappingEditor({
         </button>
       </div>
 
-      {slotAssignments.map(({ req, loaded, isManual }, idx) => (
+      {slotAssignments.map(({ req, loaded, isManual, eligible }, idx) => (
         <FilamentProfileRow
           key={req.slot_id || idx}
           requiredColor={req.color}
@@ -128,14 +127,12 @@ function InlineMappingEditor({
           requiredTitle={`${req.label || req.type} - ${req.color}`}
           value={loaded ? String(loaded.globalTrayId) : ''}
           emptyLabel={t('printModal.selectFilamentSlot')}
-          options={filterFilamentsByNozzle(printerResult.loadedFilaments, req.nozzle_id)
-            .filter((filament) =>
-              canonicalFilamentType(filament.type) === canonicalFilamentType(req.type)
-            )
-            .map((filament) => ({
-              value: String(filament.globalTrayId),
-              label: `${filament.label}: ${filament.trayLabel || filament.traySubBrands || filament.type}`,
-            }))}
+          options={eligible.map((tray) => {
+            const position = printerResult.loadedFilaments.find((f) => f.globalTrayId === tray.global_tray_id)?.label;
+            return { value: String(tray.global_tray_id), label: position ? `${position}: ${tray.label}` : tray.label };
+          })}
+          // Nothing to pick: the backend offers no tray for this slot (a manual pick can still be cleared).
+          disabled={eligible.length === 0 && !isManual}
           onChange={(value) => handleSlotChange(req.slot_id || 0, value)}
           isManual={isManual}
           selectTitle={isManual ? t('printModal.manuallySelected') : t('printModal.automaticallyMatched')}

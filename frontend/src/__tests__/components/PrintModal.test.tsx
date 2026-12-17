@@ -22,6 +22,24 @@ import { server } from '../mocks/server';
 import type { PrintQueueItem } from '../../api/client';
 import { formatDateInput, parseDateInput, parseTimeInput } from '../../utils/date';
 
+/** A tray as the backend names it in a filament-match response. */
+const matchTray = (id: number, label: string, color = '#FFFFFF') => ({
+  global_tray_id: id, label, series: '', colour_name: '', color, tray_info_idx: '', extruder_id: null,
+});
+
+/**
+ * A filament-match preview in which no slot has a tray yet but the backend offers `trays` for a manual
+ * pick on every slot: the picker lists what the backend says is eligible and nothing else.
+ */
+const offersTrays = (...trays: ReturnType<typeof matchTray>[]) =>
+  http.post('/api/v1/queue/filament-match', async ({ request }) => {
+    const body = (await request.json()) as { slots?: Array<{ slot_id: number }> };
+    return HttpResponse.json({
+      slots: (body.slots ?? []).map((slot) => ({ slot_id: slot.slot_id, tray: null, eligible_trays: trays })),
+      ams_mapping: null,
+    });
+  });
+
 const mockPrinters = [
   { id: 1, name: 'X1 Carbon', model: 'X1C', ip_address: '192.168.1.100', enabled: true, is_active: true },
   { id: 2, name: 'P1S', model: 'P1S', ip_address: '192.168.1.101', enabled: true, is_active: true },
@@ -602,13 +620,20 @@ describe('PrintModal', () => {
 
     it('persists model filament overrides and the colour-match policy', async () => {
       let capturedBody = null as Record<string, unknown> | null;
+      let availableRequest: URL | null = null;
       server.use(
         http.get('/api/v1/archives/:id/filament-requirements', () => HttpResponse.json({
           filaments: [{ slot_id: 1, type: 'PLA', color: '#FF0000', used_grams: 10, used_meters: 3 }],
         })),
-        http.get('/api/v1/printers/available-filaments', () => HttpResponse.json([
-          { type: 'PLA', color: '#00FF00', tray_info_idx: '1', tray_sub_brands: 'PLA Basic', extruder_id: null },
-        ])),
+        http.get('/api/v1/printers/available-filaments', ({ request }) => {
+          availableRequest = new URL(request.url);
+          return HttpResponse.json([
+          {
+            type: 'PLA', color: '#00FF00', tray_info_idx: '1', tray_sub_brands: 'PLA Basic', extruder_id: null,
+            label: 'Bambu PLA Basic Green', series: 'Bambu PLA Basic', colour_name: 'Green', eligible_slot_ids: [1],
+          },
+        ]);
+        }),
         http.post('/api/v1/queue/', async ({ request }) => {
           capturedBody = await request.json() as Record<string, unknown>;
           return HttpResponse.json({ id: 1, status: 'pending' });
@@ -622,16 +647,20 @@ describe('PrintModal', () => {
       await user.click(await screen.findByRole('button', { name: 'Filament Requirements' }));
       await user.click(screen.getByRole('checkbox', { name: /Match Colour: PLA/i }));
       await user.click(await screen.findByRole('combobox', { name: /Filament to use for PLA/i }));
-      await user.click(await screen.findByRole('option', { name: /PLA Basic \(Green\)/i }));
+      await user.click(await screen.findByRole('option', { name: 'Bambu PLA Basic Green' }));
       await user.click(screen.getByRole('button', { name: /^print$/i }));
 
       await waitFor(() => expect(capturedBody).not.toBeNull());
+      // The backend is asked about the job's slots so it can say which filaments each may be offered.
+      expect(availableRequest!.searchParams.getAll('slot')).toEqual(['1:PLA']);
       expect(capturedBody).not.toHaveProperty('force_color_match');
       expect(capturedBody?.filament_overrides).toEqual([
         expect.objectContaining({
           slot_id: 1, type: 'PLA', color: '#00FF00', force_color_match: false, force_series_match: true,
         }),
       ]);
+      // The client names no colour: the queue stores no colour name from it.
+      expect((capturedBody?.filament_overrides as Array<Record<string, unknown>>)[0]).not.toHaveProperty('color_name');
     });
 
     it('keeps the original model filament profile as an exact-match wait requirement', async () => {
@@ -641,7 +670,10 @@ describe('PrintModal', () => {
           filaments: [{ slot_id: 1, type: 'PLA', color: '#FF0000', used_grams: 10, used_meters: 3 }],
         })),
         http.get('/api/v1/printers/available-filaments', () => HttpResponse.json([
-          { type: 'PLA', color: '#00FF00', tray_info_idx: '1', tray_sub_brands: 'PLA Basic', extruder_id: null },
+          {
+            type: 'PLA', color: '#00FF00', tray_info_idx: '1', tray_sub_brands: 'PLA Basic', extruder_id: null,
+            label: 'Bambu PLA Basic Green', series: 'Bambu PLA Basic', colour_name: 'Green', eligible_slot_ids: [1],
+          },
         ])),
         http.post('/api/v1/queue/', async ({ request }) => {
           capturedBody = await request.json() as Record<string, unknown>;
@@ -656,7 +688,7 @@ describe('PrintModal', () => {
       await user.click(await screen.findByRole('button', { name: 'Filament Requirements' }));
       const profile = await screen.findByRole('combobox', { name: /Filament to use for PLA/i });
       await user.click(profile);
-      await user.click(await screen.findByRole('option', { name: /PLA Basic \(Green\)/i }));
+      await user.click(await screen.findByRole('option', { name: 'Bambu PLA Basic Green' }));
       await user.click(profile);
       await user.click(await screen.findByRole('option', { name: 'Use Sliced Filament' }));
       expect(profile).toHaveTextContent('Use Sliced Filament');
@@ -816,6 +848,7 @@ describe('PrintModal', () => {
     it('persists a manually selected printer filament as the enforced profile', async () => {
       let capturedBody = null as Record<string, unknown> | null;
       server.use(
+        offersTrays(matchTray(0, 'PLA Basic Black', '#000000'), matchTray(1, 'PLA Matte White')),
         http.get('/api/v1/archives/:id/filament-requirements', () =>
           HttpResponse.json({
             filaments: [
@@ -886,6 +919,7 @@ describe('PrintModal', () => {
     it('clears a printer-specific filament profile when switching printers', async () => {
       let capturedBody = null as Record<string, unknown> | null;
       server.use(
+        offersTrays(matchTray(0, 'PLA Basic Black', '#000000'), matchTray(1, 'PLA Matte White')),
         http.get('/api/v1/archives/:id/filament-requirements', () =>
           HttpResponse.json({
             filaments: [
@@ -1621,6 +1655,7 @@ describe('PrintModal', () => {
 
       it('warns about insufficient filament when saving, as creating does', async () => {
         server.use(
+          offersTrays(matchTray(0, 'PLA Basic Red', '#FF0000')),
           http.get('/api/v1/archives/:id/filament-requirements', () => HttpResponse.json({
             filaments: [{ slot_id: 1, type: 'PLA', color: '#FF0000', used_grams: 100, used_meters: 30 }],
           })),
@@ -1650,7 +1685,10 @@ describe('PrintModal', () => {
         // have both arrived before saving.
         await waitFor(() => expect(assignmentRequests).toBeGreaterThanOrEqual(2));
         await user.click(await screen.findByRole('button', { name: /filament mapping/i }));
-        await user.click(await screen.findByRole('combobox', { name: /Filament to use for PLA/i }));
+        const picker = await screen.findByRole('combobox', { name: /Filament to use for PLA/i });
+        // The picker is disabled until the backend has listed the trays it may offer.
+        await waitFor(() => expect(picker).toBeEnabled());
+        await user.click(picker);
         await user.click(await screen.findByRole('option', { name: /50g left/i }));
         await user.click(screen.getByRole('button', { name: /save/i }));
 
@@ -2023,7 +2061,10 @@ describe('PrintModal', () => {
         ),
         // The backend finds no tray, e.g. the pinned tray has gone.
         http.post('/api/v1/queue/filament-match', () =>
-          HttpResponse.json({ slots: [{ slot_id: 1, tray: null }], ams_mapping: [-1] })),
+          HttpResponse.json({
+          slots: [{ slot_id: 1, tray: null, eligible_trays: [matchTray(0, 'PLA Basic Black', '#000000'), matchTray(1, 'PLA Matte White')] }],
+          ams_mapping: [-1],
+        })),
       );
       const user = userEvent.setup();
 
@@ -2081,7 +2122,9 @@ describe('PrintModal', () => {
         http.post('/api/v1/queue/filament-match', () => HttpResponse.json({
           slots: [{
             slot_id: 1,
-            tray: { global_tray_id: 0, label: 'PLA Basic Black', color: '#000000', tray_info_idx: '', extruder_id: null },
+            tray: matchTray(0, 'PLA Basic Black', '#000000'),
+            // The ABS tray is not offered: the backend leaves it out, the client does not compare materials.
+            eligible_trays: [matchTray(0, 'PLA Basic Black', '#000000'), matchTray(1, 'PLA Matte White')],
           }],
           ams_mapping: [0],
         })),
@@ -2167,8 +2210,16 @@ describe('PrintModal', () => {
           // The backend picks tray 0 for slot 1 and tray 2 for slot 2.
           return HttpResponse.json({
             slots: [
-              { slot_id: 1, tray: { global_tray_id: 0, label: 'PLA Basic Red', color: '#FF0000', tray_info_idx: '', extruder_id: null } },
-              { slot_id: 2, tray: { global_tray_id: 2, label: 'PETG Basic Green', color: '#00FF00', tray_info_idx: '', extruder_id: null } },
+              {
+                slot_id: 1,
+                tray: matchTray(0, 'PLA Basic Red', '#FF0000'),
+                eligible_trays: [matchTray(0, 'PLA Basic Red', '#FF0000'), matchTray(1, 'PLA Matte White')],
+              },
+              {
+                slot_id: 2,
+                tray: matchTray(2, 'PETG Basic Green', '#00FF00'),
+                eligible_trays: [matchTray(2, 'PETG Basic Green', '#00FF00')],
+              },
             ],
             ams_mapping: [0, 2],
           });

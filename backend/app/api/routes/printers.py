@@ -201,13 +201,32 @@ async def list_usb_cameras(
 async def get_available_filaments(
     model: str = Query(..., description="Target printer model"),
     location: str | None = Query(None, description="Optional location filter"),
+    slot: list[str] = Query(
+        default=[],
+        description="Job slots to rate each filament against, as 'slot_id:material[:nozzle_id]' (repeatable)",
+    ),
     _=RequirePermissionIfAuthEnabled(Permission.QUEUE_CREATE),
     db: AsyncSession = Depends(get_db),
 ):
     """Get deduplicated list of filaments loaded across all active printers of a given model.
 
-    Used by the frontend to offer filament override options for model-based queue assignment.
+    Used by the frontend to offer filament override options for model-based queue assignment. Each
+    filament carries its display strings (``label``, ``series``, ``colour_name``) and
+    ``eligible_slot_ids``: the ``slot`` values it may be offered for, by the matcher's own rule
+    (``filament_matcher.eligible_trays_on_nozzle``). The frontend renders both and compares nothing itself.
     """
+    from backend.app.services.filament_matcher import JobSlot, eligible_trays_on_nozzle
+
+    job_slots: list[JobSlot] = []
+    for raw in slot:
+        slot_id, _sep, rest = raw.partition(":")
+        material, _sep, nozzle = rest.partition(":")
+        if not slot_id.strip().isdigit() or not material.strip() or (nozzle and not nozzle.strip().isdigit()):
+            raise HTTPException(400, f"Invalid slot '{raw}': expected 'slot_id:material[:nozzle_id]'")
+        job_slots.append(
+            JobSlot(slot_id=int(slot_id), type=material.strip(), nozzle_id=int(nozzle) if nozzle else None)
+        )
+
     from backend.app.utils.printer_models import normalize_printer_model, normalize_printer_model_id
 
     # Normalize model name
@@ -226,8 +245,8 @@ async def get_available_filaments(
         return []
 
     # Collect filaments from all matching printers
-    # Dedup key includes extruder_id and tray_sub_brands so "PLA Basic" and "PLA Matte" appear separately
-    seen: set[tuple[str, str, str, int | None]] = set()  # (type_upper, color_normalized, sub_brands_upper, extruder_id)
+    # Dedup key includes extruder_id, tray_sub_brands and the series ID so "PLA Basic" and "PLA Matte" appear separately
+    seen: set[tuple[str, str, str, int | None, str]] = set()  # (type, colour, sub_brands, extruder_id, series ID)
     filaments = []
 
     for printer in printers_list:
@@ -258,7 +277,7 @@ async def get_available_filaments(
                 tray_info_idx = tray.get("tray_info_idx", "")
                 tray_sub_brands = tray.get("tray_sub_brands", "") or ""
 
-                key = (tray_type.upper(), rgb, tray_sub_brands.upper(), extruder_id)
+                key = (tray_type.upper(), rgb, tray_sub_brands.upper(), extruder_id, tray_info_idx or "")
                 if key not in seen:
                     seen.add(key)
                     filaments.append(
@@ -286,7 +305,7 @@ async def get_available_filaments(
             vt_id = int(vt.get("id", 254))
             extruder_id = (255 - vt_id) if ams_extruder_map else None
 
-            key = (vt_type.upper(), rgb, tray_sub_brands.upper(), extruder_id)
+            key = (vt_type.upper(), rgb, tray_sub_brands.upper(), extruder_id, tray_info_idx or "")
             if key not in seen:
                 seen.add(key)
                 filaments.append(
@@ -298,6 +317,12 @@ async def get_available_filaments(
                         "extruder_id": extruder_id,
                     }
                 )
+
+    for filament in filaments:
+        filament.update(label_fields(filament["type"], filament["tray_info_idx"], filament["color"]))
+        filament["eligible_slot_ids"] = [
+            job_slot.slot_id for job_slot in job_slots if eligible_trays_on_nozzle(job_slot, [filament])
+        ]
 
     return filaments
 

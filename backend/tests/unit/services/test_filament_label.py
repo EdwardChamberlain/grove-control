@@ -5,6 +5,7 @@ import pytest
 from backend.app.services.filament_label import (
     add_labels_to_requirements,
     colour_name_reason,
+    label_fields,
     normalize_hex,
     resolve_color,
     resolve_colour_name,
@@ -213,3 +214,56 @@ def test_the_decided_collision_behaviour_is_unchanged():
 def test_colour_name_and_reason(idx, color, name, reason):
     assert resolve_colour_name(color, idx) == name
     assert colour_name_reason(color, idx) == reason
+
+
+@pytest.mark.parametrize(
+    ("family", "idx", "color", "series", "colour_name", "reason"),
+    [
+        # The same white is named by its series: Matte and Basic differ.
+        ("PLA", "GFA01", "#FFFFFF", "Bambu PLA Matte", "Ivory White", None),
+        ("PLA", "GFA00", "FFFFFFFF", "Bambu PLA Basic", "Jade White", None),
+        # A generic series has no colour rows: no name, and the reason says why (the label shows the hex).
+        ("PETG", "GFG99", "#FFFFFF", "Generic PETG", None, "generic"),
+        # An unknown ID reads as material and ID, with no name.
+        ("PLA", "P1234", "#FFFFFF", "PLA P1234", None, "unknown_series"),
+        # A known series that does not list the colour.
+        ("PLA", "GFA00", "#123456", "Bambu PLA Basic", None, "not_listed"),
+        # Clear is its own colour.
+        ("PETG", "GFG00", "FFFFFF00", "Bambu PETG Basic", "Clear", None),
+        # Nothing loaded: no series and no colour name. No colour: a series and no name, and no reason.
+        ("", "", "", "", None, None),
+        ("", "", "FFFFFFFF", "", None, None),
+        ("PLA", "GFA01", "", "Bambu PLA Matte", None, None),
+        # An unlisted ID is reported as unknown even with no colour (job slots, matches and available filaments).
+        ("PLA", "P1234", "", "PLA P1234", None, "unknown_series"),
+    ],
+)
+def test_label_fields_split_the_label_into_series_and_colour_name(family, idx, color, series, colour_name, reason):
+    assert label_fields(family, idx, color) == {
+        "label": resolve_label(family, idx, color),
+        "series": series,
+        "colour_name": colour_name,
+        "colour_name_reason": reason,
+    }
+
+
+def test_requirements_carry_label_series_and_colour_name():
+    filaments = [
+        {"slot_id": 1, "type": "PLA", "color": "#FFFFFF", "tray_info_idx": "GFA01"},
+        {"slot_id": 2, "type": "PLA", "color": "#FFFFFF", "tray_info_idx": "GFA00"},
+        {"slot_id": 3, "type": "PETG", "color": "#123456"},
+        {"slot_id": 4, "type": "PLA", "color": "", "tray_info_idx": "P1234"},
+    ]
+    add_labels_to_requirements(filaments)
+    assert [(f["series"], f["colour_name"], f["colour_name_reason"]) for f in filaments] == [
+        ("Bambu PLA Matte", "Ivory White", None),
+        ("Bambu PLA Basic", "Jade White", None),
+        ("PETG", None, "unknown_series"),
+        ("PLA P1234", None, "unknown_series"),
+    ]
+    assert [f["label"] for f in filaments] == [
+        "Bambu PLA Matte Ivory White",
+        "Bambu PLA Basic Jade White",
+        "PETG #123456",
+        "PLA P1234",
+    ]

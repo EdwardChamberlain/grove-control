@@ -238,8 +238,11 @@ class TestPrintQueueAPI:
         assert response.status_code == 200
         result = response.json()
         assert result["target_model"] is None
-        # A flag the client leaves out takes the default (on).
-        persisted = [{**o, "force_series_match": True} for o in overrides]
+        # A flag the client leaves out takes the default (on). A colour name is never taken from the
+        # client: names come only from the shared series-aware lookup, so nothing is stored for it.
+        persisted = [
+            {k: v for k, v in o.items() if k != "color_name"} | {"force_series_match": True} for o in overrides
+        ]
         assert result["filament_overrides"] == persisted
 
         db_session.expire_all()

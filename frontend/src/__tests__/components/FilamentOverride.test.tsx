@@ -11,6 +11,7 @@ import { screen, fireEvent, cleanup } from '@testing-library/react';
 import { render } from '../utils';
 import { FilamentOverride } from '../../components/PrintModal/FilamentOverride';
 import type { FilamentReqsData } from '../../components/PrintModal/types';
+import type { AvailableFilament } from '../../api/client';
 
 const defaultFilamentReqs: FilamentReqsData = {
   filaments: [
@@ -18,10 +19,35 @@ const defaultFilamentReqs: FilamentReqsData = {
   ],
 };
 
+/**
+ * An available filament as the backend sends it: named (label, series, colour_name) and with the job
+ * slots it may be offered for. The component renders these and decides nothing itself.
+ */
+function filament(
+  type: string,
+  color: string,
+  extra: Partial<AvailableFilament> = {},
+): AvailableFilament {
+  return {
+    type,
+    color,
+    tray_info_idx: 'GFA00',
+    tray_sub_brands: '',
+    extruder_id: null,
+    series: `Series ${type}`,
+    colour_name: color,
+    colour_name_reason: null,
+    label: `Series ${type} ${color}`,
+    eligible_slot_ids: [1],
+    ...extra,
+  };
+}
+
+// Slot 1 is PLA: the backend marks the two PLA filaments eligible for it, and not the PETG one.
 const defaultAvailable = [
-  { type: 'PLA', color: '#FF0000', tray_info_idx: 'GFA00', tray_sub_brands: 'PLA Basic', extruder_id: null },
-  { type: 'PLA', color: '#00FF00', tray_info_idx: 'GFA01', tray_sub_brands: 'PLA Basic', extruder_id: null },
-  { type: 'PETG', color: '#0000FF', tray_info_idx: 'GFG00', tray_sub_brands: 'PETG Basic', extruder_id: null },
+  filament('PLA', '#FF0000'),
+  filament('PLA', '#00FF00'),
+  filament('PETG', '#0000FF', { eligible_slot_ids: [] }),
 ];
 
 const mockOnChange = vi.fn();
@@ -139,8 +165,8 @@ describe('FilamentOverride', () => {
     });
   });
 
-  describe('type filtering', () => {
-    it('only shows same-type filaments in dropdown', () => {
+  describe('eligible filaments', () => {
+    it('only lists the filaments the backend marks eligible for the slot', () => {
       render(
         <Override
           filamentReqs={defaultFilamentReqs}
@@ -162,11 +188,7 @@ describe('FilamentOverride', () => {
     });
 
     it('shows all same-type options regardless of color', () => {
-      const threeColorAvailable = [
-        { type: 'PLA', color: '#FF0000', tray_info_idx: 'GFA00', tray_sub_brands: 'PLA Basic', extruder_id: null },
-        { type: 'PLA', color: '#00FF00', tray_info_idx: 'GFA01', tray_sub_brands: 'PLA Basic', extruder_id: null },
-        { type: 'PLA', color: '#FFFFFF', tray_info_idx: 'GFA02', tray_sub_brands: 'PLA Basic', extruder_id: null },
-      ];
+      const threeColorAvailable = [filament('PLA', '#FF0000'), filament('PLA', '#00FF00'), filament('PLA', '#FFFFFF')];
 
       render(
         <Override
@@ -185,146 +207,86 @@ describe('FilamentOverride', () => {
     });
   });
 
-  describe('subtype display', () => {
-    it('shows tray_sub_brands in dropdown options when available', () => {
-      const subtypeAvailable = [
-        { type: 'PLA', color: '#000000', tray_info_idx: 'GFL99', tray_sub_brands: 'PLA Basic', extruder_id: null },
-        { type: 'PLA', color: '#000000', tray_info_idx: 'GFL05', tray_sub_brands: 'PLA Matte', extruder_id: null },
+  describe('names', () => {
+    it('names each option by the label the backend sent', () => {
+      const named = [
+        filament('PLA', '#FFFFFF', { label: 'Bambu PLA Matte Ivory White', series: 'Bambu PLA Matte', colour_name: 'Ivory White' }),
+        filament('PLA', '#FFFFFE', { label: 'Bambu PLA Basic Jade White', series: 'Bambu PLA Basic', colour_name: 'Jade White' }),
       ];
 
-      render(
-        <Override
-          filamentReqs={defaultFilamentReqs}
-          availableFilaments={subtypeAvailable}
-          overrides={{}}
-          onChange={mockOnChange}
-        />
-      );
+      render(<Override filamentReqs={defaultFilamentReqs} availableFilaments={named} overrides={{}} onChange={mockOnChange} />);
 
-      const select = screen.getByRole('combobox');
-      const options = Array.from(select.querySelectorAll('option'));
-      const optionTexts = options.map((o) => o.textContent);
-
-      // Should show "PLA Basic" and "PLA Matte", not just "PLA"
-      expect(optionTexts.some((t) => t?.includes('PLA Basic'))).toBe(true);
-      expect(optionTexts.some((t) => t?.includes('PLA Matte'))).toBe(true);
+      const options = Array.from(screen.getByRole('combobox').querySelectorAll('option'));
+      expect(options.map((o) => o.textContent)).toEqual([
+        'Use Sliced Filament',
+        'Bambu PLA Matte Ivory White',
+        'Bambu PLA Basic Jade White',
+      ]);
     });
 
-    it('falls back to type when tray_sub_brands is empty', () => {
-      const noSubtypeAvailable = [
-        { type: 'PLA', color: '#FF0000', tray_info_idx: 'GFA00', tray_sub_brands: '', extruder_id: null },
-      ];
+    it('does not name a colour or a series itself, whatever tray_sub_brands says', () => {
+      const named = [filament('PLA', '#FFFFFF', { tray_sub_brands: 'PLA Matte', label: 'Backend Label' })];
 
-      render(
-        <Override
-          filamentReqs={defaultFilamentReqs}
-          availableFilaments={noSubtypeAvailable}
-          overrides={{}}
-          onChange={mockOnChange}
-        />
-      );
+      render(<Override filamentReqs={defaultFilamentReqs} availableFilaments={named} overrides={{}} onChange={mockOnChange} />);
 
-      const select = screen.getByRole('combobox');
-      const options = Array.from(select.querySelectorAll('option'));
-      // Non-default option should show "PLA" as the type fallback
-      const nonDefaultOptions = options.filter((o) => o.getAttribute('value') !== '');
-      expect(nonDefaultOptions[0].textContent).toContain('PLA');
+      const option = screen.getByText('Backend Label');
+      expect(option).toHaveAttribute('value', 'PLA|#FFFFFF');
+      expect(screen.queryByText(/PLA Matte/)).not.toBeInTheDocument();
     });
   });
 
-  describe('nozzle filtering', () => {
-    it('filters by extruder_id when nozzle_id is set', () => {
+  describe('nozzle and material', () => {
+    it('lists exactly what the backend marks eligible, with no nozzle or material rule of its own', () => {
       const nozzleReqs: FilamentReqsData = {
         filaments: [
           { slot_id: 1, type: 'PLA', color: '#FF0000', used_grams: 25, used_meters: 8.5, nozzle_id: 0 },
         ],
       };
 
-      const dualExtruderAvailable = [
-        { type: 'PLA', color: '#FF0000', tray_info_idx: 'GFA00', tray_sub_brands: 'PLA Basic', extruder_id: 0 },
-        { type: 'PLA', color: '#00FF00', tray_info_idx: 'GFA01', tray_sub_brands: 'PLA Basic', extruder_id: 1 },
+      // The backend left the left-nozzle filament out, and offered a right-nozzle one and one with no extruder.
+      const available = [
+        filament('PLA', '#FF0000', { extruder_id: 0 }),
+        filament('PLA', '#00FF00', { extruder_id: 1, eligible_slot_ids: [] }),
+        filament('PLA', '#FFFFFF', { extruder_id: null }),
       ];
+
+      render(<Override filamentReqs={nozzleReqs} availableFilaments={available} overrides={{}} onChange={mockOnChange} />);
+
+      const optionValues = Array.from(screen.getByRole('combobox').querySelectorAll('option')).map((o) => o.getAttribute('value'));
+      expect(optionValues).toEqual(['', 'PLA|#FF0000', 'PLA|#FFFFFF']);
+    });
+
+    it('offers a filament the backend marked eligible even when its type differs from the slot', () => {
+      // The PA-CF family is one material to the matcher; the component does not compare types.
+      const reqs: FilamentReqsData = {
+        filaments: [{ slot_id: 1, type: 'PAHT-CF', color: '#000000', used_grams: 5, used_meters: 1 }],
+      };
 
       render(
         <Override
-          filamentReqs={nozzleReqs}
-          availableFilaments={dualExtruderAvailable}
+          filamentReqs={reqs}
+          availableFilaments={[filament('PA12-CF', '#000000')]}
           overrides={{}}
           onChange={mockOnChange}
-        />
+        />,
       );
 
-      const select = screen.getByRole('combobox');
-      const options = select.querySelectorAll('option');
-
-      // 1 default + 1 PLA with extruder_id=0 (extruder_id=1 is filtered out)
-      expect(options).toHaveLength(2);
-
-      const optionValues = Array.from(options).map((o) => o.getAttribute('value'));
-      expect(optionValues).toContain('PLA|#FF0000');
-      expect(optionValues).not.toContain('PLA|#00FF00');
+      expect(screen.getByRole('combobox').querySelectorAll('option')).toHaveLength(2);
     });
 
-    it('shows all filaments when nozzle_id is undefined', () => {
-      const noNozzleReqs: FilamentReqsData = {
+    it('rates each slot on its own eligible filaments', () => {
+      const reqs: FilamentReqsData = {
         filaments: [
           { slot_id: 1, type: 'PLA', color: '#FF0000', used_grams: 25, used_meters: 8.5 },
+          { slot_id: 2, type: 'PETG', color: '#0000FF', used_grams: 10, used_meters: 3.2 },
         ],
       };
 
-      const mixedExtruderAvailable = [
-        { type: 'PLA', color: '#FF0000', tray_info_idx: 'GFA00', tray_sub_brands: 'PLA Basic', extruder_id: 0 },
-        { type: 'PLA', color: '#00FF00', tray_info_idx: 'GFA01', tray_sub_brands: 'PLA Basic', extruder_id: 1 },
-      ];
+      render(<Override filamentReqs={reqs} availableFilaments={defaultAvailable.map((f) => (f.type === 'PETG' ? { ...f, eligible_slot_ids: [2] } : f))} overrides={{}} onChange={mockOnChange} />);
 
-      render(
-        <Override
-          filamentReqs={noNozzleReqs}
-          availableFilaments={mixedExtruderAvailable}
-          overrides={{}}
-          onChange={mockOnChange}
-        />
-      );
-
-      const select = screen.getByRole('combobox');
-      const options = select.querySelectorAll('option');
-
-      // 1 default + 2 PLA options (no nozzle filtering)
-      expect(options).toHaveLength(3);
-    });
-
-    it('includes filaments with null extruder_id', () => {
-      const nozzleReqs: FilamentReqsData = {
-        filaments: [
-          { slot_id: 1, type: 'PLA', color: '#FF0000', used_grams: 25, used_meters: 8.5, nozzle_id: 0 },
-        ],
-      };
-
-      const mixedAvailable = [
-        { type: 'PLA', color: '#FF0000', tray_info_idx: 'GFA00', tray_sub_brands: 'PLA Basic', extruder_id: 0 },
-        { type: 'PLA', color: '#00FF00', tray_info_idx: 'GFA01', tray_sub_brands: 'PLA Basic', extruder_id: null },
-        { type: 'PLA', color: '#FFFFFF', tray_info_idx: 'GFA02', tray_sub_brands: 'PLA Basic', extruder_id: 1 },
-      ];
-
-      render(
-        <Override
-          filamentReqs={nozzleReqs}
-          availableFilaments={mixedAvailable}
-          overrides={{}}
-          onChange={mockOnChange}
-        />
-      );
-
-      const select = screen.getByRole('combobox');
-      const options = select.querySelectorAll('option');
-
-      // 1 default + extruder_id=0 + extruder_id=null (extruder_id=1 filtered out)
-      expect(options).toHaveLength(3);
-
-      const optionValues = Array.from(options).map((o) => o.getAttribute('value'));
-      expect(optionValues).toContain('PLA|#FF0000');
-      expect(optionValues).toContain('PLA|#00FF00');
-      expect(optionValues).not.toContain('PLA|#FFFFFF');
+      const [first, second] = screen.getAllByRole('combobox');
+      expect(first.querySelectorAll('option')).toHaveLength(3);
+      expect(second.querySelectorAll('option')).toHaveLength(2);
     });
   });
 
