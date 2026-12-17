@@ -4239,6 +4239,13 @@ class TestPrinterStatusTrayLabel:
         assert pick(rest["vt_tray"]) == pick(ws["vt_tray"])
         assert rest["ams"][0]["tray"][0]["colour_name"] == "White Marble"
 
+        # What the client does: a push shallow-merged over the REST status replaces the whole ``ams`` array.
+        # This is the guard that the push carries the naming fields, so the card keeps them after the merge.
+        merged = {**rest, **ws}
+        assert merged["ams"][0]["tray"][0]["colour_name"] == "White Marble"
+        assert merged["ams"][0]["tray"][0]["series"] == "Bambu PLA Marble"
+        assert merged["vt_tray"][0]["colour_name"] == "Ivory White"
+
     @pytest.mark.asyncio
     @pytest.mark.integration
     async def test_cloud_preset_cache_is_not_a_label_layer(self, async_client: AsyncClient, printer_factory):

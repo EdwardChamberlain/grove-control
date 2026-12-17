@@ -403,7 +403,9 @@ describe('FilamentHoverCard layout A (#457)', () => {
     expect(screen.getAllByText('GFX99')).toHaveLength(1);
   });
 
-  it('still shows the colour name and series after a WebSocket push is merged over the REST status', async () => {
+  // Pins that the card renders the names from a shallow-merged status when the push carries them. That the push
+  // carries them is guarded by the backend parity test, test_rest_and_websocket_carry_identical_tray_names.
+  it('renders the colour name and series from a status merged with a push that carries the naming fields', async () => {
     const tray = (remain: number): AMSTray => ({
       id: 0, tray_color: 'F7F3F0FF', tray_type: 'PLA', tray_sub_brands: null, tray_id_name: null,
       tray_info_idx: 'GFA07', remain, k: null, cali_idx: null, tag_uid: null, tray_uuid: null,

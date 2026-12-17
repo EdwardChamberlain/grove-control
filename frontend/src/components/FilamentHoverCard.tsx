@@ -335,8 +335,8 @@ export function FilamentHoverCard({ data, children, disabled, className = '', sp
                               navigate(`/inventory?spool=${primarySpoolId}`);
                             }}
                             className="min-w-0 truncate text-left text-xs text-white cursor-pointer hover:text-bambu-green hover:underline focus-visible:underline focus-visible:outline-none"
-                            title={`${primarySpoolName} — ${t('inventory.openInInventory')}`}
-                            aria-label={`${t('inventory.openInInventory')}: ${primarySpoolName}`}
+                            title={t('inventory.openInInventoryTitle', { name: primarySpoolName })}
+                            aria-label={t('inventory.openInInventoryNamed', { name: primarySpoolName })}
                           >
                             {inventory?.assignedSpool ? assignedSpoolName : `#${primarySpoolId}`}
                           </button>
@@ -424,10 +424,10 @@ export function FilamentHoverCard({ data, children, disabled, className = '', sp
                         navigate(`/inventory?spool=${secondarySpoolId}`);
                       }}
                       className="flex items-center gap-1 hover:text-white transition-colors"
-                      title={`${t('inventory.openInInventory')}: #${secondarySpoolId}`}
+                      title={t('inventory.openInInventoryTitle', { name: `#${secondarySpoolId}` })}
                     >
                       <Package className="w-3 h-3" />
-                      {t('inventory.openInInventory')}: #{secondarySpoolId}
+                      {t('inventory.openInInventoryNamed', { name: `#${secondarySpoolId}` })}
                     </button>
                   )}
                   {showFooterAssign && (

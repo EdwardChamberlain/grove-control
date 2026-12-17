@@ -359,7 +359,10 @@ describe('useWebSocket hook', () => {
       vi.unstubAllGlobals();
     });
 
-    it('keeps the tray colour name and series after a printer_status push over the REST status (#457)', async () => {
+    // Pins only that the client's shallow merge keeps whatever naming fields a push carries. That the push
+    // carries them is guarded in the backend: test_rest_and_websocket_carry_identical_tray_names
+    // (tests/integration/test_printers_api.py) and TestPrinterStateToDictTrayNames (unit/services/test_printer_manager.py).
+    it('a printer_status push that carries the tray naming fields keeps them in the cache after the merge (#457)', async () => {
       vi.useFakeTimers();
       vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => {
         cb(0);
