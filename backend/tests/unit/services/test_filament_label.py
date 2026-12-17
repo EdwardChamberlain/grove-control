@@ -4,8 +4,10 @@ import pytest
 
 from backend.app.services.filament_label import (
     add_labels_to_requirements,
+    colour_name_reason,
     normalize_hex,
     resolve_color,
+    resolve_colour_name,
     resolve_label,
     series_name,
 )
@@ -189,3 +191,25 @@ def test_the_decided_collision_behaviour_is_unchanged():
     assert resolve_label("PLA", "GFC00", "00000000") == "Bambu PC Transparent"
     assert resolve_label("PLA", "GFC00", "000000FF") == "Bambu PC Black"
     assert resolve_label("PLA", "GFC00", "#000000") == "Bambu PC #000000"
+
+
+@pytest.mark.parametrize(
+    ("idx", "color", "name", "reason"),
+    [
+        ("GFA01", "FFFFFFFF", "Ivory White", None),
+        ("GFA00", "FFFFFFFF", "Jade White", None),
+        ("GFA01", "FFFFFF00", "Clear", None),
+        ("GFA00", "123456FF", None, "not_listed"),
+        ("GFL99", "123456FF", None, "generic"),
+        ("GFX99", "123456FF", None, "unknown_series"),
+        ("", "123456FF", None, "unknown_series"),
+        ("GFA01", "", None, None),
+        ("GFX99", "", None, "unknown_series"),
+        ("GFX99", None, None, "unknown_series"),
+        ("", "", None, None),
+        ("GFL99", "", None, None),
+    ],
+)
+def test_colour_name_and_reason(idx, color, name, reason):
+    assert resolve_colour_name(color, idx) == name
+    assert colour_name_reason(color, idx) == reason

@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.app.models.printer import Printer
 from backend.app.services.bambu_mqtt import BambuMQTTClient, MQTTLogEntry, PrinterState, get_stage_name
+from backend.app.services.filament_label import label_fields
 
 logger = logging.getLogger(__name__)
 
@@ -1308,6 +1309,7 @@ def printer_state_to_dict(
                         # getEmptySlotKind falls back to the firmware-variant state
                         # 9/10 heuristic — wrong for AMS-HT in both directions (#2670).
                         "exists": tray.get("exists"),
+                        **label_fields(tray.get("tray_type"), tray.get("tray_info_idx"), tray.get("tray_color")),
                     }
                 )
             # Prefer humidity_raw (actual percentage) over humidity (index 1-5)
@@ -1428,6 +1430,7 @@ def printer_state_to_dict(
                     "tray_uuid": vt_tray_uuid,
                     "nozzle_temp_min": vt_data.get("nozzle_temp_min"),
                     "nozzle_temp_max": vt_data.get("nozzle_temp_max"),
+                    **label_fields(vt_data.get("tray_type"), vt_data.get("tray_info_idx"), vt_data.get("tray_color")),
                 }
             )
 

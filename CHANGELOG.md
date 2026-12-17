@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Printers: the AMS tray hover card is redesigned (#457). The header strip shows the colour name from the
+  tray's own series (a matte white tray reads "Ivory White", not the Basic "Jade White") with the hex under it, or
+  the hex and a reason when the series has no name for it. Rows show the material family, K factor, series
+  (with its series ID), Remaining (renamed from Fill) and the assigned spool (its name links to the inventory;
+  an Assign spool button shows when none is assigned), and Configure, Re-read RFID, Load and Unload sit in a 2x2 grid of labelled buttons. The BBL badge is gone.
+  The printer status API adds `series`, `colour_name` and `colour_name_reason` to each tray.
+- Printers: a tray's colour name, series and label no longer vanish after the first live printer update (#457).
+  The live update now carries the same naming fields as the status API.
 - BREAKING, Filament labels: series and colour names now come from shipped data files instead of the
   colour catalogue (#455). Bambu Lab names come from a trimmed copy of Bambu Studio's Bambu tables (with a script to refresh it,
   and OrcaSlicer as an optional second source), and the

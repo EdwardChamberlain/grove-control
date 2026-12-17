@@ -55,7 +55,7 @@ from backend.app.services.bambu_ftp import (
     get_storage_info_async,
     list_files_async,
 )
-from backend.app.services.filament_label import resolve_label
+from backend.app.services.filament_label import label_fields
 from backend.app.services.printer_diagnostic import run_connection_diagnostic
 from backend.app.services.printer_manager import (
     drying_screen_only,
@@ -698,7 +698,8 @@ async def get_printer_status(
     # Display label per tray.
     all_trays = [t for unit in ams_units for t in unit.tray] + vt_tray
     for tray in all_trays:
-        tray.label = resolve_label(tray.tray_type, tray.tray_info_idx, tray.tray_color)
+        for field, value in label_fields(tray.tray_type, tray.tray_info_idx, tray.tray_color).items():
+            setattr(tray, field, value)
 
     # Convert nozzle info to response format
     nozzles = [

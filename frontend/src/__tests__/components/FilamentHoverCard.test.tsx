@@ -4,20 +4,33 @@
  */
 
 import { afterEach, describe, it, expect, vi, beforeEach } from 'vitest';
+
+const navigateMock = vi.hoisted(() => vi.fn());
+vi.mock('react-router-dom', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('react-router-dom')>()),
+  useNavigate: () => navigateMock,
+}));
+import userEvent from '@testing-library/user-event';
 import { render, screen, fireEvent, waitFor } from '../utils';
 import { FilamentHoverCard, EmptySlotHoverCard } from '../../components/FilamentHoverCard';
+import { AmsSlotActions } from '../../components/printer/AmsCardParts';
+import { resolveAmsSlotModel } from '../../components/printer/amsSlotModel';
+import type { AMSTray } from '../../api/client';
 
 const baseFilamentData = {
-  vendor: 'Bambu Lab' as const,
   profile: 'PLA Basic',
-  colorName: 'Red',
+  colorName: 'Red' as string | null,
   colorHex: 'FF0000',
+  family: 'PLA',
+  series: 'Bambu PLA Basic',
+  seriesId: 'GFA00',
   kFactor: '0.030',
   fillLevel: 75,
   trayUuid: 'A1B2C3D4E5F6A1B2C3D4E5F6A1B2C3D4',
 };
 
 afterEach(() => {
+  navigateMock.mockClear();
   vi.useRealTimers();
 });
 
@@ -161,7 +174,7 @@ describe('FilamentHoverCard', () => {
       const onAssign = vi.fn();
       renderWithHover(
         <FilamentHoverCard
-          data={{ ...baseFilamentData, vendor: 'Bambu Lab' }}
+          data={baseFilamentData}
           inventory={{ assignedSpool: null, onAssignSpool: onAssign }}
         >
           <div>trigger</div>
@@ -181,7 +194,7 @@ describe('FilamentHoverCard', () => {
       const onUnassign = vi.fn();
       renderWithHover(
         <FilamentHoverCard
-          data={{ ...baseFilamentData, vendor: 'Bambu Lab' }}
+          data={baseFilamentData}
           inventory={{
             assignedSpool: {
               id: 1,
@@ -205,7 +218,7 @@ describe('FilamentHoverCard', () => {
       const onAssign = vi.fn();
       renderWithHover(
         <FilamentHoverCard
-          data={{ ...baseFilamentData, vendor: 'Polymaker' as unknown as 'Bambu Lab' }}
+          data={{ ...baseFilamentData, series: 'Polymaker PLA', seriesId: 'GFX99' }}
           inventory={{ assignedSpool: null, onAssignSpool: onAssign }}
         >
           <div>trigger</div>
@@ -221,7 +234,7 @@ describe('FilamentHoverCard', () => {
       const onAssign = vi.fn();
       renderWithHover(
         <FilamentHoverCard
-          data={{ ...baseFilamentData, vendor: 'Bambu Lab' }}
+          data={baseFilamentData}
           inventory={{ assignedSpool: null, onAssignSpool: onAssign, isAssigned: true }}
         >
           <div>trigger</div>
@@ -238,7 +251,7 @@ describe('FilamentHoverCard', () => {
       const onAssign = vi.fn();
       renderWithHover(
         <FilamentHoverCard
-          data={{ ...baseFilamentData, vendor: 'Bambu Lab' }}
+          data={baseFilamentData}
           inventory={{ assignedSpool: null, onAssignSpool: onAssign, isAssigned: true }}
         >
           <div>trigger</div>
@@ -277,9 +290,9 @@ describe('FilamentHoverCard', () => {
       );
       vi.advanceTimersByTime(100);
       await waitFor(() => {
-        expect(screen.getByText(/assigned/i)).toBeInTheDocument();
+        expect(screen.getByText('#42')).toBeInTheDocument();
       });
-      expect(screen.queryAllByTitle('Open in Inventory')).toHaveLength(1);
+      expect(screen.queryAllByTitle(/Open in Inventory/)).toHaveLength(1);
     });
 
     it('shows two Open in Inventory buttons when spoolman and inventory point to different spools', async () => {
@@ -294,9 +307,9 @@ describe('FilamentHoverCard', () => {
       );
       vi.advanceTimersByTime(100);
       await waitFor(() => {
-        expect(screen.getByText(/assigned/i)).toBeInTheDocument();
+        expect(screen.getByText('#42')).toBeInTheDocument();
       });
-      expect(screen.queryAllByTitle('Open in Inventory')).toHaveLength(2);
+      expect(screen.queryAllByTitle(/Open in Inventory/)).toHaveLength(2);
     });
 
     it('shows one Open in Inventory button when spoolman is absent but inventory spool is assigned', async () => {
@@ -310,9 +323,9 @@ describe('FilamentHoverCard', () => {
       );
       vi.advanceTimersByTime(100);
       await waitFor(() => {
-        expect(screen.getByText(/assigned/i)).toBeInTheDocument();
+        expect(screen.getByText('#42')).toBeInTheDocument();
       });
-      expect(screen.queryAllByTitle('Open in Inventory')).toHaveLength(1);
+      expect(screen.queryAllByTitle(/Open in Inventory/)).toHaveLength(1);
     });
 
     it('shows the spool ID in the assigned-spool block', async () => {
@@ -329,6 +342,395 @@ describe('FilamentHoverCard', () => {
         expect(screen.getByText('#42')).toBeInTheDocument();
       });
     });
+  });
+});
+
+describe('FilamentHoverCard layout A (#457)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+  });
+
+  async function open(ui: React.ReactElement) {
+    renderWithHover(ui);
+    vi.advanceTimersByTime(100);
+    await waitFor(() => expect(screen.getByTestId('filament-card-header')).toBeInTheDocument());
+  }
+
+  const matte = {
+    ...baseFilamentData,
+    colorName: 'Ivory White',
+    colorHex: 'FFFFFFFF',
+    series: 'Bambu PLA Matte',
+    seriesId: 'GFA01',
+  };
+
+  it('names a known series colour in the header with the hex underneath, family and series in rows', async () => {
+    await open(<FilamentHoverCard data={matte}><div>trigger</div></FilamentHoverCard>);
+
+    const header = screen.getByTestId('filament-card-header');
+    expect(header).toHaveTextContent('Ivory White');
+    expect(header).toHaveTextContent('#FFFFFF');
+    expect(screen.getByText('Family')).toBeInTheDocument();
+    expect(screen.getByText('PLA')).toBeInTheDocument();
+    expect(screen.getByText('Series')).toBeInTheDocument();
+    expect(screen.getByText('Bambu PLA Matte')).toBeInTheDocument();
+    expect(screen.getByText('GFA01')).toBeInTheDocument();
+    expect(screen.queryByText('BBL')).not.toBeInTheDocument();
+    expect(screen.queryByText('GEN')).not.toBeInTheDocument();
+  });
+
+  it('shows the hex as the title and a reason for a generic series', async () => {
+    await open(
+      <FilamentHoverCard data={{ ...baseFilamentData, colorName: null, colorReason: 'generic', series: 'Generic PLA', seriesId: 'GFL99' }}>
+        <div>trigger</div>
+      </FilamentHoverCard>
+    );
+    const header = screen.getByTestId('filament-card-header');
+    expect(header).toHaveTextContent('#FF0000');
+    expect(header).toHaveTextContent('No colour name for generic series');
+  });
+
+  it('shows the hex as the title and a reason for a series ID not in our table', async () => {
+    await open(
+      <FilamentHoverCard data={{ ...baseFilamentData, colorName: null, colorReason: 'unknown_series', series: 'PETG GFX99', seriesId: 'GFX99' }}>
+        <div>trigger</div>
+      </FilamentHoverCard>
+    );
+    expect(screen.getByTestId('filament-card-header')).toHaveTextContent('Series ID not in our table');
+    // The bold series text is "Unknown series" with the raw ID muted beside it, so the ID is not shown twice.
+    expect(screen.getByText('Unknown series')).toBeInTheDocument();
+    expect(screen.queryByText('PETG GFX99')).not.toBeInTheDocument();
+    expect(screen.getAllByText('GFX99')).toHaveLength(1);
+  });
+
+  // Pins that the card renders the names from a shallow-merged status when the push carries them. That the push
+  // carries them is guarded by the backend parity test, test_rest_and_websocket_carry_identical_tray_names.
+  it('renders the colour name and series from a status merged with a push that carries the naming fields', async () => {
+    const tray = (remain: number): AMSTray => ({
+      id: 0, tray_color: 'F7F3F0FF', tray_type: 'PLA', tray_sub_brands: null, tray_id_name: null,
+      tray_info_idx: 'GFA07', remain, k: null, cali_idx: null, tag_uid: null, tray_uuid: null,
+      nozzle_temp_min: null, nozzle_temp_max: null, drying_temp: null, drying_time: null, state: 11,
+      label: 'Bambu PLA Marble White Marble', series: 'Bambu PLA Marble',
+      colour_name: 'White Marble', colour_name_reason: null,
+    });
+    const rest = { state: 'IDLE', ams: [{ id: 0, tray: [tray(80)] }] };
+    const push = { state: 'RUNNING', ams: [{ id: 0, tray: [tray(79)] }] }; // the push replaces the whole ams array
+    const merged = { ...rest, ...push };
+    const model = resolveAmsSlotModel({
+      tray: merged.ams[0].tray[0], printerId: 1, printerSerial: 'S', amsId: 0, trayId: 0,
+      spoolmanEnabled: false, spoolmanLoading: false,
+    });
+    await open(<FilamentHoverCard data={model.filamentData!}><div>trigger</div></FilamentHoverCard>);
+    expect(screen.getByTestId('filament-card-header')).toHaveTextContent('White Marble');
+    expect(screen.getByText('Bambu PLA Marble')).toBeInTheDocument();
+    expect(screen.getByText('GFA07')).toBeInTheDocument();
+  });
+
+  it('shows Unknown series once with the muted ID for an unknown ID on a tray with no colour', async () => {
+    await open(
+      <FilamentHoverCard data={{ ...baseFilamentData, colorName: null, colorHex: null, colorReason: 'unknown_series', series: 'PETG GFX99', seriesId: 'GFX99' }}>
+        <div>trigger</div>
+      </FilamentHoverCard>
+    );
+    expect(screen.getAllByText('Unknown series')).toHaveLength(1);
+    expect(screen.queryByText('PETG GFX99')).not.toBeInTheDocument();
+    const id = screen.getByText('GFX99');
+    expect(id).toHaveClass('font-mono');
+    expect(id.className).toMatch(/text-bambu-gray/);
+  });
+
+  it('keeps the definition: header bottom border, row dividers and a vertically centred header block', async () => {
+    await open(<FilamentHoverCard data={{ ...matte, profile: 'PLA Matte' }} spoolman={{ enabled: true }} inventory={{ assignedSpool: null }} configureSlot={{ enabled: true, onConfigure: vi.fn() }}><div>trigger</div></FilamentHoverCard>);
+    const header = screen.getByTestId('filament-card-header');
+    expect(header).toHaveClass('border-b', 'border-bambu-dark-tertiary');
+    expect(header).toHaveClass('flex', 'flex-col', 'justify-center');
+    expect(header.className).toMatch(/\bpy-3\b/);
+    const body = screen.getByTestId('filament-card-body');
+    expect(body).toHaveClass('divide-y', 'divide-bambu-dark-tertiary');
+    // every row is a direct child of the divided body, so each gets a divider above it
+    for (const el of [
+      screen.getByText('Family'),
+      screen.getByText('Series'),
+      screen.getByText('Remaining'),
+      screen.getByTestId('filament-card-spool'),
+      screen.getByTestId('filament-card-profile'),
+      screen.getByTestId('filament-card-controls'),
+    ]) {
+      let row: HTMLElement = el;
+      while (row.parentElement !== body) row = row.parentElement!;
+      expect(row.parentElement).toBe(body);
+    }
+    expect(body.children.length).toBeGreaterThanOrEqual(6);
+  });
+
+  it('shows a reason when the series does not list the colour', async () => {
+    await open(
+      <FilamentHoverCard data={{ ...baseFilamentData, colorName: null, colorReason: 'not_listed' }}>
+        <div>trigger</div>
+      </FilamentHoverCard>
+    );
+    expect(screen.getByTestId('filament-card-header')).toHaveTextContent('This series does not list this colour');
+  });
+
+  it('labels the fill row Remaining, not Fill, with percentage and grams', async () => {
+    await open(
+      <FilamentHoverCard
+        data={matte}
+        inventory={{ assignedSpool: { id: 7, material: 'PLA', brand: 'Bambu', color_name: null, remainingWeightGrams: 600 } }}
+      >
+        <div>trigger</div>
+      </FilamentHoverCard>
+    );
+    expect(screen.getByText('Remaining')).toBeInTheDocument();
+    expect(screen.queryByText('Fill')).not.toBeInTheDocument();
+    expect(screen.getByText('75%')).toBeInTheDocument();
+    expect(screen.getByText('• 600g')).toBeInTheDocument();
+  });
+
+  it('makes the assigned spool name the link that opens it in Inventory (no separate button)', async () => {
+    await open(
+      <FilamentHoverCard data={matte} inventory={{ assignedSpool: { id: 7, material: 'PLA', brand: 'Bambu', color_name: 'White' } }}>
+        <div>trigger</div>
+      </FilamentHoverCard>
+    );
+    expect(screen.getByText('Spool')).toBeInTheDocument();
+    expect(screen.getByText('Bambu PLA - White')).toBeInTheDocument();
+    expect(screen.getByText('#7')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /assign spool/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Open in Inventory' })).not.toBeInTheDocument();
+    const link = screen.getByRole('button', { name: 'Open in Inventory: Bambu PLA - White' });
+    expect(link).toHaveTextContent('Bambu PLA - White');
+    expect(link).toHaveAttribute('title', 'Bambu PLA - White — Open in Inventory');
+    expect(link).toHaveClass('cursor-pointer', 'hover:underline');
+    expect(link.querySelector('svg')).toBeNull();
+    fireEvent.click(link);
+    expect(navigateMock).toHaveBeenCalledWith('/inventory?spool=7');
+  });
+
+  it('the spool name link is a focusable button that activates from the keyboard', async () => {
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    await open(
+      <FilamentHoverCard data={matte} inventory={{ assignedSpool: { id: 7, material: 'PLA', brand: 'Bambu', color_name: 'White' } }}>
+        <div>trigger</div>
+      </FilamentHoverCard>
+    );
+    const link = screen.getByRole('button', { name: 'Open in Inventory: Bambu PLA - White' });
+    expect(link.tagName).toBe('BUTTON');
+    await user.tab();
+    link.focus();
+    expect(link).toHaveFocus();
+    await user.keyboard('{Enter}');
+    expect(navigateMock).toHaveBeenCalledTimes(1);
+    await user.keyboard(' ');
+    expect(navigateMock).toHaveBeenCalledTimes(2);
+    expect(navigateMock).toHaveBeenLastCalledWith('/inventory?spool=7');
+  });
+
+  it('shows Assign spool inline when no spool is assigned and fires it', async () => {
+    const onAssign = vi.fn();
+    await open(
+      <FilamentHoverCard data={matte} inventory={{ assignedSpool: null, onAssignSpool: onAssign }}>
+        <div>trigger</div>
+      </FilamentHoverCard>
+    );
+    expect(screen.queryByRole('button', { name: /Open in Inventory/ })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /assign spool/i }));
+    expect(onAssign).toHaveBeenCalledOnce();
+  });
+
+  it('renders Configure, Re-read RFID, Load and Unload as labelled buttons that fire', async () => {
+    const onConfigure = vi.fn();
+    const onRefresh = vi.fn();
+    const onLoad = vi.fn();
+    const onUnload = vi.fn();
+    await open(
+      <FilamentHoverCard
+        data={matte}
+        configureSlot={{ enabled: true, onConfigure }}
+        actions={<AmsSlotActions isPrinting={false} canReadRfid canControl onRefresh={onRefresh} onLoad={onLoad} onUnload={onUnload} />}
+      >
+        <div>trigger</div>
+      </FilamentHoverCard>
+    );
+    const controls = screen.getByTestId('filament-card-controls');
+    expect(controls.querySelectorAll('button')).toHaveLength(4);
+    fireEvent.click(screen.getByRole('button', { name: 'Configure' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Re-read RFID' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Load' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Unload' }));
+    expect(onConfigure).toHaveBeenCalledOnce();
+    expect(onRefresh).toHaveBeenCalledOnce();
+    expect(onLoad).toHaveBeenCalledOnce();
+    expect(onUnload).toHaveBeenCalledOnce();
+  });
+
+  it('lays the four controls out as a 2x2 grid', async () => {
+    await open(
+      <FilamentHoverCard
+        data={matte}
+        configureSlot={{ enabled: true, onConfigure: vi.fn() }}
+        actions={<AmsSlotActions isPrinting={false} canReadRfid canControl onRefresh={vi.fn()} onLoad={vi.fn()} onUnload={vi.fn()} />}
+      >
+        <div>trigger</div>
+      </FilamentHoverCard>
+    );
+    const controls = screen.getByTestId('filament-card-controls');
+    expect(controls).toHaveClass('grid', 'grid-cols-2');
+    expect(controls.querySelectorAll('button')).toHaveLength(4);
+  });
+
+  it('keeps the printing and permission gates on the card controls', async () => {
+    await open(
+      <FilamentHoverCard
+        data={matte}
+        actions={<AmsSlotActions isPrinting canReadRfid={false} canControl onRefresh={vi.fn()} onLoad={vi.fn()} onUnload={vi.fn()} />}
+      >
+        <div>trigger</div>
+      </FilamentHoverCard>
+    );
+    expect(screen.getByRole('button', { name: 'Re-read RFID' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Load' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Unload' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Load' })).toHaveAttribute('title');
+  });
+
+  it('footer: opens the second inventory link when Spoolman and inventory point to different spools', async () => {
+    await open(
+      <FilamentHoverCard
+        data={matte}
+        spoolman={{ enabled: true, linkedSpoolId: 99 }}
+        inventory={{ assignedSpool: { id: 7, material: 'PLA', brand: null, color_name: null } }}
+      >
+        <div>trigger</div>
+      </FilamentHoverCard>
+    );
+    const links = screen.getAllByRole('button', { name: /^Open in Inventory/ });
+    expect(links).toHaveLength(2);
+    expect(links[0]).toHaveAccessibleName('Open in Inventory: PLA');
+    expect(links[1]).toHaveTextContent('Open in Inventory: #99');
+    fireEvent.click(links[0]);
+    expect(navigateMock).toHaveBeenLastCalledWith('/inventory?spool=7');
+    fireEvent.click(links[1]);
+    expect(navigateMock).toHaveBeenLastCalledWith('/inventory?spool=99');
+  });
+
+  it('footer: keeps Assign spool reachable when a Spoolman link holds the Spool row button', async () => {
+    const onAssign = vi.fn();
+    await open(
+      <FilamentHoverCard
+        data={matte}
+        spoolman={{ enabled: true, linkedSpoolId: 99 }}
+        inventory={{ assignedSpool: null, onAssignSpool: onAssign }}
+      >
+        <div>trigger</div>
+      </FilamentHoverCard>
+    );
+    fireEvent.click(screen.getByRole('button', { name: /assign spool/i }));
+    expect(onAssign).toHaveBeenCalledOnce();
+    expect(screen.getAllByRole('button', { name: /^Open in Inventory/ })).toHaveLength(1);
+  });
+
+  it('footer: Assign spool stays disabled when the slot is already assigned (isAssigned)', async () => {
+    await open(
+      <FilamentHoverCard
+        data={matte}
+        spoolman={{ enabled: true, linkedSpoolId: 99 }}
+        inventory={{ assignedSpool: null, onAssignSpool: vi.fn(), isAssigned: true }}
+      >
+        <div>trigger</div>
+      </FilamentHoverCard>
+    );
+    expect(screen.getByRole('button', { name: /assign spool/i })).toBeDisabled();
+  });
+
+  it('Spool row: a Spoolman-only link shows its id and opens it', async () => {
+    await open(
+      <FilamentHoverCard data={matte} spoolman={{ enabled: true, linkedSpoolId: 99 }}>
+        <div>trigger</div>
+      </FilamentHoverCard>
+    );
+    const link = screen.getByRole('button', { name: 'Open in Inventory: #99' });
+    expect(link).toHaveTextContent('#99');
+    expect(screen.queryByRole('button', { name: 'Open in Inventory' })).not.toBeInTheDocument();
+    fireEvent.click(link);
+    expect(navigateMock).toHaveBeenCalledWith('/inventory?spool=99');
+  });
+
+  it('Spool row: inventory without an assign handler shows a dash and no button', async () => {
+    await open(
+      <FilamentHoverCard data={matte} inventory={{ assignedSpool: null }}>
+        <div>trigger</div>
+      </FilamentHoverCard>
+    );
+    const row = screen.getByTestId('filament-card-spool');
+    expect(row).toHaveTextContent('—');
+    expect(row.querySelectorAll('button')).toHaveLength(0);
+  });
+
+  it('footer: shows the profile name it was given (sub-brand, not just the material)', async () => {
+    await open(
+      <FilamentHoverCard data={{ ...matte, profile: 'PLA Matte' }}>
+        <div>trigger</div>
+      </FilamentHoverCard>
+    );
+    expect(screen.getByText('Profile')).toBeInTheDocument();
+    expect(screen.getByText('PLA Matte')).toBeInTheDocument();
+  });
+
+  it('orders the card: header, family, series, remaining, spool, profile, controls, then footer extras', async () => {
+    await open(
+      <FilamentHoverCard
+        data={{ ...matte, profile: 'PLA Matte' }}
+        spoolman={{ enabled: true }}
+        configureSlot={{ enabled: true, onConfigure: vi.fn() }}
+        inventory={{ assignedSpool: { id: 7, material: 'PLA', brand: null, color_name: null }, onUnassignSpool: vi.fn() }}
+      >
+        <div>trigger</div>
+      </FilamentHoverCard>
+    );
+    const order = [
+      screen.getByText('Family'),
+      screen.getByText('Series'),
+      screen.getByText('Remaining'),
+      screen.getByTestId('filament-card-spool'),
+      screen.getByTestId('filament-card-profile'),
+      screen.getByTestId('filament-card-controls'),
+      screen.getByTitle('Copy spool UUID'),
+    ];
+    for (let i = 0; i < order.length - 1; i++) {
+      expect(order[i].compareDocumentPosition(order[i + 1]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    }
+  });
+
+  it('gives the action buttons and the inline spool button a visible border', async () => {
+    await open(
+      <FilamentHoverCard
+        data={matte}
+        configureSlot={{ enabled: true, onConfigure: vi.fn() }}
+        inventory={{ assignedSpool: null, onAssignSpool: vi.fn() }}
+      >
+        <div>trigger</div>
+      </FilamentHoverCard>
+    );
+    expect(screen.getByRole('button', { name: 'Configure' })).toHaveClass('border');
+    expect(screen.getByRole('button', { name: /assign spool/i })).toHaveClass('border');
+  });
+
+  it('keeps profile, copy spool UUID and unassign reachable in the low-key footer', async () => {
+    const onUnassign = vi.fn();
+    await open(
+      <FilamentHoverCard
+        data={matte}
+        spoolman={{ enabled: true }}
+        inventory={{ assignedSpool: { id: 7, material: 'PLA', brand: null, color_name: null }, onUnassignSpool: onUnassign }}
+      >
+        <div>trigger</div>
+      </FilamentHoverCard>
+    );
+    expect(screen.getByText('PLA Basic')).toBeInTheDocument();
+    expect(screen.getByTitle('Copy spool UUID')).toBeInTheDocument();
+    fireEvent.click(screen.getByText(/unassign/i));
+    expect(onUnassign).toHaveBeenCalledOnce();
   });
 });
 
