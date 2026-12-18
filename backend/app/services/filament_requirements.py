@@ -178,6 +178,33 @@ def build_queue_filament_overrides(
     return resolved
 
 
+def drop_other_plate_overrides(
+    provided_overrides: list[dict] | None,
+    plate_requirements: list[dict],
+    file_path: Path | None,
+    plate_id: int | None,
+) -> list[dict] | None:
+    """Drop client overrides for slots that only other plates of the file use.
+
+    Slot ids are global to a multi-plate project, and a client may send one
+    override list covering every plate it offers. Overrides for slots that the
+    selected plate does not use but another plate does are discarded. Slots the
+    file does not know at all are kept so ``build_queue_filament_overrides``
+    still rejects them.
+    """
+    if not provided_overrides or plate_id is None or not plate_requirements or file_path is None:
+        return provided_overrides
+
+    plate_slots = {r["slot_id"] for r in plate_requirements if isinstance(r.get("slot_id"), int)}
+    file_slots = {r["slot_id"] for r in extract_filament_requirements(file_path) if isinstance(r.get("slot_id"), int)}
+    other_plate_slots = file_slots - plate_slots
+    return [
+        override
+        for override in provided_overrides
+        if not (isinstance(override, dict) and override.get("slot_id") in other_plate_slots)
+    ]
+
+
 def overrides_for_plate(
     overrides: list[dict],
     file_path: Path | None,

@@ -756,6 +756,47 @@ class TestPrintQueueAPI:
 
     @pytest.mark.asyncio
     @pytest.mark.integration
+    async def test_shared_multi_plate_overrides_are_narrowed_to_the_plate(
+        self, async_client: AsyncClient, printer_factory, archive_factory, tmp_path
+    ):
+        """Slots used only by other plates are dropped; slots unknown to the file still 400 (#464)."""
+        import zipfile
+
+        printer = await printer_factory()
+        source = tmp_path / "disjoint-plates.3mf"
+
+        def plate(idx, slots):
+            fils = "".join(
+                f'<filament id="{i}" type="PLA" color="#00000{i}" used_g="5" tray_info_idx=""/>' for i in slots
+            )
+            return f'<plate><metadata key="index" value="{idx}"/>{fils}</plate>'
+
+        with zipfile.ZipFile(source, "w") as zf:
+            zf.writestr(
+                "Metadata/slice_info.config",
+                f"<config>{plate(1, [1, 2])}{plate(2, [3, 4])}</config>",
+            )
+        archive = await archive_factory(file_path=str(source))
+        shared = [{"slot_id": i, "type": "PLA", "color": f"#11111{i}"} for i in (1, 2, 3, 4)]
+
+        response = await async_client.post(
+            "/api/v1/queue/",
+            json={"printer_id": printer.id, "archive_id": archive.id, "plate_id": 1, "filament_overrides": shared},
+        )
+
+        assert response.status_code == 200
+        assert [o["slot_id"] for o in response.json()["filament_overrides"]] == [1, 2]
+
+        unknown = [{"slot_id": 9, "type": "PLA", "color": "#111111"}]
+        response = await async_client.post(
+            "/api/v1/queue/",
+            json={"printer_id": printer.id, "archive_id": archive.id, "plate_id": 1, "filament_overrides": unknown},
+        )
+        assert response.status_code == 400
+        assert "unknown sliced filament slot" in response.json()["detail"]
+
+    @pytest.mark.asyncio
+    @pytest.mark.integration
     async def test_update_queue_item_plate_id_rebuilds_filament_overrides(
         self, async_client: AsyncClient, printer_factory, archive_factory, tmp_path
     ):
