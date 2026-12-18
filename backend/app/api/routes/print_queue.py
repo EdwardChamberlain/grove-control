@@ -40,6 +40,7 @@ from backend.app.services.chamber_heat_soak import abort_heat_soak, lock_queue_i
 from backend.app.services.filament_deficit import compute_deficit_for_queue_item
 from backend.app.services.filament_requirements import (
     build_queue_filament_overrides,
+    drop_other_plate_overrides,
     extract_filament_requirements,
     overrides_for_plate,
 )
@@ -765,9 +766,14 @@ async def add_to_queue(
     try:
         resolved_overrides = build_queue_filament_overrides(
             requirements,
-            [override.model_dump(exclude_unset=True) for override in data.filament_overrides]
-            if data.filament_overrides
-            else None,
+            drop_other_plate_overrides(
+                [override.model_dump(exclude_unset=True) for override in data.filament_overrides]
+                if data.filament_overrides
+                else None,
+                requirements,
+                file_path,
+                data.plate_id,
+            ),
             force_color_match=data.force_color_match,
         )
     except ValueError as e:

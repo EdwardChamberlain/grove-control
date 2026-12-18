@@ -5,6 +5,10 @@
 - Security: upgraded the frontend's `vite` to 8.4.4, which fixes the critical
   dev-server remote code execution advisory GHSA-p4f5-76q4-ffq7 and the failing
   Frontend Security Audit check (#466).
+- Queue: adding a multi-plate sliced file no longer fails with "Cannot override
+  unknown sliced filament slot(s)" (#464). Colour and material overrides for
+  filament slots that only other plates use are now dropped for each plate's
+  queue item, while slots the file does not contain are still rejected.
 - Queue: the "Location Filter (optional)" dropdown no longer sits above the
   filament and print options in the add and edit queue item modal (#432). It is
   now a "Location filter" toggle under Queue options that expands to the
