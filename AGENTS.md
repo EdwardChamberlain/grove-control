@@ -13,9 +13,9 @@ adds what is specific to agents.
 - **Work to an issue.** The issue captures intent and the PR captures the
   implementation, so find the issue before you start and link it from the PR
   (`Fixes #123`). If you are asked to do a task that has no issue, raise one
-  first (the problem, the scope and what done looks like), assign it to the
-  user, and tell them, so the work is tracked and meets the assigned-issue
-  rule in [Before You Start](CONTRIBUTING.md#before-you-start).
+  first (the problem, the scope, what is out of scope and what done looks
+  like), assign it to the user, and tell them, so the work is tracked and meets
+  the assigned-issue rule in [Before You Start](CONTRIBUTING.md#before-you-start).
 - **Keep state on GitHub.** Decisions, findings and follow-ups belong in the
   issue, the PR description or PR comments, not only in chat or local files,
   which are lost when the session ends. Raise an issue for anything out of scope
@@ -117,11 +117,14 @@ the start of the review process, not the end of it.
   Every finding must give the `file:line`, what is wrong, and a concrete failure
   scenario or the rule it breaks. Drop style preferences, speculation and
   anything that cannot be backed up. "No findings" is a valid result.
-- **Separate product questions.** The reviewer checks the diff against the
-  issue's agreed scope and the Product Direction questions. Where the change
-  adds behaviour, options or complexity the issue did not call for, it lists
-  these under "Questions for a human" instead of ruling on them, because whether
-  something belongs in the product is the maintainer's decision.
+- **Separate product questions.** Whether something belongs in the product is
+  the maintainer's decision, not the reviewer's. The reviewer checks the diff
+  against the issue's scope (including its "Out of scope" list) and the Product
+  Direction questions. Where the change adds behaviour, options or complexity
+  the issue did not call for, it lists these under "Questions for a human"
+  instead of ruling on them, and does not guess at intent the issue leaves
+  unstated. If the issue is too vague to judge scope, that is itself a question
+  for a human.
 - **Post the review on GitHub.** The subagent is read-only, so once the PR is
   open, post its review verbatim as a PR comment, with the commit it reviewed
   and the footer from your instructions. Do not summarise it or leave findings
