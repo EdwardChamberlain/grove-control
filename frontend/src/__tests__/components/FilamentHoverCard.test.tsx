@@ -484,7 +484,15 @@ describe('FilamentHoverCard layout A (#457)', () => {
     expect(screen.getByText('Remaining')).toBeInTheDocument();
     expect(screen.queryByText('Fill')).not.toBeInTheDocument();
     expect(screen.getByText('75%')).toBeInTheDocument();
-    expect(screen.getByText('• 600g')).toBeInTheDocument();
+    const value = screen.getByTestId('filament-card-remaining-value');
+    expect(value.textContent).toBe('600g•75%'); // weight, dot, percentage, in that order
+    const weight = screen.getByTestId('filament-card-remaining-weight');
+    const percent = screen.getByTestId('filament-card-remaining-percent');
+    expect(weight.compareDocumentPosition(percent) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // weight, dot and percentage carry no styling of their own: all three inherit the percentage's style
+    for (const el of [weight, percent, value.children[1]]) expect(el.getAttribute('class')).toBeNull();
+    expect(value).toHaveClass('text-xs', 'text-white', 'font-semibold');
+    expect(value.querySelector('.text-bambu-gray')).toBeNull();
   });
 
   it('makes the assigned spool name the link that opens it in Inventory (no separate button)', async () => {
@@ -676,6 +684,31 @@ describe('FilamentHoverCard layout A (#457)', () => {
     expect(screen.getByText('Slicer profile')).toBeInTheDocument();
     expect(screen.queryByText('Profile')).not.toBeInTheDocument();
     expect(screen.getByText('PLA Matte')).toBeInTheDocument();
+  });
+
+  it('shows only the percentage, with no dot, when the remaining weight is unknown', async () => {
+    await open(<FilamentHoverCard data={matte} inventory={{ assignedSpool: null }}><div>trigger</div></FilamentHoverCard>);
+    expect(screen.getByTestId('filament-card-remaining-value').textContent).toBe('75%');
+  });
+
+  it('stacks the Slicer profile like the Spool row: label above the value, value left-aligned below', async () => {
+    await open(
+      <FilamentHoverCard data={{ ...matte, profile: 'PLA Matte' }} inventory={{ assignedSpool: null }}>
+        <div>trigger</div>
+      </FilamentHoverCard>
+    );
+    const row = screen.getByTestId('filament-card-profile');
+    const spool = screen.getByTestId('filament-card-spool');
+    expect(row.className).toBe(spool.className); // same padding as the Spool row
+    expect(row).not.toHaveClass('justify-between', 'flex');
+    const label = screen.getByText('Slicer profile');
+    const value = screen.getByText('PLA Matte');
+    expect(label.className).toBe(spool.querySelector('div')!.className); // same key style
+    expect(label.parentElement).toBe(row);
+    expect(value.parentElement).toBe(row);
+    expect(label.compareDocumentPosition(value) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(value).toHaveClass('truncate', 'text-xs', 'text-white');
+    expect(value).toHaveAttribute('title', 'PLA Matte');
   });
 
   it('orders the card: header, family, series, remaining, spool, profile, controls, then footer extras', async () => {
