@@ -4512,7 +4512,7 @@ export default {
     noHistory: 'Nessuna cronologia disponibile',
     configureSlot: 'Configura slot',
     externalSpool: 'Bobina esterna',
-    profile: 'Profilo',
+    slicerProfile: 'Profilo slicer',
     kFactor: 'Fattore K',
     family: 'Famiglia',
     series: 'Serie',

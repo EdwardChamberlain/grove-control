@@ -4501,7 +4501,7 @@ export default {
     noHistory: 'Geçmiş mevcut değil',
     configureSlot: 'Yuvayı Yapılandır',
     externalSpool: 'Harici Makara',
-    profile: 'Profil',
+    slicerProfile: 'Dilimleyici profili',
     kFactor: 'K Faktörü',
     family: 'Aile',
     series: 'Seri',

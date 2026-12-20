@@ -4524,7 +4524,7 @@ export default {
     noHistory: 'メンテナンス履歴がありません',
     configureSlot: 'フィラメントプロファイルとK値でスロットを設定',
     externalSpool: '外部スプール',
-    profile: 'プロファイル',
+    slicerProfile: 'スライサープロファイル',
     kFactor: 'K値',
     family: 'ファミリー',
     series: 'シリーズ',

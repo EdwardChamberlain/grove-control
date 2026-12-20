@@ -8,6 +8,7 @@
   (with its series ID), Remaining (renamed from Fill) and the assigned spool (its name links to the inventory;
   an Assign spool button shows when none is assigned), and Configure, Re-read RFID, Load and Unload sit in a 2x2 grid of labelled buttons. The BBL badge is gone.
   The printer status API adds `series`, `colour_name` and `colour_name_reason` to each tray.
+  The card's Profile row is labelled "Slicer profile".
 - Printers: a tray's colour name, series and label no longer vanish after the first live printer update (#457).
   The live update now carries the same naming fields as the status API.
 - Print dialog: filament names and tray choices now come only from the backend (#458). This is not a pure

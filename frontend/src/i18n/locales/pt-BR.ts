@@ -4512,7 +4512,7 @@ export default {
     noHistory: 'Nenhum histórico disponível',
     configureSlot: 'Configurar Slot',
     externalSpool: 'Carretel Externo',
-    profile: 'Perfil',
+    slicerProfile: 'Perfil do slicer',
     kFactor: 'Fator K',
     family: 'Família',
     series: 'Série',

@@ -4300,7 +4300,7 @@ export default {
     noHistory: '기록 없음',
     configureSlot: '슬롯 구성',
     externalSpool: '외부 스풀',
-    profile: '프로필',
+    slicerProfile: '슬라이서 프로필',
     kFactor: 'K 계수',
     family: '계열',
     series: '시리즈',

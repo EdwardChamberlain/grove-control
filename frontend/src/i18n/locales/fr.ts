@@ -4513,7 +4513,7 @@ export default {
     noHistory: 'Aucun historique',
     configureSlot: 'Configurer Slot',
     externalSpool: 'Bobine externe',
-    profile: 'Profil',
+    slicerProfile: 'Profil du slicer',
     kFactor: 'Facteur K',
     family: 'Famille',
     series: 'Série',

@@ -4557,7 +4557,7 @@ export default {
     noHistory: 'No history available',
     configureSlot: 'Configure Slot',
     externalSpool: 'External Spool',
-    profile: 'Profile',
+    slicerProfile: 'Slicer profile',
     kFactor: 'K Factor',
     family: 'Family',
     series: 'Series',
