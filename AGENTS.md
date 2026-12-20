@@ -31,8 +31,8 @@ we keep supporting the old way?" is no.
 - **No legacy support.** Do not write code, fallbacks, shims, adapters or
   decisions to keep old data models, database schemas, file formats, API shapes,
   config keys or working methods alive. Change the model and update the callers,
-  tests and docs. Remove legacy paths you find when they are in the way, or raise
-  an issue if removing them is out of scope. Schema, migration and auth changes
+  tests and docs. Remove a legacy path only when the issue covers it; otherwise raise
+  an issue for it. Schema, migration and auth changes
   still need approval first (see [When to stop and ask](#when-to-stop-and-ask)).
   Record any user-visible breaking change in the changelog so users know what to
   update.
@@ -103,7 +103,8 @@ the start of the review process, not the end of it.
   review on it. Review again whenever you push a commit after the last reviewed
   one (a pure rebase does not count). Review the whole branch diff against
   `origin/dev`, not only the latest commit. A PR is ready for a human only when
-  the latest posted review covers its head commit.
+  the latest posted review covers its diff; a rebase leaves the diff unchanged,
+  so the review of the pre-rebase head still counts.
 - **Use a fresh subagent.** Start it with no shared context (do not fork
   yourself) and make it read-only. If your tooling has no subagents, say so and
   ask the user how to get an independent review instead of reviewing it
@@ -139,7 +140,7 @@ the start of the review process, not the end of it.
   valid. If you disagree with a finding, reply on the PR with why rather than
   dropping it silently. Raise an issue for valid findings that are out of scope,
   and link the review comment's "Questions for a human" from the PR description
-  (link, do not copy) so the maintainer sees them.
+  under Additional Notes (link, do not copy) so the maintainer sees them.
 - **The subagent review is not an approval.** It does not replace the user or a
   maintainer reviewing the PR, and the rule on approving and merging above still
   applies.
@@ -154,8 +155,9 @@ The items agents most often miss:
   user-visible change ([Changelog](CONTRIBUTING.md#changelog)).
 - **User-facing strings:** add each new string to every locale file, never
   hardcode visible text ([i18n](CONTRIBUTING.md#internationalization-i18n)).
-- **Independent review:** after pushing the branch, have a subagent review it,
-  then open the PR and post the review on it (see [Code review](#code-review)).
+- **Independent review:** before you open the PR, have a subagent review the
+  pushed branch, then post the review on the PR (see
+  [Code review](#code-review)).
 
 ## When to stop and ask
 
