@@ -5,6 +5,13 @@
 - Security: upgraded the frontend's `vite` to 8.4.4, which fixes the critical
   dev-server remote code execution advisory GHSA-p4f5-76q4-ffq7 and the failing
   Frontend Security Audit check (#466).
+- Queue: adding a multi-plate sliced file no longer fails with "Cannot override
+  unknown sliced filament slot(s)" (#464). Colour and material overrides for
+  filament slots that only other plates use are now dropped for each plate's
+  queue item, when adding it, editing it or queueing cross-model alternatives,
+  while slots the file does not contain are still rejected. A plate that uses no
+  filament now keeps none of another plate's overrides, where cross-model
+  alternatives used to keep them all.
 - Queue: a job sliced for a nozzle size that is not fitted is now held in the
   queue with "Nozzle not available: 0.4 mm" instead of failing when it reaches
   the printer (#436). It is the first step of the same fit check as the
