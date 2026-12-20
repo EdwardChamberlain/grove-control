@@ -178,7 +178,7 @@ describe('FilamentMapping — table', () => {
     useStatus({ fila_switch: null });
     renderMapping();
 
-    const tooltip = 'Same colour: the first six hex digits (RRGGBB) must be identical. Turn off to accept any colour.';
+    const tooltip = 'Same colour: the first six hex digits (RRGGBB) must be identical, and transparent filament only matches transparent. Turn off to accept any colour.';
     const header = await screen.findByRole('columnheader', { name: 'Match Colour' });
     expect(header).toHaveAttribute('title', tooltip);
     expect(screen.getByRole('checkbox', { name: 'Match Colour: PETG' })).toHaveAttribute('title', tooltip);

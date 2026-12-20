@@ -197,7 +197,8 @@ async def list_usb_cameras(
     return {"cameras": cameras}
 
 
-_ASCII_DIGITS = re.compile(r"[0-9]+")
+# Bounded so a huge digit string cannot reach int() (which refuses more than 4300 digits and would 500).
+_ASCII_DIGITS = re.compile(r"[0-9]{1,9}")
 
 
 @router.get("/available-filaments")

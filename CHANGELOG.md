@@ -19,8 +19,8 @@
 - Printers: the AMS tray hover card is redesigned (#457). The header strip shows the colour name from the
   tray's own series (a matte white tray reads "Ivory White", not the Basic "Jade White") with the hex under it, or
   the hex and a reason when the series has no name for it. Rows show the material family, K factor, series
-  (with its series ID), Remaining (renamed from Fill; it reads "590g • 59%", the assigned spool's weight
-  first when one is assigned) and the assigned spool (its name links to the inventory;
+  (with its series ID), Remaining (renamed from Fill; it reads "59%", or "590g • 59%" with the assigned
+  spool's weight first when a spool is assigned and the fill level is known) and the assigned spool (its name links to the inventory;
   an Assign spool button shows when none is assigned), and Configure, Re-read RFID, Load and Unload sit in a 2x2 grid of labelled buttons. The BBL badge is gone.
   The printer status API adds `series`, `colour_name` and `colour_name_reason` to each tray.
   The card's Profile row is labelled "Slicer profile".
@@ -43,7 +43,8 @@
   the new `label`, `series`, `colour_name` and `colour_name_reason` fields; the preview returns
   `eligible_trays` per slot and `available-filaments` takes repeatable `slot=<id>:<material>[:<nozzle>]` and
   returns `eligible_slot_ids`. The queue no longer stores a client-supplied `color_name` on a slot (nothing read
-  it); an older client may still send it.
+  it); an older client may still send it. `GET /printers/available-filaments` now returns 400 for a slot ID of 0
+  or one with non-ASCII digits (it used to accept slot 0); slots are 1-based.
 - BREAKING, Filament labels: series and colour names now come from shipped data files instead of the
   colour catalogue (#455). Bambu Lab names come from a trimmed copy of Bambu Studio's Bambu tables (with a script to refresh it,
   and OrcaSlicer as an optional second source), and the
