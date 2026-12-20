@@ -670,9 +670,15 @@ async def add_to_queue(
     try:
         resolved_overrides = build_queue_filament_overrides(
             requirements,
-            [override.model_dump(exclude_unset=True) for override in data.filament_overrides]
-            if data.filament_overrides
-            else None,
+            overrides_for_plate(
+                [override.model_dump(exclude_unset=True) for override in data.filament_overrides]
+                if data.filament_overrides
+                else None,
+                file_path,
+                data.plate_id,
+                plate_requirements=requirements,
+                keep_unknown=True,
+            ),
         )
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
@@ -1103,7 +1109,16 @@ async def update_queue_item(
         requirements = (
             extract_filament_requirements(source_path, plate_id) if source_path and source_path.exists() else []
         )
-        return build_queue_filament_overrides(requirements, provided_overrides)
+        return build_queue_filament_overrides(
+            requirements,
+            overrides_for_plate(
+                provided_overrides,
+                source_path,
+                plate_id,
+                plate_requirements=requirements,
+                keep_unknown=True,
+            ),
+        )
 
     # A plate change points at a different sliced filament set. If the client
     # did not provide explicit overrides, rebuild them from the new plate so the
