@@ -297,11 +297,15 @@ export function FilamentHoverCard({ data, children, disabled, className = '', sp
                     <Droplets className="w-3 h-3" />
                     {t('ams.remaining')}
                   </span>
-                  <span className="text-xs text-white font-semibold flex items-center gap-1">
-                    <span>{data.fillLevel !== null ? `${data.fillLevel}%` : '—'}</span>
+                  {/* weight, dot and percentage share one style, in that order: "590g • 59%" */}
+                  <span data-testid="filament-card-remaining-value" className="text-xs text-white font-semibold flex items-center gap-1">
                     {assignedRemainingWeight !== null && data.fillLevel !== null && (
-                      <span className="text-[9px] text-bambu-gray font-normal">• {assignedRemainingWeight}g</span>
+                      <>
+                        <span data-testid="filament-card-remaining-weight">{assignedRemainingWeight}g</span>
+                        <span aria-hidden="true">•</span>
+                      </>
                     )}
+                    <span data-testid="filament-card-remaining-percent">{data.fillLevel !== null ? `${data.fillLevel}%` : '—'}</span>
                   </span>
                 </div>
                 <div className="h-1.5 bg-black/40 rounded-full overflow-hidden">
@@ -367,9 +371,9 @@ export function FilamentHoverCard({ data, children, disabled, className = '', sp
 
               {/* Profile (slot preset, spool profile or sub-brand), directly below the Spool row */}
               {data.profile && (
-                <div data-testid="filament-card-profile" className="flex items-center justify-between gap-2 px-3 py-2.5">
-                  <span className={keyClass}>{t('ams.slicerProfile')}</span>
-                  <span className="truncate max-w-[130px] text-xs text-white font-semibold">{data.profile}</span>
+                <div data-testid="filament-card-profile" className="px-3 py-2.5">
+                  <div className={keyClass}>{t('ams.slicerProfile')}</div>
+                  <div className="text-xs text-white truncate" title={data.profile}>{data.profile}</div>
                 </div>
               )}
 
