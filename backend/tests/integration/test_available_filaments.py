@@ -314,6 +314,8 @@ class TestAvailableFilamentsNamesAndEligibility:
             "0:PLA",  # slot IDs are 1-based
             "-1:PLA",
             "1:PLA:-1",
+            "1" * 5000 + ":PLA",  # more digits than int() will parse: a 400, not a 500
+            "1:PLA:" + "1" * 5000,
         ],
     )
     async def test_a_malformed_slot_is_a_400(self, async_client: AsyncClient, printer_factory, bad):

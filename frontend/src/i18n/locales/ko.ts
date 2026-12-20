@@ -4387,7 +4387,7 @@ export default {
     filamentToUseColumn: '사용할 필라멘트',
     matchSeriesColumn: '시리즈 일치',
     matchSeriesTooltip: '같은 시리즈(예: Bambu PLA Matte)만 사용합니다. 끄면 같은 소재의 다른 브랜드도 사용할 수 있습니다.',
-    matchColourTooltip: '같은 색상만 사용합니다(16진수 앞 6자리 RRGGBB가 일치해야 함). 끄면 모든 색상을 사용할 수 있습니다.',
+    matchColourTooltip: '같은 색상만 사용합니다(16진수 앞 6자리 RRGGBB가 일치해야 하며, 투명 필라멘트는 투명 필라멘트와만 일치함). 끄면 모든 색상을 사용할 수 있습니다.',
     matchColourColumn: '색상 일치',
     filamentToUseFor: '{{name}}에 사용할 필라멘트',
     matchUnavailable: '필라멘트 매칭을 사용할 수 없음',

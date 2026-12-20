@@ -4643,7 +4643,7 @@ export default {
     filamentToUseColumn: 'Filament to use',
     matchSeriesColumn: 'Match Series',
     matchSeriesTooltip: 'Same series, such as Bambu PLA Matte. Turn off to accept another brand of the same material.',
-    matchColourTooltip: 'Same colour: the first six hex digits (RRGGBB) must be identical. Turn off to accept any colour.',
+    matchColourTooltip: 'Same colour: the first six hex digits (RRGGBB) must be identical, and transparent filament only matches transparent. Turn off to accept any colour.',
     matchColourColumn: 'Match Colour',
     filamentToUseFor: 'Filament to use for {{name}}',
     matchUnavailable: 'Filament matching unavailable',
