@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Security: upgraded the frontend's `vite` to 8.4.4, which fixes the critical
+  dev-server remote code execution advisory GHSA-p4f5-76q4-ffq7 and the failing
+  Frontend Security Audit check (#466).
 - Queue: one filament matcher now decides whether a job can start, why it
   waits and which tray each slot uses (#435). Material (PA-CF, PA12-CF and
   PAHT-CF are one family), the nozzle side on dual-nozzle printers, the
