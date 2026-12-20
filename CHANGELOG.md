@@ -5,6 +5,13 @@
 - Security: upgraded the frontend's `vite` to 8.4.4, which fixes the critical
   dev-server remote code execution advisory GHSA-p4f5-76q4-ffq7 and the failing
   Frontend Security Audit check (#466).
+- Queue: adding a multi-plate sliced file no longer fails with "Cannot override
+  unknown sliced filament slot(s)" (#464). Colour and material overrides for
+  filament slots that only other plates use are now dropped for each plate's
+  queue item, when adding it, editing it or queueing cross-model alternatives,
+  while slots the file does not contain are still rejected. A plate that uses no
+  filament now keeps none of another plate's overrides, where cross-model
+  alternatives used to keep them all.
 - API: AMS trays in the printer status response and the filament requirements
   of archives and library files now carry a `label` such as "PLA Matte Ivory
   White" (#437). It is the same for a loaded tray and a 3MF slot, and a preset
