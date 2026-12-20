@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Security: upgraded the frontend's `vite` to 8.4.4, which fixes the critical
+  dev-server remote code execution advisory GHSA-p4f5-76q4-ffq7 and the failing
+  Frontend Security Audit check (#466).
 - Queue: the printer card's "Next in queue" and its count now show exactly the
   jobs dispatch would consider for that printer (#451). The backend decides,
   with the same fit check as dispatch on the printer's live trays (nozzle,
