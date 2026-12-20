@@ -8,7 +8,8 @@
 - Printers: the AMS tray hover card is redesigned (#457). The header strip shows the colour name from the
   tray's own series (a matte white tray reads "Ivory White", not the Basic "Jade White") with the hex under it, or
   the hex and a reason when the series has no name for it. Rows show the material family, K factor, series
-  (with its series ID), Remaining (renamed from Fill) and the assigned spool (its name links to the inventory;
+  (with its series ID), Remaining (renamed from Fill; it reads "590g • 59%", the assigned spool's weight
+  first when one is assigned) and the assigned spool (its name links to the inventory;
   an Assign spool button shows when none is assigned), and Configure, Re-read RFID, Load and Unload sit in a 2x2 grid of labelled buttons. The BBL badge is gone.
   The printer status API adds `series`, `colour_name` and `colour_name_reason` to each tray.
   The card's Profile row is labelled "Slicer profile".
@@ -112,12 +113,10 @@
   development database that stored `force_finish_match` treats it as on. Names
   read "<series name> <colour name>" from one table keyed by the series ID
   ("Bambu PLA Matte Ivory White"); an ID Grove does not know shows the material
-  and the raw ID ("PLA P4d64437"), and an empty one the material alone. A colour
-  is named from the catalogue rows each series lists explicitly (the same hex is
-  "Jade White" in Bambu PLA Basic and "Ivory White" in Bambu PLA Matte), so a
-  Bambu series no longer borrows another brand's colour names; Generic PLA and
-  Generic PETG keep theirs, and eSUN PLA+, Overture, PolyTerra and Bambu PAHT-CF
-  now get names too.
+  and the raw ID ("PLA P4d64437"), and an empty one the material alone. Colour
+  names are series-keyed: the same hex is "Jade White" in Bambu PLA Basic and
+  "Ivory White" in Bambu PLA Matte, so a Bambu series does not borrow another
+  series' colour names.
 - Queue: one filament matcher now decides whether a job can start, why it
   waits and which tray each slot uses (#435). The series ID or
   the material (PA-CF, PA12-CF and PAHT-CF are one family; Match Series), the
@@ -140,10 +139,22 @@
   with "Series not available: Bambu PLA Matte Ivory White (Left Nozzle)". New
   `POST /api/v1/queue/filament-match` previews the result for a file and
   printer.
+- BREAKING, Queue API: the queue endpoints now return 422 for the removed job-level fields `ams_mapping`,
+  `force_color_match` and `required_filament_types` (#446). They are replaced by the per-slot
+  `filament_overrides` entries: `force_color_match`, `force_series_match` and `pinned_tray_id` (a manual tray
+  pick, instead of `ams_mapping`). The types now come from the file's sliced filaments. This applies to creating
+  and updating queue items, adding library files to the queue, cross-model candidates and the webhook queue
+  endpoint, so older scripts, webhooks and browser tabs left open from before the upgrade must be updated or
+  reloaded.
+- Queue: a 3MF that can be read but holds no filament data is now held ("Filament requirements unavailable: no
+  filament information in file") instead of being dispatched on a guess. A queued job with colour matching off
+  whose file could not be read when the database was upgraded keeps no per-slot settings for the slots it
+  could not list, so those are matched with Match Series and Match Colour both on. Editing a queued item whose stored slots have
+  no Match Series setting (created before Match Series existed) opens with Match Series on.
 - API: AMS trays in the printer status response and the filament requirements
   of archives and library files now carry a `label` such as "Bambu PLA Matte Ivory
   White" (#437). It is the same for a loaded tray and a 3MF slot, and a preset
-  ID Grove does not know (a custom preset) is shown as the raw ID. No UI uses it yet.
+  ID Grove does not know (a custom preset) is shown as the raw ID.
 - Queue: the "Location Filter (optional)" dropdown no longer sits above the
   filament and print options in the add and edit queue item modal (#432). It is
   now a "Location filter" toggle under Queue options that expands to the

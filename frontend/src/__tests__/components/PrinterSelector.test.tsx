@@ -136,6 +136,17 @@ describe('PrinterSelector inline mapping editor', () => {
     expect(await screen.findByRole('combobox', { name: 'Bambu PLA Matte Ivory White filament profile' })).toBeEnabled();
   });
 
+  it('keeps a pinned tray as the selected option when the eligible list is cleared', async () => {
+    renderSelector(result({
+      eligibleBySlot: new Map([[1, []]]),
+      config: { useDefault: false, manualMappings: { 1: 4 }, autoConfigured: false },
+    }));
+
+    const select = await screen.findByRole('combobox', { name: 'Bambu PLA Matte Ivory White filament profile' });
+    expect(Array.from(select.querySelectorAll('option')).map((o) => o.getAttribute('value'))).toEqual(['', '4']);
+    expect((select as HTMLSelectElement).value).toBe('4');
+  });
+
   it('labels a tray by its backend label alone until the printer status has loaded', async () => {
     renderSelector(result({ loadedFilaments: [] }));
 

@@ -174,6 +174,16 @@ describe('FilamentMapping — table', () => {
     expect(screen.queryByText(/Match Finish/)).not.toBeInTheDocument();
   });
 
+  it('explains Match Colour on its column and checkbox', async () => {
+    useStatus({ fila_switch: null });
+    renderMapping();
+
+    const tooltip = 'Same colour: the first six hex digits (RRGGBB) must be identical. Turn off to accept any colour.';
+    const header = await screen.findByRole('columnheader', { name: 'Match Colour' });
+    expect(header).toHaveAttribute('title', tooltip);
+    expect(screen.getByRole('checkbox', { name: 'Match Colour: PETG' })).toHaveAttribute('title', tooltip);
+  });
+
   it('shows a long series and colour name whole, beside the nozzle badge', async () => {
     useStatus({ fila_switch: null });
     renderMapping({
@@ -252,6 +262,25 @@ describe('FilamentMapping — table', () => {
     renderMapping({ eligibleBySlot: new Map([[1, []]]), manualMappings: { 1: 1 } });
 
     expect(await screen.findByRole('combobox')).toBeEnabled();
+  });
+
+  it('keeps a pinned tray as the selected option when the eligible list is cleared', async () => {
+    useStatus({ fila_switch: null });
+    renderMapping({ eligibleBySlot: new Map([[1, []]]), manualMappings: { 1: 1 } });
+
+    const combobox = await screen.findByRole('combobox');
+    const options = Array.from(combobox.querySelectorAll('option'));
+    expect(options.map((o) => o.getAttribute('value'))).toEqual(['', '1']);
+    expect((combobox as HTMLSelectElement).value).toBe('1');
+  });
+
+  it('does not list the pinned tray twice when it is eligible', async () => {
+    useStatus({ fila_switch: null });
+    renderMapping({ manualMappings: { 1: 1 } });
+
+    const combobox = await screen.findByRole('combobox');
+    expect(Array.from(combobox.querySelectorAll('option')).map((o) => o.getAttribute('value'))).toEqual(['', '1']);
+    expect((combobox as HTMLSelectElement).value).toBe('1');
   });
 
   it('keeps the pin picker to the eligible list of its own slot', async () => {

@@ -4597,6 +4597,7 @@ export default {
     filamentToUseColumn: '使用的耗材',
     matchSeriesColumn: '匹配系列',
     matchSeriesTooltip: '同一系列,例如 Bambu PLA Matte。关闭后可使用同种材料的其他品牌。',
+    matchColourTooltip: '相同颜色:十六进制颜色值的前六位(RRGGBB)必须一致。关闭后可使用任意颜色。',
     matchColourColumn: '匹配颜色',
     filamentToUseFor: '用于{{name}}的耗材',
     matchUnavailable: '耗材匹配不可用',

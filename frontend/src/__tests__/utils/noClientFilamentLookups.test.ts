@@ -52,6 +52,10 @@ const ALLOWED: Record<string, string[]> = {
   canonicalFilamentType: [],
   filamentTypesCompatible: [],
   filterFilamentsByNozzle: [],
+  // A hex-distance check, defined in amsHelpers and used only by the slicer preset picker to score how
+  // close a preset's colour is when ranking presets. It never decides whether a tray matches a job slot:
+  // that is the backend matcher's Match Colour rule.
+  colorsAreSimilar: ['utils/slicePresetPicker.ts', 'utils/amsHelpers.ts'],
 };
 
 const uses = (text: string, name: string) => new RegExp(`\\b${name}\\b`).test(text);

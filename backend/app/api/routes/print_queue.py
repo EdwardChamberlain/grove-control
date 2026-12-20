@@ -1371,7 +1371,7 @@ async def preview_filament_match(
     dialog shows what dispatch would do. Nothing is stored.
     """
     from backend.app.services.filament_label import label_fields
-    from backend.app.services.filament_match_service import preview_match
+    from backend.app.services.filament_match_service import UnknownSlotsError, preview_match
 
     actor = current_user or api_key_owner
     if data.archive_id is not None:
@@ -1396,22 +1396,25 @@ async def preview_filament_match(
     if not (await db.execute(select(Printer.id).where(Printer.id == data.printer_id))).scalar_one_or_none():
         raise HTTPException(404, "Printer not found")
 
-    matches = await preview_match(
-        db,
-        data.printer_id,
-        archive_id=data.archive_id,
-        library_file_id=data.library_file_id,
-        plate_id=data.plate_id,
-        slot_settings=[
-            {
-                "slot_id": s.slot_id,
-                "force_color_match": s.force_color_match,
-                "force_series_match": s.force_series_match,
-                "pinned_tray_id": s.pinned_tray_id,
-            }
-            for s in data.slots
-        ],
-    )
+    try:
+        matches = await preview_match(
+            db,
+            data.printer_id,
+            archive_id=data.archive_id,
+            library_file_id=data.library_file_id,
+            plate_id=data.plate_id,
+            slot_settings=[
+                {
+                    "slot_id": s.slot_id,
+                    "force_color_match": s.force_color_match,
+                    "force_series_match": s.force_series_match,
+                    "pinned_tray_id": s.pinned_tray_id,
+                }
+                for s in data.slots
+            ],
+        )
+    except UnknownSlotsError as exc:
+        raise HTTPException(422, str(exc)) from exc
     if matches is None:
         raise HTTPException(409, "Printer status is not available")
 

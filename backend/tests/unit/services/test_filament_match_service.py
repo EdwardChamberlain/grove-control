@@ -415,6 +415,35 @@ class TestPreviewSnapshot:
             )
 
 
+class TestPreviewUnknownSlots:
+    @pytest.mark.asyncio
+    async def test_a_slot_the_file_lacks_is_rejected(self, printer, db_session):
+        printer.status = _status(_tray(0, color=RED))
+        requirements = [{"slot_id": 1, "type": "PLA", "color": "#FF0000", "tray_info_idx": "GFA00"}]
+        with (
+            patch.object(svc, "job_requirements", return_value=requirements),
+            pytest.raises(svc.UnknownSlotsError) as raised,
+        ):
+            await preview_match(
+                db_session,
+                1,
+                archive_id=1,
+                library_file_id=None,
+                plate_id=None,
+                slot_settings=[{"slot_id": 1}, {"slot_id": 4}],
+            )
+        assert raised.value.slot_ids == [4]
+
+    @pytest.mark.asyncio
+    async def test_an_unreadable_file_cannot_be_checked_so_nothing_is_rejected(self, printer, db_session):
+        printer.status = _status(_tray(0, color=RED))
+        with patch.object(svc, "job_requirements", return_value=None):
+            preview = await preview_match(
+                db_session, 1, archive_id=1, library_file_id=None, plate_id=None, slot_settings=[{"slot_id": 4}]
+            )
+        assert [m.slot.slot_id for m in preview] == [4]
+
+
 class TestNoSlotsReasons:
     """A job without material information is never valid: the hold text says which kind."""
 

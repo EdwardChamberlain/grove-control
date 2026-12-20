@@ -4610,6 +4610,7 @@ export default {
     filamentToUseColumn: '使用するフィラメント',
     matchSeriesColumn: 'シリーズを一致',
     matchSeriesTooltip: '同じシリーズ(例: Bambu PLA Matte)に限定します。オフにすると、同じ素材の他ブランドも使用できます。',
+    matchColourTooltip: '同じ色に限定します(16進数の先頭6桁 RRGGBB が一致すること)。オフにすると、どの色も使用できます。',
     matchColourColumn: '色を一致',
     filamentToUseFor: '{{name}}に使用するフィラメント',
     matchUnavailable: 'フィラメントの照合を利用できません',

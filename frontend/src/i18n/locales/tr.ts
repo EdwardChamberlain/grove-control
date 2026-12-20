@@ -4587,6 +4587,7 @@ export default {
     filamentToUseColumn: 'Kullanılacak filament',
     matchSeriesColumn: 'Seriyi eşleştir',
     matchSeriesTooltip: 'Aynı seri, örneğin Bambu PLA Matte. Aynı malzemenin başka bir markasını kabul etmek için kapatın.',
+    matchColourTooltip: 'Aynı renk: ilk altı onaltılık hane (RRGGBB) aynı olmalıdır. Herhangi bir rengi kabul etmek için kapatın.',
     matchColourColumn: 'Renk eşleştir',
     filamentToUseFor: '{{name}} için kullanılacak filament',
     matchUnavailable: 'Filament eşleştirme kullanılamıyor',

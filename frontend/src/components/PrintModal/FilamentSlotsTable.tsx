@@ -48,7 +48,13 @@ export function FilamentSlotsTable({
           >
             {t('printModal.matchSeriesColumn')}
           </th>
-          <th scope="col" className="font-normal pl-2 text-center">{t('printModal.matchColourColumn')}</th>
+          <th
+            scope="col"
+            className="font-normal pl-2 text-center"
+            title={t('printModal.matchColourTooltip')}
+          >
+            {t('printModal.matchColourColumn')}
+          </th>
         </tr>
       </thead>
       <tbody>
@@ -102,6 +108,7 @@ export function FilamentSlotsTable({
                   disabled={pinned}
                   onChange={(event) => onSlotChecksChange(slotId, { color: event.target.checked })}
                   aria-label={`${t('printModal.matchColourColumn')}: ${name}`}
+                  title={t('printModal.matchColourTooltip')}
                   className={checkboxClasses}
                 />
               </td>
