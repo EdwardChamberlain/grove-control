@@ -754,16 +754,10 @@ class TestPrintQueueAPI:
             {"slot_id": 1, "type": "PLA", "color": "#FF0000", "force_color_match": False}
         ]
 
-    @pytest.mark.asyncio
-    @pytest.mark.integration
-    async def test_shared_multi_plate_overrides_are_narrowed_to_the_plate(
-        self, async_client: AsyncClient, printer_factory, archive_factory, tmp_path
-    ):
-        """Slots used only by other plates are dropped; slots unknown to the file still 400 (#464)."""
+    @staticmethod
+    def _write_disjoint_plates_3mf(path):
+        """Plates use slots 1-2, 3-4 and 4-5, so slot 4 is shared by plates 2 and 3."""
         import zipfile
-
-        printer = await printer_factory()
-        source = tmp_path / "disjoint-plates.3mf"
 
         def plate(idx, slots):
             fils = "".join(
@@ -771,43 +765,105 @@ class TestPrintQueueAPI:
             )
             return f'<plate><metadata key="index" value="{idx}"/>{fils}</plate>'
 
-        with zipfile.ZipFile(source, "w") as zf:
+        with zipfile.ZipFile(path, "w") as zf:
             zf.writestr(
                 "Metadata/slice_info.config",
                 f"<config>{plate(1, [1, 2])}{plate(2, [3, 4])}{plate(3, [4, 5])}</config>",
             )
+
+    @staticmethod
+    def _shared_overrides(*slots):
+        return [{"slot_id": i, "type": "PLA", "color": f"#11111{i}"} for i in slots]
+
+    @pytest.mark.asyncio
+    @pytest.mark.integration
+    async def test_shared_multi_plate_overrides_are_narrowed_to_the_plate(
+        self, async_client: AsyncClient, printer_factory, archive_factory, tmp_path
+    ):
+        """One override list covering every plate is accepted and narrowed per plate (#464)."""
+        printer = await printer_factory()
+        source = tmp_path / "disjoint-plates.3mf"
+        self._write_disjoint_plates_3mf(source)
         archive = await archive_factory(file_path=str(source))
-        shared = [{"slot_id": i, "type": "PLA", "color": f"#11111{i}"} for i in (1, 2, 3, 4, 5)]
 
         response = await async_client.post(
             "/api/v1/queue/",
-            json={"printer_id": printer.id, "archive_id": archive.id, "plate_id": 1, "filament_overrides": shared},
+            json={
+                "printer_id": printer.id,
+                "archive_id": archive.id,
+                "plate_id": 1,
+                "filament_overrides": self._shared_overrides(1, 2, 3, 4, 5),
+            },
         )
 
         assert response.status_code == 200
         assert [o["slot_id"] for o in response.json()["filament_overrides"]] == [1, 2]
 
-        # Slot 4 is used by plates 2 and 3, so plate 3 keeps it.
+    @pytest.mark.asyncio
+    @pytest.mark.integration
+    async def test_shared_multi_plate_overrides_keep_slot_used_by_several_plates(
+        self, async_client: AsyncClient, printer_factory, archive_factory, tmp_path
+    ):
+        printer = await printer_factory()
+        source = tmp_path / "disjoint-plates.3mf"
+        self._write_disjoint_plates_3mf(source)
+        archive = await archive_factory(file_path=str(source))
+
         response = await async_client.post(
             "/api/v1/queue/",
-            json={"printer_id": printer.id, "archive_id": archive.id, "plate_id": 3, "filament_overrides": shared},
+            json={
+                "printer_id": printer.id,
+                "archive_id": archive.id,
+                "plate_id": 3,
+                "filament_overrides": self._shared_overrides(1, 2, 3, 4, 5),
+            },
         )
+
         assert response.status_code == 200
         assert [o["slot_id"] for o in response.json()["filament_overrides"]] == [4, 5]
 
-        # PATCH narrows a shared list the same way.
-        item_id = response.json()["id"]
-        response = await async_client.patch(
-            f"/api/v1/queue/{item_id}", json={"plate_id": 2, "filament_overrides": shared}
+    @pytest.mark.asyncio
+    @pytest.mark.integration
+    async def test_update_queue_item_narrows_shared_overrides_to_the_plate(
+        self, async_client: AsyncClient, printer_factory, archive_factory, tmp_path
+    ):
+        printer = await printer_factory()
+        source = tmp_path / "disjoint-plates.3mf"
+        self._write_disjoint_plates_3mf(source)
+        archive = await archive_factory(file_path=str(source))
+        created = await async_client.post(
+            "/api/v1/queue/", json={"printer_id": printer.id, "archive_id": archive.id, "plate_id": 3}
         )
+
+        response = await async_client.patch(
+            f"/api/v1/queue/{created.json()['id']}",
+            json={"plate_id": 2, "filament_overrides": self._shared_overrides(1, 2, 3, 4, 5)},
+        )
+
         assert response.status_code == 200
         assert [o["slot_id"] for o in response.json()["filament_overrides"]] == [3, 4]
 
-        unknown = [{"slot_id": 9, "type": "PLA", "color": "#111111"}]
-        response = await async_client.post(
-            "/api/v1/queue/",
-            json={"printer_id": printer.id, "archive_id": archive.id, "plate_id": 1, "filament_overrides": unknown},
-        )
+    @pytest.mark.asyncio
+    @pytest.mark.integration
+    @pytest.mark.parametrize("method", ["post", "patch"])
+    async def test_override_for_slot_unknown_to_the_file_is_still_rejected(
+        self, async_client: AsyncClient, printer_factory, archive_factory, tmp_path, method
+    ):
+        printer = await printer_factory()
+        source = tmp_path / "disjoint-plates.3mf"
+        self._write_disjoint_plates_3mf(source)
+        archive = await archive_factory(file_path=str(source))
+        base = {"printer_id": printer.id, "archive_id": archive.id, "plate_id": 1}
+        unknown = self._shared_overrides(1, 9)
+
+        if method == "post":
+            response = await async_client.post("/api/v1/queue/", json={**base, "filament_overrides": unknown})
+        else:
+            created = await async_client.post("/api/v1/queue/", json=base)
+            response = await async_client.patch(
+                f"/api/v1/queue/{created.json()['id']}", json={"filament_overrides": unknown}
+            )
+
         assert response.status_code == 400
         assert "unknown sliced filament slot" in response.json()["detail"]
 

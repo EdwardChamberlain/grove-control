@@ -179,13 +179,14 @@ def build_queue_filament_overrides(
 
 
 def _override_slot_id(override: object) -> int | None:
-    """Slot id of a client override, or None when it cannot be read."""
-    if not isinstance(override, dict):
-        return None
-    try:
-        return int(override["slot_id"])
-    except (KeyError, TypeError, ValueError):
-        return None
+    """Slot id of a client override, or None when it is not a plain integer.
+
+    Uses the same ``isinstance(..., int)`` rule as
+    ``build_queue_filament_overrides``, so both agree on what counts as a slot
+    and nothing is coerced (``"2"``, ``1.5`` and ``inf`` are all left alone).
+    """
+    slot = override.get("slot_id") if isinstance(override, dict) else None
+    return slot if isinstance(slot, int) else None
 
 
 def overrides_for_plate(
@@ -206,7 +207,7 @@ def overrides_for_plate(
     Slots used only by other plates of the file are always dropped. Slots the
     file does not contain at all are dropped by default, or kept with
     ``keep_unknown=True`` so ``build_queue_filament_overrides`` can still reject
-    them. Overrides whose slot id cannot be read are kept for the same reason.
+    them. Overrides without an integer slot id are kept for the same reason.
 
     ``plate_requirements`` saves re-parsing the plate when the caller already
     has it. The file is only parsed a second time when an override names a slot

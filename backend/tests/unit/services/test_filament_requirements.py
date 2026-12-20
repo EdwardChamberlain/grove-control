@@ -319,11 +319,22 @@ class TestOverridesForPlate:
 
         assert overrides_for_plate(self._shared([1, 3]), path, 4, keep_unknown=True) == []
 
-    def test_unreadable_slot_id_is_kept_for_validation(self, tmp_path: Path):
+    @pytest.mark.parametrize("odd", [None, "2", 1.5, float("inf"), 2**80])
+    def test_non_integer_or_unknown_slot_ids_never_raise(self, tmp_path: Path, odd):
         path = self._file(tmp_path)
-        broken = [{"type": "PLA", "color": "#123456"}, *self._shared([3])]
+        override = {"slot_id": odd, "type": "PLA", "color": "#123456"}
 
-        assert overrides_for_plate(broken, path, 1, keep_unknown=True) == [broken[0]]
+        narrowed = overrides_for_plate([override, *self._shared([3])], path, 1, keep_unknown=True)
+
+        # Slot 3 belongs to another plate and goes; anything not an int, or
+        # unknown to the file, is left for build_queue_filament_overrides.
+        assert narrowed == [override]
+
+    def test_missing_slot_id_is_kept_for_validation(self, tmp_path: Path):
+        path = self._file(tmp_path)
+        broken = {"type": "PLA", "color": "#123456"}
+
+        assert overrides_for_plate([broken, *self._shared([3])], path, 1) == [broken]
 
     def test_does_not_reparse_file_when_every_slot_belongs_to_plate(self, tmp_path: Path, monkeypatch):
         path = self._file(tmp_path)

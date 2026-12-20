@@ -8,8 +8,10 @@
 - Queue: adding a multi-plate sliced file no longer fails with "Cannot override
   unknown sliced filament slot(s)" (#464). Colour and material overrides for
   filament slots that only other plates use are now dropped for each plate's
-  queue item, when adding it and when editing it, while slots the file does not
-  contain are still rejected.
+  queue item, when adding it, editing it or queueing cross-model alternatives,
+  while slots the file does not contain are still rejected. A plate that uses no
+  filament now keeps none of another plate's overrides, where cross-model
+  alternatives used to keep them all.
 - Queue: the "Location Filter (optional)" dropdown no longer sits above the
   filament and print options in the add and edit queue item modal (#432). It is
   now a "Location filter" toggle under Queue options that expands to the
