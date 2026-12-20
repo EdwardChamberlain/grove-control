@@ -15,6 +15,7 @@ import pytest
 from backend.app.services.filament_requirements import (
     build_queue_filament_overrides,
     extract_filament_requirements,
+    overrides_for_plate,
 )
 
 
@@ -289,3 +290,103 @@ class TestBuildQueueFilamentOverrides:
         assert build_queue_filament_overrides(requirements, overrides) == [
             {"slot_id": 1, "type": "PA12-CF", "color": "#333333", "force_color_match": True, "force_finish_match": True}
         ]
+
+
+class TestOverridesForPlate:
+    """Slot ids are global across plates; a shared override list must be narrowed (#464)."""
+
+    def _file(self, tmp_path: Path) -> Path:
+        path = tmp_path / "multi.3mf"
+
+        def fil(i, color):
+            return {"id": i, "type": "PLA", "color": color, "used_g": "5"}
+
+        _make_3mf(
+            path,
+            plates=[
+                (1, [fil(1, "#042F56"), fil(2, "#FFFFFF")]),
+                (2, [fil(3, "#BB3D43"), fil(4, "#000000")]),
+                (3, [fil(4, "#000000"), fil(5, "#9B9EA0")]),
+                (4, []),
+            ],
+        )
+        return path
+
+    def _shared(self, slots):
+        return [{"slot_id": s, "type": "PLA", "color": "#123456"} for s in slots]
+
+    @staticmethod
+    def _slots(overrides):
+        return [o["slot_id"] for o in overrides]
+
+    def test_drops_slots_used_only_by_other_plates(self, tmp_path: Path):
+        path = self._file(tmp_path)
+        plate_reqs = extract_filament_requirements(path, 1)
+
+        narrowed = overrides_for_plate(
+            self._shared([1, 2, 3, 4, 5]), path, 1, plate_requirements=plate_reqs, keep_unknown=True
+        )
+
+        assert self._slots(build_queue_filament_overrides(plate_reqs, narrowed)) == [1, 2]
+
+    def test_keeps_slot_shared_between_plates(self, tmp_path: Path):
+        path = self._file(tmp_path)
+
+        assert self._slots(overrides_for_plate(self._shared([1, 4, 5]), path, 3)) == [4, 5]
+
+    def test_keep_unknown_lets_validation_reject_slot_unknown_to_file(self, tmp_path: Path):
+        path = self._file(tmp_path)
+        plate_reqs = extract_filament_requirements(path, 1)
+
+        narrowed = overrides_for_plate(self._shared([1, 9]), path, 1, plate_requirements=plate_reqs, keep_unknown=True)
+
+        with pytest.raises(ValueError, match="unknown sliced filament slot"):
+            build_queue_filament_overrides(plate_reqs, narrowed)
+
+    def test_default_drops_slot_unknown_to_file(self, tmp_path: Path):
+        path = self._file(tmp_path)
+
+        assert self._slots(overrides_for_plate(self._shared([1, 9, 3]), path, 1)) == [1]
+
+    def test_plate_without_filaments_drops_every_known_slot(self, tmp_path: Path):
+        path = self._file(tmp_path)
+
+        assert overrides_for_plate(self._shared([1, 3]), path, 4, keep_unknown=True) == []
+
+    @pytest.mark.parametrize("odd", [None, "2", 1.5, float("inf"), 2**80])
+    def test_non_integer_or_unknown_slot_ids_never_raise(self, tmp_path: Path, odd):
+        path = self._file(tmp_path)
+        override = {"slot_id": odd, "type": "PLA", "color": "#123456"}
+
+        narrowed = overrides_for_plate([override, *self._shared([3])], path, 1, keep_unknown=True)
+
+        # Slot 3 belongs to another plate and goes; anything not an int, or
+        # unknown to the file, is left for build_queue_filament_overrides.
+        assert narrowed == [override]
+
+    def test_missing_slot_id_is_kept_for_validation(self, tmp_path: Path):
+        path = self._file(tmp_path)
+        broken = {"type": "PLA", "color": "#123456"}
+
+        assert overrides_for_plate([broken, *self._shared([3])], path, 1) == [broken]
+
+    def test_does_not_reparse_file_when_every_slot_belongs_to_plate(self, tmp_path: Path, monkeypatch):
+        path = self._file(tmp_path)
+        plate_reqs = extract_filament_requirements(path, 1)
+        shared = self._shared([1, 2])
+
+        def fail(*_args, **_kwargs):
+            raise AssertionError("file should not be parsed again")
+
+        monkeypatch.setattr("backend.app.services.filament_requirements.extract_filament_requirements", fail)
+
+        assert overrides_for_plate(shared, path, 1, plate_requirements=plate_reqs) is shared
+
+    def test_passthrough_without_plate_overrides_or_file(self, tmp_path: Path):
+        path = self._file(tmp_path)
+        shared = self._shared([3])
+
+        assert overrides_for_plate(None, path, 1) is None
+        assert overrides_for_plate(shared, path, None) is shared
+        assert overrides_for_plate(shared, None, 1) is shared
+        assert overrides_for_plate(shared, tmp_path / "missing.3mf", 1) is shared
