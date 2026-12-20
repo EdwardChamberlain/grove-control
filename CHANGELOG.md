@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Security: upgraded the frontend's `vite` to 8.4.4, which fixes the critical
+  dev-server remote code execution advisory GHSA-p4f5-76q4-ffq7 and the failing
+  Frontend Security Audit check (#466).
 - Queue: the "Location Filter (optional)" dropdown no longer sits above the
   filament and print options in the add and edit queue item modal (#432). It is
   now a "Location filter" toggle under Queue options that expands to the
