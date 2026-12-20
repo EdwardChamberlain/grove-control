@@ -5,7 +5,7 @@ import type { SlotChecksValue } from '../../hooks/useFilamentMatch';
 import type { FilamentReqsData } from './types';
 
 const checkboxClasses =
-  'w-3.5 h-3.5 rounded border-bambu-gray/30 bg-bambu-dark-secondary text-bambu-green focus:ring-bambu-green focus:ring-offset-0 disabled:opacity-40 disabled:cursor-not-allowed';
+  'accent-bambu-green w-4 h-4 rounded cursor-pointer focus-visible:ring-2 focus-visible:ring-bambu-green focus-visible:ring-offset-0 disabled:opacity-40 disabled:cursor-not-allowed';
 
 type Req = FilamentReqsData['filaments'][number];
 

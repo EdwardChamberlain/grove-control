@@ -736,6 +736,10 @@ describe('PrintModal', () => {
       // One row per sliced filament; both checks are on by default.
       expect(await screen.findByRole('checkbox', { name: 'Match Series: PLA' })).toBeChecked();
       expect(screen.getByRole('checkbox', { name: 'Match Colour: PLA' })).toBeChecked();
+      // App-styled (not the bare OS control): the accent class is how the app
+      // colours native checkboxes.
+      expect(screen.getByRole('checkbox', { name: 'Match Series: PLA' })).toHaveClass('accent-bambu-green');
+      expect(screen.getByRole('checkbox', { name: 'Match Colour: PLA' })).toHaveClass('accent-bambu-green');
       expect(screen.queryByLabelText(/^Match colour$/)).not.toBeInTheDocument();
 
       await user.click(screen.getByRole('button', { name: /^print$/i }));
