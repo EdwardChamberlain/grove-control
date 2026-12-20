@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Security: upgraded the frontend's `vite` to 8.4.4, which fixes the critical
+  dev-server remote code execution advisory GHSA-p4f5-76q4-ffq7 and the failing
+  Frontend Security Audit check (#466).
 - BREAKING, Filament labels: series and colour names now come from shipped data files instead of the
   colour catalogue (#455). Bambu Lab names come from a trimmed copy of Bambu Studio's Bambu tables (with a script to refresh it,
   and OrcaSlicer as an optional second source), and the
