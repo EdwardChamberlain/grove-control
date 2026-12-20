@@ -187,38 +187,65 @@ def build_queue_filament_overrides(
     return resolved
 
 
+def _override_slot_id(override: object) -> int | None:
+    """Slot id of a client override, or None when it is not a plain integer.
+
+    Uses the same ``isinstance(..., int)`` rule as
+    ``build_queue_filament_overrides``, so both agree on what counts as a slot
+    and nothing is coerced (``"2"``, ``1.5`` and ``inf`` are all left alone).
+    """
+    slot = override.get("slot_id") if isinstance(override, dict) else None
+    return slot if isinstance(slot, int) else None
+
+
 def overrides_for_plate(
-    overrides: list[dict],
+    overrides: list[dict] | None,
     file_path: Path | None,
     plate_id: int | None,
-) -> list[dict]:
-    """Keep only override slots consumed by the selected plate.
+    *,
+    plate_requirements: list[dict] | None = None,
+    keep_unknown: bool = False,
+) -> list[dict] | None:
+    """Narrow a shared override list to the slots the selected plate uses.
 
-    A multi-plate submission can build one shared override list before creating
-    its individual queue rows. Each row must retain only the slots used by its
-    own plate, otherwise a forced colour from a different plate can block
-    dispatch unnecessarily.
+    Slot ids are global to a multi-plate project, and a client may send one
+    override list covering every plate it offers. Each queue row must keep only
+    the slots used by its own plate: a forced colour from another plate would
+    otherwise block dispatch, or be rejected as an unknown slot.
+
+    Slots used only by other plates of the file are always dropped. Slots the
+    file does not contain at all are dropped by default, or kept with
+    ``keep_unknown=True`` so ``build_queue_filament_overrides`` can still reject
+    them. Overrides without an integer slot id are kept for the same reason.
+
+    ``plate_requirements`` saves re-parsing the plate when the caller already
+    has it. The file is only parsed a second time when an override names a slot
+    the plate does not use. If the file's slots cannot be read at all, the list
+    is returned unchanged.
     """
     if not overrides or plate_id is None or file_path is None or not file_path.exists():
         return overrides
 
-    plate_slots = {filament["slot_id"] for filament in extract_filament_requirements(file_path, plate_id)}
-    if not plate_slots:
+    if plate_requirements is None:
+        plate_requirements = extract_filament_requirements(file_path, plate_id)
+    plate_slots = {r["slot_id"] for r in plate_requirements if isinstance(r.get("slot_id"), int)}
+
+    if all((slot := _override_slot_id(o)) is None or slot in plate_slots for o in overrides):
+        return overrides
+
+    file_slots = {r["slot_id"] for r in extract_filament_requirements(file_path) if isinstance(r.get("slot_id"), int)}
+    if not file_slots:
         logger.warning(
-            "Cannot read filament requirements for plate %s in %s; keeping all overrides",
-            plate_id,
+            "Cannot read filament requirements for %s; keeping all overrides for plate %s",
             file_path.name,
+            plate_id,
         )
         return overrides
 
     narrowed: list[dict] = []
     for override in overrides:
-        try:
-            slot_id = int(override["slot_id"])
-        except (KeyError, TypeError, ValueError):
-            narrowed.append(override)
-            continue
-        if slot_id in plate_slots:
+        slot = _override_slot_id(override)
+        if slot is None or slot in plate_slots or (keep_unknown and slot not in file_slots):
             narrowed.append(override)
     return narrowed
 
