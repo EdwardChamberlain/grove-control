@@ -60,7 +60,7 @@ export function FilamentSlotsTable({
           // L/R only where a nozzle is required: dual-nozzle jobs, and not with
           // a filament switcher (the nozzle is not a constraint then).
           const showNozzle = req.nozzle_id != null && !hideNozzleBadge;
-          const sliced = [req.tray_info_idx, req.color].filter(Boolean).join(' · ');
+          const sliced = [req.tray_info_idx, req.color, `${req.used_grams}g`].filter(Boolean).join(' · ');
           return (
             <tr key={slotId || idx}>
               <td className="pr-2 align-middle">
@@ -77,10 +77,9 @@ export function FilamentSlotsTable({
                         >
                           [{req.nozzle_id === 1 ? t('printModal.leftNozzle') : t('printModal.rightNozzle')}]
                         </span>
-                      )}{' '}
-                      <span className="text-bambu-gray">({req.used_grams}g)</span>
+                      )}
                     </div>
-                    {sliced && <div className="text-[10px] text-bambu-gray">{sliced}</div>}
+                    <div className="text-[10px] text-bambu-gray">{sliced}</div>
                   </div>
                 </div>
               </td>
