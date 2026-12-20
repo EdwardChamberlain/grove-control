@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Security: upgraded the frontend's `vite` to 8.4.4, which fixes the critical
+  dev-server remote code execution advisory GHSA-p4f5-76q4-ffq7 and the failing
+  Frontend Security Audit check (#466).
 - Queue: a job sliced for a nozzle size that is not fitted is now held in the
   queue with "Nozzle not available: 0.4 mm" instead of failing when it reaches
   the printer (#436). It is the first step of the same fit check as the
