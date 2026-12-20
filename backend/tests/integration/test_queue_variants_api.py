@@ -6,6 +6,8 @@ intends, because after this point the scheduler dispatches to hardware with no
 human in the loop.
 """
 
+import json
+
 import pytest
 from httpx import AsyncClient
 from sqlalchemy import select
@@ -188,6 +190,38 @@ class TestQueueWithVariants:
         )
         assert response.status_code == 403
         assert "owner" in response.json()["detail"].lower()
+
+    @pytest.mark.asyncio
+    @pytest.mark.integration
+    async def test_each_candidate_keeps_only_its_plates_overrides(
+        self, async_client, db_session, sliced_file_factory, printer_factory, tmp_path
+    ):
+        """A shared override list is narrowed to each candidate's own plate (#464)."""
+        import zipfile
+
+        await printer_factory(model="H2S")
+        source = tmp_path / "plates.gcode.3mf"
+        with zipfile.ZipFile(source, "w") as zf:
+            zf.writestr(
+                "Metadata/slice_info.config",
+                "<config>"
+                '<plate><metadata key="index" value="1"/>'
+                '<filament id="1" type="PLA" color="#FF0000" used_g="5" tray_info_idx=""/></plate>'
+                '<plate><metadata key="index" value="2"/>'
+                '<filament id="2" type="PLA" color="#00FF00" used_g="5" tray_info_idx=""/></plate>'
+                "</config>",
+            )
+        f = await sliced_file_factory("H2S", file_path=str(source))
+        shared = [{"slot_id": i, "type": "PLA", "color": "#123456"} for i in (1, 2)]
+
+        r = await async_client.post(
+            "/api/v1/queue/",
+            json={"variants": [{"library_file_id": f.id, "plate_id": 2, "filament_overrides": shared}]},
+        )
+
+        assert r.status_code == 200
+        (variant,) = await _variants_of(db_session, r.json()["id"])
+        assert [o["slot_id"] for o in json.loads(variant.filament_overrides)] == [2]
 
     @pytest.mark.asyncio
     @pytest.mark.integration

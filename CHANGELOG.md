@@ -5,6 +5,13 @@
 - Security: upgraded the frontend's `vite` to 8.4.4, which fixes the critical
   dev-server remote code execution advisory GHSA-p4f5-76q4-ffq7 and the failing
   Frontend Security Audit check (#466).
+- Queue: adding a multi-plate sliced file no longer fails with "Cannot override
+  unknown sliced filament slot(s)" (#464). Colour and material overrides for
+  filament slots that only other plates use are now dropped for each plate's
+  queue item, when adding it, editing it or queueing cross-model alternatives,
+  while slots the file does not contain are still rejected. A plate that uses no
+  filament now keeps none of another plate's overrides, where cross-model
+  alternatives used to keep them all.
 - Queue: the printer card's "Next in queue" and its count now show exactly the
   jobs dispatch would consider for that printer (#451). The backend decides,
   with the same fit check as dispatch on the printer's live trays (nozzle,
