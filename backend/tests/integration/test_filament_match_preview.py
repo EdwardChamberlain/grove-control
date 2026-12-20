@@ -242,3 +242,46 @@ async def test_preview_and_dispatch_share_the_pin_rule(async_client, printer, so
                 mapping, _reason = await assign_trays(db_session, printer.id, slots)
                 honoured = mapping is not None and mapping[slot_id - 1] == tray_id
                 assert honoured == (tray_id in offered[slot_id]), (slot_id, tray_id)
+
+
+@pytest.mark.asyncio
+@pytest.mark.integration
+async def test_library_file_source_is_previewed_like_an_archive(async_client, printer, tmp_path, db_session):
+    from backend.app.models.library import LibraryFile
+
+    path = tmp_path / "lib.3mf"
+    _write_3mf(path, '<filament id="1" type="PLA" color="#FF0000" tray_info_idx="GFA01" used_g="5"/>')
+    lib = LibraryFile(filename="lib.3mf", file_path=str(path), file_type="3mf", file_size=1)
+    db_session.add(lib)
+    await db_session.commit()
+    await db_session.refresh(lib)
+
+    with patch(
+        "backend.app.services.print_scheduler.printer_manager.get_status",
+        return_value=_status([_tray(3, "PLA", "FF0000FF", "GFA01")]),
+    ):
+        response = await async_client.post(
+            "/api/v1/queue/filament-match",
+            json={"printer_id": printer.id, "library_file_id": lib.id, "plate_id": 1},
+        )
+
+    assert response.status_code == 200
+    assert response.json()["ams_mapping"] == [3]
+
+
+@pytest.mark.asyncio
+@pytest.mark.integration
+async def test_unknown_library_file_and_unknown_printer_are_404(async_client, printer, source):
+    status = _status([])
+    with patch("backend.app.services.print_scheduler.printer_manager.get_status", return_value=status):
+        missing_file = await async_client.post(
+            "/api/v1/queue/filament-match", json={"printer_id": printer.id, "library_file_id": 987654}
+        )
+        missing_printer = await async_client.post(
+            "/api/v1/queue/filament-match", json={"printer_id": 987654, "archive_id": source.id}
+        )
+
+    assert missing_file.status_code == 404
+    assert missing_file.json()["detail"] == "Library file not found"
+    assert missing_printer.status_code == 404
+    assert missing_printer.json()["detail"] == "Printer not found"

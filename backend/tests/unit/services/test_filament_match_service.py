@@ -440,3 +440,64 @@ class TestNoSlotsReasons:
         assert is_fit_reason(NO_FILAMENT_INFO)
         assert is_fit_reason(REQUIREMENTS_UNAVAILABLE)
         assert is_fit_reason(PRINTER_STATUS_UNAVAILABLE)
+
+
+class TestNozzleTelemetryHelpers:
+    """H2 hotend telemetry: which nozzles are mounted and how ids are indexed."""
+
+    def test_missing_entry_is_treated_as_mounted(self):
+        assert svc._nozzle_is_mounted(None) is True
+
+    def test_only_na_serial_with_no_temperature_rating_is_parked(self):
+        assert svc._nozzle_is_mounted({"serial_number": "N/A", "max_temp": 0}) is False
+        assert svc._nozzle_is_mounted({"serial_number": " n/a ", "max_temp": "0"}) is False
+
+    @pytest.mark.parametrize(
+        "entry",
+        [
+            {"serial_number": "ABC123", "max_temp": 0},
+            {"serial_number": "N/A", "max_temp": 300},
+            {"serial_number": "N/A", "max_temp": "unknown"},
+            {"serial_number": None, "max_temp": None},
+        ],
+    )
+    def test_incomplete_or_rated_telemetry_stays_fail_safe(self, entry):
+        assert svc._nozzle_is_mounted(entry) is True
+
+    def test_nozzle_rack_is_indexed_by_integer_id_skipping_junk(self):
+        status = SimpleNamespace(
+            nozzle_rack=["junk", {"id": "x"}, {"id": None}, {"id": "1", "diameter": 0.4}, {"id": 0}]
+        )
+        assert svc._nozzle_info_by_id(status) == {1: {"id": "1", "diameter": 0.4}, 0: {"id": 0}}
+
+    def test_status_without_a_rack_gives_an_empty_index(self):
+        assert svc._nozzle_info_by_id(SimpleNamespace()) == {}
+        assert svc._nozzle_info_by_id(SimpleNamespace(nozzle_rack=None)) == {}
+
+
+class TestSpoolmanModeProbe:
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(("value", "expected"), [("true", True), ("TRUE", True), ("false", False), (None, False)])
+    async def test_reads_the_setting(self, value, expected):
+        async def fake(db, key):
+            assert key == "spoolman_enabled"
+            return value
+
+        with patch("backend.app.api.routes.settings.get_setting", fake):
+            assert await svc._is_spoolman_mode(None) is expected
+
+    @pytest.mark.asyncio
+    async def test_a_failing_lookup_means_not_spoolman(self):
+        async def boom(db, key):
+            raise RuntimeError("db down")
+
+        with patch("backend.app.api.routes.settings.get_setting", boom):
+            assert await svc._is_spoolman_mode(None) is False
+
+
+class TestParseNozzleDiameter:
+    @pytest.mark.parametrize(
+        ("raw", "expected"), [("0.4", 0.4), (0.6, 0.6), (0, None), (-1, None), ("x", None), (None, None)]
+    )
+    def test_only_positive_numbers_count(self, raw, expected):
+        assert svc.parse_nozzle_diameter(raw) == expected

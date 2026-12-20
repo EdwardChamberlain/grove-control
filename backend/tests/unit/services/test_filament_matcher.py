@@ -263,3 +263,8 @@ class TestEligibleTrays:
         # Dispatch agrees: an unpinned slot never matches a tray with no extruder.
         result = match_slots([slot(type="PLA", nozzle=0, series=False, colour=False)], no_extruder)[0]
         assert result.reason == NO_MATCH
+
+
+def test_duplicate_slot_ids_are_rejected():
+    with pytest.raises(ValueError, match="unique"):
+        match_slots([slot(1), slot(1, type="PETG")], [tray(0)])
