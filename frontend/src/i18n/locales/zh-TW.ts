@@ -4511,7 +4511,7 @@ export default {
     noHistory: '無可用歷史',
     configureSlot: '設定槽位',
     externalSpool: '外接耗材',
-    profile: '設定',
+    slicerProfile: '切片設定檔',
     kFactor: 'K 值',
     family: '系列族',
     series: '系列',

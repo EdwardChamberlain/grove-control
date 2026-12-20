@@ -368,7 +368,7 @@ export function FilamentHoverCard({ data, children, disabled, className = '', sp
               {/* Profile (slot preset, spool profile or sub-brand), directly below the Spool row */}
               {data.profile && (
                 <div data-testid="filament-card-profile" className="flex items-center justify-between gap-2 px-3 py-2.5">
-                  <span className={keyClass}>{t('ams.profile')}</span>
+                  <span className={keyClass}>{t('ams.slicerProfile')}</span>
                   <span className="truncate max-w-[130px] text-xs text-white font-semibold">{data.profile}</span>
                 </div>
               )}

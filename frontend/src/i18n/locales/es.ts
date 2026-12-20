@@ -4531,7 +4531,7 @@ export default {
     noHistory: 'No hay historial disponible',
     configureSlot: 'Configurar ranura',
     externalSpool: 'Bobina externa',
-    profile: 'Perfil',
+    slicerProfile: 'Perfil del slicer',
     kFactor: 'Factor K',
     family: 'Familia',
     series: 'Serie',

@@ -673,7 +673,8 @@ describe('FilamentHoverCard layout A (#457)', () => {
         <div>trigger</div>
       </FilamentHoverCard>
     );
-    expect(screen.getByText('Profile')).toBeInTheDocument();
+    expect(screen.getByText('Slicer profile')).toBeInTheDocument();
+    expect(screen.queryByText('Profile')).not.toBeInTheDocument();
     expect(screen.getByText('PLA Matte')).toBeInTheDocument();
   });
 
