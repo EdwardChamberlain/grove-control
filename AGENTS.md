@@ -40,17 +40,19 @@ we keep supporting the old way?" is no.
   pathway or change a workflow or interaction, say so plainly in the issue, the
   PR description (tick "Breaking change" in the template and, under Additional
   Notes, say what stopped working and what to do instead) and the changelog
-  entry. Never remove or change user-facing behaviour
-  silently or as a side effect of a refactor.
+  entry. Never remove or change user-facing behaviour silently or as a side
+  effect of a refactor.
 - **Expect current tools, used correctly.** Assume users run the latest version
   of their tools (for example an up-to-date slicer) and set them up properly
   (materials, profiles and so on). Do not add workarounds for outdated versions
   or misconfiguration. Validate input and fail with a clear, actionable message
   instead of guessing.
 - **Follow industry practice.** Support the mainstream tools and conventional
-  workflows people already use (for example Orca Slicer and Bambu Studio), not a
-  niche or custom toolchain, and do not require users to adopt a bespoke way of
-  working. If a design only suits us, reconsider it.
+  workflows people already use, not a niche or custom toolchain, and do not
+  require users to adopt a bespoke way of working. If a design only suits us,
+  reconsider it. Our supported slicers are Orca Slicer and Bambu Studio, and
+  that is a commitment: input from them must work well. Do not add support for
+  other slicers, or for their outdated versions, without asking first.
 - **One canonical way per action.** For each thing a user might want to do,
   build a single, clear, supported method. Do not add alternative routes, modes
   or options for the same outcome.
@@ -80,9 +82,10 @@ the start of the review process, not the end of it.
   yourself) and make it read-only. If your tooling has no subagents, say so and
   ask the user how to get an independent review instead of reviewing it
   yourself.
-- **Brief it neutrally.** Give it only the issue URL (it reads the issue itself), the branch and
-  base, and a pointer to this file and [CONTRIBUTING.md](CONTRIBUTING.md) as the standard to review
-  against, including the Pre-v1 rules above and the
+- **Brief it neutrally.** Give it only the issue URL (it reads the issue
+  itself), the branch and base, and a pointer to this file and
+  [CONTRIBUTING.md](CONTRIBUTING.md) as the standard to review against,
+  including the Pre-v1 rules above and the
   [Product Direction](CONTRIBUTING.md#product-direction) questions. Do not hand
   it your reasoning, your justifications or a list of things you think are fine,
   and do not ask it to confirm the work is good.
@@ -103,8 +106,8 @@ the start of the review process, not the end of it.
 - **Post the review on GitHub.** The subagent is read-only, so once the PR is
   open, post its review verbatim as a PR comment, headed "Automated first-pass
   review (independent subagent), commit `<sha>`" and followed by any
-  attribution footer your instructions require. Do not summarise it or leave findings
-  out. Post each re-review as a new comment. This is the evidence that the
+  attribution footer your instructions require. Do not summarise it or leave
+  findings out. Post each re-review as a new comment. This is the evidence that the
   review happened and is how it is traced.
 - **Act on the findings.** Verify each one before acting on it. Fix what is
   valid. If you disagree with a finding, reply on the PR with why rather than
