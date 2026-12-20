@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Security: upgraded the frontend's `vite` to 8.4.4, which fixes the critical
+  dev-server remote code execution advisory GHSA-p4f5-76q4-ffq7 and the failing
+  Frontend Security Audit check (#466).
 - API: AMS trays in the printer status response and the filament requirements
   of archives and library files now carry a `label` such as "PLA Matte Ivory
   White" (#437). It is the same for a loaded tray and a 3MF slot, and a preset
