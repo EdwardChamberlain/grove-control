@@ -21,6 +21,44 @@ adds what is specific to agents.
   which are lost when the session ends. Raise an issue for anything out of scope
   that you notice. If GitHub and your notes disagree, GitHub wins.
 
+## Pre-v1: build the best product, not the most compatible one
+
+Grove Control is pre-v1. We have very little commitment to legacy behaviour, and
+users are expected to move to the latest supported way of working. Every legacy
+path is code we must read, test and maintain, so the default answer to "should
+we keep supporting the old way?" is no.
+
+- **No legacy support.** Do not write code, fallbacks, shims, adapters or
+  decisions to keep old data models, database schemas, file formats, API shapes,
+  config keys or working methods alive. Change the model and update the callers,
+  tests and docs. Remove legacy paths you find when they are in the way, or raise
+  an issue if removing them is out of scope. Record the breaking change in the
+  changelog so users know what to update.
+- **Expect current tools, used correctly.** Assume users run the latest version
+  of their tools (for example an up-to-date slicer) and set them up properly
+  (materials, profiles and so on). Do not add workarounds for outdated versions
+  or misconfiguration. Validate input and fail with a clear, actionable message
+  instead of guessing.
+- **Follow industry practice.** Support the mainstream tools and conventional
+  workflows people already use (for example Orca Slicer and Bambu Studio), not a
+  niche or custom toolchain, and do not require users to adopt a bespoke way of
+  working. If a design only suits us, reconsider it.
+- **One canonical way per action.** For each thing a user might want to do,
+  build a single, clear, supported method. Do not add alternative routes, modes
+  or options for the same outcome.
+- **Rules, not special cases.** Do not special-case a filament, printer, vendor
+  or file. If something does not match, look for a general rule that handles the
+  whole class better. Branches keyed on specific names or IDs are a sign the rule
+  is wrong.
+- **MVP and no bloat.** Build the smallest useful version. Avoid niche features
+  and speculative flexibility. Prefer clear, reliable, testable code over clever
+  or configurable code, and apply the
+  [Product Direction](CONTRIBUTING.md#product-direction) questions.
+
+If you think a compatibility path, special case or niche feature is truly
+needed, stop and ask the user first. Say what it supports, why, and what it
+would cost to maintain.
+
 ## Branch names
 
 Name branches `<agent>/<type>/<short-kebab-summary>`, where `<agent>` is the
