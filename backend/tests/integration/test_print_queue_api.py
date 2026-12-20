@@ -774,10 +774,10 @@ class TestPrintQueueAPI:
         with zipfile.ZipFile(source, "w") as zf:
             zf.writestr(
                 "Metadata/slice_info.config",
-                f"<config>{plate(1, [1, 2])}{plate(2, [3, 4])}</config>",
+                f"<config>{plate(1, [1, 2])}{plate(2, [3, 4])}{plate(3, [4, 5])}</config>",
             )
         archive = await archive_factory(file_path=str(source))
-        shared = [{"slot_id": i, "type": "PLA", "color": f"#11111{i}"} for i in (1, 2, 3, 4)]
+        shared = [{"slot_id": i, "type": "PLA", "color": f"#11111{i}"} for i in (1, 2, 3, 4, 5)]
 
         response = await async_client.post(
             "/api/v1/queue/",
@@ -786,6 +786,22 @@ class TestPrintQueueAPI:
 
         assert response.status_code == 200
         assert [o["slot_id"] for o in response.json()["filament_overrides"]] == [1, 2]
+
+        # Slot 4 is used by plates 2 and 3, so plate 3 keeps it.
+        response = await async_client.post(
+            "/api/v1/queue/",
+            json={"printer_id": printer.id, "archive_id": archive.id, "plate_id": 3, "filament_overrides": shared},
+        )
+        assert response.status_code == 200
+        assert [o["slot_id"] for o in response.json()["filament_overrides"]] == [4, 5]
+
+        # PATCH narrows a shared list the same way.
+        item_id = response.json()["id"]
+        response = await async_client.patch(
+            f"/api/v1/queue/{item_id}", json={"plate_id": 2, "filament_overrides": shared}
+        )
+        assert response.status_code == 200
+        assert [o["slot_id"] for o in response.json()["filament_overrides"]] == [3, 4]
 
         unknown = [{"slot_id": 9, "type": "PLA", "color": "#111111"}]
         response = await async_client.post(
