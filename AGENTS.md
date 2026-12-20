@@ -91,6 +91,33 @@ description in the PR title instead.
 - Approve or merge a PR only when the user has explicitly asked you to do so for
   that PR. Consent for one PR does not carry over to the next.
 
+## Code review
+
+Never review your own work. You wrote it, so you will tend to see what you meant
+rather than what is there. Have an independent subagent review it instead.
+
+- **When:** before you open a PR, and again after any substantial change made in
+  response to review findings. Review the whole branch diff against
+  `origin/dev`, not only the latest commit.
+- **Use a fresh subagent.** Start it with no shared context (do not fork
+  yourself) and make it read-only. If your tooling has no subagents, say so and
+  ask the user how to get an independent review instead of reviewing it
+  yourself.
+- **Brief it neutrally.** Give it the issue, the branch and base, and a pointer
+  to this file and [CONTRIBUTING.md](CONTRIBUTING.md) as the standard to review
+  against, including the Pre-v1 rules above. Do not hand it your reasoning,
+  your justifications or a list of things you think are fine, and do not ask it
+  to confirm the work is good. Ask it to find correctness bugs, missing or weak
+  tests, unrequested scope, legacy paths or special cases, and breaking changes
+  that are not called out.
+- **Act on the findings.** Fix what is valid. If you disagree with a finding,
+  say why in the PR rather than dropping it silently. Raise an issue for valid
+  findings that are out of scope. Summarise the outcome (what was found, fixed
+  and declined) in the PR description, since GitHub is the source of truth.
+- **The subagent review is not an approval.** It does not replace the user or a
+  maintainer reviewing the PR, and the rule on approving and merging below still
+  applies.
+
 ## Before you push
 
 Work through the [pre-push checklist](CONTRIBUTING.md#pre-push-checklist) and
