@@ -137,8 +137,8 @@ describe('FilamentOverride', () => {
         />
       );
 
-      // The grams text "(25g)" is in a nested span within the type label
-      expect(screen.getByText('(25g)')).toBeInTheDocument();
+      // The grams text "25g" is on the small line under the type label
+      expect(screen.getByText(/#FF0000 · 25g$/)).toBeInTheDocument();
       // The requirements heading confirms the section renders
       expect(screen.getByText('Filament Requirements')).toBeInTheDocument();
     });

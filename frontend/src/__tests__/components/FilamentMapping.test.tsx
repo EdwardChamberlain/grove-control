@@ -143,8 +143,8 @@ describe('FilamentMapping — table', () => {
     });
 
     const cell = (await screen.findByText(/PETG Basic Green/)).closest('td')!;
-    expect(cell).toHaveTextContent('PETG Basic Green (25g)');
-    expect(cell).toHaveTextContent('GFG00 · #00FF00');
+    expect(cell).toHaveTextContent('PETG Basic Green');
+    expect(cell).toHaveTextContent('GFG00 · #00FF00 · 25g');
     expect(screen.getByRole('combobox')).toHaveTextContent('Use Sliced Filament');
   });
 
@@ -187,7 +187,7 @@ describe('FilamentMapping — table', () => {
     });
 
     const cell = (await screen.findByText(/Overture Matte PLA Ivory White Deluxe Edition/)).closest('td')!;
-    expect(cell).toHaveTextContent('Overture Matte PLA Ivory White Deluxe Edition [L] (25g)');
+    expect(cell).toHaveTextContent('Overture Matte PLA Ivory White Deluxe Edition [L]');
   });
 
   it('turns the select blue and greys out both checkboxes for a manually picked tray', async () => {
@@ -296,6 +296,33 @@ describe('FilamentMapping — matching unavailable', () => {
     await screen.findByRole('combobox');
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
   });
+  it('puts the weight on the small line after the series ID and colour, without brackets', async () => {
+    useStatus({ fila_switch: null });
+    renderMapping({
+      filamentReqs: {
+        filaments: [{
+          slot_id: 1, type: 'PLA', color: '#BB3D43', used_grams: 36.5, used_meters: 12,
+          tray_info_idx: 'GFA01', label: 'Bambu PLA Matte Red',
+        }],
+      },
+    });
+
+    const line = await screen.findByText('GFA01 · #BB3D43 · 36.5g');
+    expect(line.textContent).not.toMatch(/[()]/);
+    expect(screen.getByText('Bambu PLA Matte Red').textContent).not.toMatch(/36\.5|\(/);
+  });
+
+  it('shows just the weight on the small line when there is no series ID or colour', async () => {
+    useStatus({ fila_switch: null });
+    renderMapping({
+      filamentReqs: {
+        filaments: [{ slot_id: 1, type: 'PLA', color: '', used_grams: 7, used_meters: 2, label: 'Generic PLA' }],
+      },
+    });
+
+    expect(await screen.findByText('7g')).toBeInTheDocument();
+  });
+
 });
 
 describe('FilamentMapping — nozzle badge', () => {
@@ -306,12 +333,12 @@ describe('FilamentMapping — nozzle badge', () => {
     }],
   });
 
-  it('shows [L] after the name and before the grams for the left nozzle', async () => {
+  it('shows [L] after the name for the left nozzle', async () => {
     useStatus({ fila_switch: null, ams_extruder_map: { '0': 1 } });
     renderMapping({ filamentReqs: dualReqs(1) });
 
     const cell = (await screen.findByText(/PETG Basic Green/)).closest('td')!;
-    expect(cell).toHaveTextContent('PETG Basic Green [L] (12g)');
+    expect(cell).toHaveTextContent('PETG Basic Green [L]');
   });
 
   it('shows [R] for the right nozzle', async () => {
@@ -319,7 +346,7 @@ describe('FilamentMapping — nozzle badge', () => {
     renderMapping({ filamentReqs: dualReqs(0) });
 
     const cell = (await screen.findByText(/PETG Basic Green/)).closest('td')!;
-    expect(cell).toHaveTextContent('PETG Basic Green [R] (12g)');
+    expect(cell).toHaveTextContent('PETG Basic Green [R]');
   });
 
   it('shows no badge on a single-nozzle job', async () => {
@@ -327,7 +354,7 @@ describe('FilamentMapping — nozzle badge', () => {
     renderMapping({ filamentReqs: dualReqs() });
 
     const cell = (await screen.findByText(/PETG Basic Green/)).closest('td')!;
-    expect(cell).toHaveTextContent('PETG Basic Green (12g)');
+    expect(cell).toHaveTextContent('PETG Basic Green');
     expect(cell).not.toHaveTextContent(/\[[LR]\]/);
   });
 
@@ -338,7 +365,7 @@ describe('FilamentMapping — nozzle badge', () => {
     renderMapping({ filamentReqs: dualReqs(1) });
 
     const cell = (await screen.findByText(/PETG Basic Green/)).closest('td')!;
-    expect(cell).toHaveTextContent('PETG Basic Green (12g)');
+    expect(cell).toHaveTextContent('PETG Basic Green');
     expect(cell).not.toHaveTextContent(/\[[LR]\]/);
   });
 });
