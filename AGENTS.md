@@ -67,6 +67,31 @@ we keep supporting the old way?" is no.
   or configurable code, and apply the
   [Product Direction](CONTRIBUTING.md#product-direction) questions.
 
+## Branch names
+
+Name branches `<agent>/<type>/<short-kebab-summary>`, where `<agent>` is the
+agent responsible for the work: `claude/` for Claude, `codex/` for Codex, and so
+on. Use your own name, never another agent's. Types and the summary format are
+in [Branch Naming](CONTRIBUTING.md#branch-naming).
+
+```text
+claude/feat/spool-usage-chart
+claude/scratch/mqtt-reconnect-investigation
+codex/fix/queue-bulk-delete-403
+```
+
+Never use random or generated names such as `claude/trusting-edison-11syu7`. If
+the environment assigns a branch name you cannot change, use it and put the
+description in the PR title instead.
+
+## Pull requests
+
+- Open PRs as regular PRs, never as drafts, even if a tool or environment
+  defaults to draft. See
+  [Opening the Pull Request](CONTRIBUTING.md#opening-the-pull-request).
+- Approve or merge a PR only when the user has explicitly asked you to do so for
+  that PR. Consent for one PR does not carry over to the next.
+
 ## Code review
 
 Never review your own work. You wrote it, so you will tend to see what you meant
@@ -74,10 +99,11 @@ rather than what is there. Have an independent subagent do a first-pass review
 before a human steps in. A single reviewer and a single pass is enough; this is
 the start of the review process, not the end of it.
 
-- **When:** before you open a PR, and again whenever you push a commit after the
-  last reviewed one (a pure rebase does not count). Review the whole branch diff
-  against `origin/dev`, not only the latest commit. A PR is ready for a human
-  only when the latest posted review covers its head commit.
+- **When:** push your branch, have it reviewed, then open the PR and post the
+  review on it. Review again whenever you push a commit after the last reviewed
+  one (a pure rebase does not count). Review the whole branch diff against
+  `origin/dev`, not only the latest commit. A PR is ready for a human only when
+  the latest posted review covers its head commit.
 - **Use a fresh subagent.** Start it with no shared context (do not fork
   yourself) and make it read-only. If your tooling has no subagents, say so and
   ask the user how to get an independent review instead of reviewing it
@@ -128,8 +154,8 @@ The items agents most often miss:
   user-visible change ([Changelog](CONTRIBUTING.md#changelog)).
 - **User-facing strings:** add each new string to every locale file, never
   hardcode visible text ([i18n](CONTRIBUTING.md#internationalization-i18n)).
-- **Independent review:** have a subagent review the branch and post the result
-  on the PR (see [Code review](#code-review)).
+- **Independent review:** after pushing the branch, have a subagent review it,
+  then open the PR and post the review on it (see [Code review](#code-review)).
 
 ## When to stop and ask
 
