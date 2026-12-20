@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Security: upgraded the frontend's `vite` to 8.4.4, which fixes the critical
+  dev-server remote code execution advisory GHSA-p4f5-76q4-ffq7 and the failing
+  Frontend Security Audit check (#466).
 - Printers: the AMS tray hover card is redesigned (#457). The header strip shows the colour name from the
   tray's own series (a matte white tray reads "Ivory White", not the Basic "Jade White") with the hex under it, or
   the hex and a reason when the series has no name for it. Rows show the material family, K factor, series
