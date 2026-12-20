@@ -94,7 +94,9 @@ description in the PR title instead.
 ## Code review
 
 Never review your own work. You wrote it, so you will tend to see what you meant
-rather than what is there. Have an independent subagent review it instead.
+rather than what is there. Have an independent subagent do a first-pass review
+before a human steps in. A single reviewer and a single pass is enough; this is
+the start of the review process, not the end of it.
 
 - **When:** before you open a PR, and again after any substantial change made in
   response to review findings. Review the whole branch diff against
@@ -105,17 +107,33 @@ rather than what is there. Have an independent subagent review it instead.
   yourself.
 - **Brief it neutrally.** Give it the issue, the branch and base, and a pointer
   to this file and [CONTRIBUTING.md](CONTRIBUTING.md) as the standard to review
-  against, including the Pre-v1 rules above. Do not hand it your reasoning,
-  your justifications or a list of things you think are fine, and do not ask it
-  to confirm the work is good. Ask it to find correctness bugs, missing or weak
-  tests, unrequested scope, legacy paths or special cases, and breaking changes
-  that are not called out.
-- **Act on the findings.** Fix what is valid. If you disagree with a finding,
-  say why in the PR rather than dropping it silently. Raise an issue for valid
-  findings that are out of scope. Summarise the outcome (what was found, fixed
-  and declined) in the PR description, since GitHub is the source of truth.
+  against, including the Pre-v1 rules above and the
+  [Product Direction](CONTRIBUTING.md#product-direction) questions. Do not hand
+  it your reasoning, your justifications or a list of things you think are fine,
+  and do not ask it to confirm the work is good.
+- **Keep it on topic, with evidence.** The review covers only this diff and what
+  it affects: correctness bugs, missing or weak tests, scope beyond the issue,
+  legacy paths or special cases, and breaking changes that are not called out.
+  Every finding must give the `file:line`, what is wrong, and a concrete failure
+  scenario or the rule it breaks. Drop style preferences, speculation and
+  anything that cannot be backed up. "No findings" is a valid result.
+- **Separate product questions.** The reviewer checks the diff against the
+  issue's agreed scope and the Product Direction questions. Where the change
+  adds behaviour, options or complexity the issue did not call for, it lists
+  these under "Questions for a human" instead of ruling on them, because whether
+  something belongs in the product is the maintainer's decision.
+- **Post the review on GitHub.** The subagent is read-only, so once the PR is
+  open, post its review verbatim as a PR comment, with the commit it reviewed
+  and the footer from your instructions. Do not summarise it or leave findings
+  out. Post each re-review as a new comment. This is the evidence that the
+  review happened and is how it is traced.
+- **Act on the findings.** Verify each one before acting on it. Fix what is
+  valid. If you disagree with a finding, reply on the PR with why rather than
+  dropping it silently. Raise an issue for valid findings that are out of scope,
+  and link the "Questions for a human" in the PR description so the maintainer
+  sees them.
 - **The subagent review is not an approval.** It does not replace the user or a
-  maintainer reviewing the PR, and the rule on approving and merging below still
+  maintainer reviewing the PR, and the rule on approving and merging above still
   applies.
 
 ## Before you push
