@@ -771,9 +771,15 @@ async def add_to_queue(
     try:
         resolved_overrides = build_queue_filament_overrides(
             requirements,
-            [override.model_dump(exclude_unset=True) for override in data.filament_overrides]
-            if data.filament_overrides
-            else None,
+            overrides_for_plate(
+                [override.model_dump(exclude_unset=True) for override in data.filament_overrides]
+                if data.filament_overrides
+                else None,
+                file_path,
+                data.plate_id,
+                plate_requirements=requirements,
+                keep_unknown=True,
+            ),
             force_color_match=data.force_color_match,
         )
     except ValueError as e:
@@ -1227,7 +1233,13 @@ async def update_queue_item(
         )
         return build_queue_filament_overrides(
             requirements,
-            provided_overrides,
+            overrides_for_plate(
+                provided_overrides,
+                source_path,
+                plate_id,
+                plate_requirements=requirements,
+                keep_unknown=True,
+            ),
             force_color_match=update_data.get("force_color_match", item.force_color_match),
         )
 
