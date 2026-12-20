@@ -34,6 +34,11 @@ we keep supporting the old way?" is no.
   tests and docs. Remove a legacy path only when the issue covers it; otherwise raise
   an issue for it. Schema, migration and auth changes
   still need approval first (see [When to stop and ask](#when-to-stop-and-ask)).
+  Dropping a legacy path never means leaving users stranded: when a change to
+  the schema, a file format or stored data affects existing installs, ship a
+  migration that carries their data forward, so they can upgrade and keep
+  working. Migrate once and have the code support only the new shape; do not
+  keep a legacy read path alongside it.
   Record any user-visible breaking change in the changelog so users know what to
   update.
 - **Be explicit about what changes for users.** When you drop a supported
@@ -50,9 +55,8 @@ we keep supporting the old way?" is no.
 - **Follow industry practice.** Support the mainstream tools and conventional
   workflows people already use, not a niche or custom toolchain, and do not
   require users to adopt a bespoke way of working. If a design only suits us,
-  reconsider it. Our supported slicers are Orca Slicer and Bambu Studio, and
-  that is a commitment: input from them must work well. Do not add support for
-  other slicers, or for their outdated versions, without asking first.
+  reconsider it. Orca Slicer and Bambu Studio are examples of the mainstream
+  tools we mean.
 - **One canonical way per action.** For each thing a user might want to do,
   build a single, clear, supported method. Do not add alternative routes, modes
   or options for the same outcome.
