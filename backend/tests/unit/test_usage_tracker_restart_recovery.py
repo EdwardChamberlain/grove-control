@@ -422,7 +422,7 @@ class TestMappingPriority:
         assert results[0]["spool_id"] == 69
         assert (results[0]["ams_id"], results[0]["tray_id"]) == (0, 2)
 
-    async def _run_queue_case(self, queue_item, live_mapping=(3,), *, archive_id=312):
+    async def _run_queue_case(self, queue_item, live_mapping=(3,), *, archive_id=312, stored_mapping_usable=False):
         """Complete a print with no in-memory mapping (as after a restart): only the queue row has one."""
         archive = _make_archive(archive_id=archive_id, plate_id=1)
         spool_69 = _make_spool(spool_id=69)
@@ -431,7 +431,7 @@ class TestMappingPriority:
         assign_70 = _make_assignment(spool_id=70, ams_id=0, tray_id=3)
         rows = [archive, queue_item]
         # Dispatched against AMS0-T2; backup swapped in T3 (what the live field now reports).
-        if queue_item.dispatched_ams_mapping and "[2]" in queue_item.dispatched_ams_mapping:
+        if stored_mapping_usable:
             rows += [assign_69, spool_69]
         else:
             rows += [assign_70, spool_70]
@@ -472,7 +472,7 @@ class TestMappingPriority:
     async def test_stored_dispatch_mapping_beats_the_live_mqtt_mapping_after_a_restart(self):
         """No ams_mapping argument (the in-memory registry died with the process): the mapping
         stored on the queue item still outranks the backup-rewritten live field."""
-        results = await self._run_queue_case(_make_queue_item(dispatched_ams_mapping="[2]"))
+        results = await self._run_queue_case(_make_queue_item(dispatched_ams_mapping="[2]"), stored_mapping_usable=True)
 
         assert len(results) == 1
         assert results[0]["spool_id"] == 69

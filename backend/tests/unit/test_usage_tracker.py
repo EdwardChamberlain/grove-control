@@ -648,13 +648,13 @@ class TestTrackFrom3mf:
         assert (1, 3) in handled_trays
 
     @pytest.mark.asyncio
-    async def test_queue_ams_mapping_overrides_default(self):
-        """Queue item ams_mapping overrides default slot_id mapping."""
+    async def test_stored_dispatched_mapping_overrides_default(self):
+        """The queue item's stored dispatched mapping overrides the default slot_id mapping."""
         # Spool at AMS1-T3 (global_tray_id=7)
         spool = _make_spool(spool_id=5, label_weight=1000)
         assignment = _make_assignment(spool_id=5, ams_id=1, tray_id=3)
         archive = _make_archive(archive_id=20)
-        # Queue item maps slot 1 → global tray 7 (ams_id=1, tray_id=3)
+        # The stored dispatched mapping maps slot 1 → global tray 7 (ams_id=1, tray_id=3)
         queue_item = _make_queue_item(dispatched_ams_mapping="[7, -1, -1, -1]")
 
         # db: archive, queue_item, assignment, spool
@@ -700,8 +700,8 @@ class TestTrackFrom3mf:
         assert results[0]["weight_used"] == 25.0
 
     @pytest.mark.asyncio
-    async def test_multi_filament_uses_queue_mapping(self):
-        """Multi-filament queue prints use ams_mapping for each slot."""
+    async def test_multi_filament_uses_stored_dispatched_mapping(self):
+        """Multi-filament queue prints use the stored dispatched mapping for each slot."""
         spool_a = _make_spool(spool_id=1, label_weight=1000)
         spool_b = _make_spool(spool_id=2, label_weight=1000)
         assign_a = _make_assignment(spool_id=1, ams_id=0, tray_id=0)
