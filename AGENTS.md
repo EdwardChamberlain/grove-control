@@ -34,6 +34,11 @@ we keep supporting the old way?" is no.
   tests and docs. Remove legacy paths you find when they are in the way, or raise
   an issue if removing them is out of scope. Record the breaking change in the
   changelog so users know what to update.
+- **Be explicit about what changes for users.** When you drop a supported
+  pathway or change a workflow or interaction, say so plainly in the issue, the
+  PR description (a "Breaking changes" note: what stopped working and what to do
+  instead) and the changelog entry. Never remove or change user-facing behaviour
+  silently or as a side effect of a refactor.
 - **Expect current tools, used correctly.** Assume users run the latest version
   of their tools (for example an up-to-date slicer) and set them up properly
   (materials, profiles and so on). Do not add workarounds for outdated versions
@@ -46,10 +51,12 @@ we keep supporting the old way?" is no.
 - **One canonical way per action.** For each thing a user might want to do,
   build a single, clear, supported method. Do not add alternative routes, modes
   or options for the same outcome.
-- **Rules, not special cases.** Do not special-case a filament, printer, vendor
-  or file. If something does not match, look for a general rule that handles the
-  whole class better. Branches keyed on specific names or IDs are a sign the rule
-  is wrong.
+- **Simple, general rules.** Behaviour should follow one clear rule a user can
+  state in a sentence (for example "prints are dispatched in the order they were
+  queued"), not a stack of exceptions, modes and conditions. Do not add special
+  cases for particular filaments, printers, vendors or files; if something does
+  not fit, find a better general rule that covers the whole class. If you cannot
+  explain the behaviour simply, the design is wrong.
 - **MVP and no bloat.** Build the smallest useful version. Avoid niche features
   and speculative flexibility. Prefer clear, reliable, testable code over clever
   or configurable code, and apply the
