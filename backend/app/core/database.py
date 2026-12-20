@@ -635,6 +635,7 @@ _QUEUE_INSERT_COLUMN_DEFINITIONS: dict[str, tuple[str, str]] = {
     "gate_acknowledged": ("BOOLEAN DEFAULT 0", "BOOLEAN DEFAULT false"),
     "dispatched_at": ("DATETIME", "TIMESTAMP"),
     "dispatch_subtask_id": ("VARCHAR(32)", "VARCHAR(32)"),
+    "dispatched_ams_mapping": ("TEXT", "TEXT"),
     "started_at": ("DATETIME", "TIMESTAMP"),
     "completed_at": ("DATETIME", "TIMESTAMP"),
     "error_message": ("TEXT", "TEXT"),
@@ -1578,6 +1579,10 @@ async def run_migrations(conn):
         await _safe_execute(conn, "ALTER TABLE print_queue ADD COLUMN dispatched_at TIMESTAMP")
 
     await _safe_execute(conn, "ALTER TABLE print_queue ADD COLUMN dispatch_subtask_id VARCHAR(32)")
+
+    # The tray mapping dispatch assigned, kept so usage attribution survives a restart and still
+    # outranks the live MQTT mapping (AMS filament backup rewrites that to the substitute tray).
+    await _safe_execute(conn, "ALTER TABLE print_queue ADD COLUMN dispatched_ams_mapping TEXT")
 
     for column in (
         "chamber_heat_soak",

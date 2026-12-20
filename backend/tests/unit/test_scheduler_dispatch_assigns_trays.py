@@ -200,7 +200,28 @@ async def test_dispatch_assigns_the_trays_from_the_live_status(dispatch_case):
 
     ctx.start_print.assert_called_once()
     assert ctx.start_print.call_args.kwargs["ams_mapping"] == [1]
-    assert not hasattr(item, "ams_mapping"), "the assignment is used for the print, never stored on the queue row"
+    assert not hasattr(item, "ams_mapping"), "the retired job-level column stays gone"
+    # The mapping dispatch assigned is stored with the claim, for usage attribution after a restart.
+    assert json.loads(item.dispatched_ams_mapping) == [1]
+
+
+async def test_a_held_dispatch_stores_no_mapping(dispatch_case):
+    ctx = await dispatch_case([RED_PLA])
+
+    item = await _run_start_print(ctx, _status(_tray(0, color="00FF00FF")))
+
+    assert item.status == "pending"
+    assert item.dispatched_ams_mapping is None
+
+
+async def test_a_failed_print_command_clears_the_stored_mapping(dispatch_case):
+    ctx = await dispatch_case([RED_PLA])
+    ctx.start_print.return_value = False
+
+    item = await _run_start_print(ctx, _status(_tray(0, color="00FF00FF"), _tray(1)))
+
+    assert item.status == "failed"
+    assert item.dispatched_ams_mapping is None
 
 
 async def test_dispatch_honours_a_pinned_tray(dispatch_case):
