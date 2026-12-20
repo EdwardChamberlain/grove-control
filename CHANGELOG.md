@@ -70,7 +70,9 @@
   Filament" (was "Use Sliced Profile") restores them. Names such as "Bambu PLA
   Matte Ivory White" come from the shared label, and dual-nozzle printers show an [L]
   or [R] badge after the name. The small line under the name reads the series
-  ID, the colour and the weight, such as "GFA01 · #BB3D43 · 36.5g". The dialog no longer matches filaments itself:
+  ID, the colour and the weight, such as "GFA01 · #BB3D43 · 36.5g". The two
+  checkboxes use the app's green accent rather than the browser's default look,
+  as does the "Custom printer mapping" checkbox in the printer selector. The dialog no longer matches filaments itself:
   it asks the queue's matcher, so what it shows is what the queue does.
 - Queue: the per-slot "Match Finish" of this release is now "Match Series"
   (#453), and each slot is compared on one of two levels. With Match Series on
