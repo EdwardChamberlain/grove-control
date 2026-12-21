@@ -2195,6 +2195,23 @@ export interface AvailableFilament {
   eligible_slot_ids: number[];
 }
 
+/** A colour of a catalogue series. `hex2` is the second colour of a gradient or multi-colour filament. */
+export interface FilamentSeriesColour {
+  name: string;
+  hex: string;  // #RRGGBB
+  hex2: string | null;
+}
+
+/** A catalogue series a user may choose for a slot: brand > family > series > colour, named by the backend. */
+export interface FilamentSeries {
+  brand: string;  // "Bambu Lab"
+  family: string;  // the material, "PLA"
+  series_id: string;  // tray_info_idx, "GFA01"
+  series: string;  // "Bambu PLA Matte"
+  short_name: string;  // "Matte"
+  colours: FilamentSeriesColour[];
+}
+
 export interface FilamentMatchTray {
   global_tray_id: number;
   label: string;  // "{series} {colour name}", named by the backend
@@ -2256,7 +2273,7 @@ export interface PrintQueueItem {
   // start route when skip_filament_check=true, or at queue creation if
   // PrintModal's deficit warning was acknowledged.
   skip_filament_check: boolean;
-  filament_overrides: Array<{ slot_id: number; type: string; color: string; force_color_match?: boolean; force_series_match?: boolean; pinned_tray_id?: number }> | null;  // Per-slot filament settings (flags, manual tray pick)
+  filament_overrides: Array<{ slot_id: number; type: string; color: string; tray_info_idx?: string; force_color_match?: boolean; force_series_match?: boolean; pinned_tray_id?: number }> | null;  // Per-slot filament settings (flags, manual tray pick)
   plate_id: number | null;  // Plate ID for multi-plate 3MF files
   // Print options
   bed_levelling: CalibrationMode;
@@ -2304,7 +2321,7 @@ export interface PrintQueueItemCreate {
   printer_id?: number | null;  // null = unassigned
   target_model?: string | null;  // Target printer model (mutually exclusive with printer_id)
   target_location?: string | null;  // Target location filter (only used with target_model)
-  filament_overrides?: Array<{ slot_id: number; type: string; color: string; force_color_match?: boolean; force_series_match?: boolean; pinned_tray_id?: number }> | null;
+  filament_overrides?: Array<{ slot_id: number; type: string; color: string; tray_info_idx?: string; force_color_match?: boolean; force_series_match?: boolean; pinned_tray_id?: number }> | null;
   archive_id?: number | null;
   library_file_id?: number | null;
   scheduled_time?: string | null;
@@ -2349,14 +2366,14 @@ export interface QueueVariantCreate {
   target_model?: string | null;
   plate_id?: number | null;
   nozzle_mapping?: number[] | null;
-  filament_overrides?: Array<{ slot_id: number; type: string; color: string; force_color_match?: boolean; force_series_match?: boolean; pinned_tray_id?: number }> | null;
+  filament_overrides?: Array<{ slot_id: number; type: string; color: string; tray_info_idx?: string; force_color_match?: boolean; force_series_match?: boolean; pinned_tray_id?: number }> | null;
 }
 
 export interface PrintQueueItemUpdate {
   printer_id?: number | null;  // null = unassign
   target_model?: string | null;  // Target printer model (mutually exclusive with printer_id)
   target_location?: string | null;  // Target location filter (only used with target_model)
-  filament_overrides?: Array<{ slot_id: number; type: string; color: string; force_color_match?: boolean; force_series_match?: boolean; pinned_tray_id?: number }> | null;
+  filament_overrides?: Array<{ slot_id: number; type: string; color: string; tray_info_idx?: string; force_color_match?: boolean; force_series_match?: boolean; pinned_tray_id?: number }> | null;
   position?: number;
   scheduled_time?: string | null;
   require_previous_success?: boolean;
@@ -4002,6 +4019,8 @@ export const api = {
     }
     return request<AvailableFilament[]>(`/printers/available-filaments?${params}`);
   },
+  getFilamentSeries: (type: string) =>
+    request<FilamentSeries[]>(`/printers/filament-series?${new URLSearchParams({ type })}`),
   getPrinterStatus: (id: number) =>
     request<PrinterStatus>(`/printers/${id}/status`),
   getPrinterQueueWork: () =>

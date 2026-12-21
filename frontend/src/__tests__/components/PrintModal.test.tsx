@@ -646,7 +646,7 @@ describe('PrintModal', () => {
       await user.click(await screen.findByRole('button', { name: 'Any A1M' }));
       await user.click(await screen.findByRole('button', { name: 'Filament Requirements' }));
       await user.click(screen.getByRole('checkbox', { name: /Match Colour: PLA/i }));
-      await user.click(await screen.findByRole('combobox', { name: /Filament to use for PLA/i }));
+      await user.click(await screen.findByRole('button', { name: /Filament to use for PLA/i }));
       await user.click(await screen.findByRole('option', { name: 'Bambu PLA Basic Green' }));
       await user.click(screen.getByRole('button', { name: /^print$/i }));
 
@@ -656,7 +656,7 @@ describe('PrintModal', () => {
       expect(capturedBody).not.toHaveProperty('force_color_match');
       expect(capturedBody?.filament_overrides).toEqual([
         expect.objectContaining({
-          slot_id: 1, type: 'PLA', color: '#00FF00', force_color_match: false, force_series_match: true,
+          slot_id: 1, type: 'PLA', color: '#00FF00', tray_info_idx: '1', force_color_match: false, force_series_match: true,
         }),
       ]);
       // The client names no colour: the queue stores no colour name from it.
@@ -686,7 +686,7 @@ describe('PrintModal', () => {
 
       await user.click(await screen.findByRole('button', { name: 'Any A1M' }));
       await user.click(await screen.findByRole('button', { name: 'Filament Requirements' }));
-      const profile = await screen.findByRole('combobox', { name: /Filament to use for PLA/i });
+      const profile = await screen.findByRole('button', { name: /Filament to use for PLA/i });
       await user.click(profile);
       await user.click(await screen.findByRole('option', { name: 'Bambu PLA Basic Green' }));
       await user.click(profile);

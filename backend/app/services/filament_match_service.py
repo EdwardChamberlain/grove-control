@@ -560,8 +560,8 @@ async def job_slots(
 ) -> list[JobSlot]:
     """The job's slots: the 3MF's own filaments, with the per-slot settings applied.
 
-    An override replaces a slot's type and colour. The series ID and nozzle always come from the
-    3MF. Without a readable 3MF the persisted overrides alone describe the slots, and a job with
+    An override replaces a slot's type and colour, and its series ID when it names one (a catalogue
+    choice); without one the slot keeps the 3MF's series. The nozzle always comes from the 3MF. Without a readable 3MF the persisted overrides alone describe the slots, and a job with
     neither has no slots; callers hold such a job with ``REQUIREMENTS_UNAVAILABLE``.
     """
     requirements = await job_requirements(
@@ -585,7 +585,7 @@ async def job_slots(
             JobSlot(
                 slot_id=slot_id,
                 type=override.get("type") or req.get("type") or "",
-                tray_info_idx=req.get("tray_info_idx") or "",
+                tray_info_idx=override.get("tray_info_idx") or req.get("tray_info_idx") or "",
                 color=override.get("color") or req.get("color") or "",
                 # Only dual-nozzle 3MFs carry a nozzle, so single-nozzle jobs skip the nozzle check.
                 nozzle_id=req.get("nozzle_id"),

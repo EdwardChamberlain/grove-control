@@ -92,6 +92,11 @@ export const handlers = [
   // Smart Plugs
   // ========================================================================
 
+  // The catalogue behind the queue's "Filament to use" picker. Tests that need rows override it with server.use.
+  http.get('/api/v1/printers/filament-series', () => {
+    return HttpResponse.json([]);
+  }),
+
   http.get('/api/v1/smart-plugs/', () => {
     return HttpResponse.json(mockSmartPlugs);
   }),

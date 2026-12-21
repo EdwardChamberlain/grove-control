@@ -1,8 +1,11 @@
 import { useMemo } from 'react';
+import { useQueries } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { ReactSelect } from '../ToolbarControls';
+import { api } from '../../api/client';
 import type { AvailableFilament } from '../../api/client';
 import type { SlotChecksValue } from '../../hooks/useFilamentMatch';
+import { FilamentPicker } from './FilamentPicker';
+import type { FilamentChoice } from './FilamentPicker';
 import { FilamentSlotsTable } from './FilamentSlotsTable';
 import type { FilamentReqsData } from './types';
 
@@ -10,8 +13,8 @@ interface FilamentOverrideProps {
   filamentReqs: FilamentReqsData | undefined;
   /** Loaded filaments, named by the backend, each with the job slots it may be offered for. */
   availableFilaments: AvailableFilament[];
-  overrides: Record<number, { type: string; color: string }>;
-  onChange: (overrides: Record<number, { type: string; color: string }>) => void;
+  overrides: Record<number, FilamentChoice>;
+  onChange: (overrides: Record<number, FilamentChoice>) => void;
   slotChecks: (slotId: number) => SlotChecksValue;
   onSlotChecksChange: (slotId: number, change: Partial<SlotChecksValue>) => void;
   showHeader?: boolean;
@@ -22,8 +25,9 @@ interface FilamentOverrideProps {
 
 /**
  * Filament override UI for model-based queue assignment.
- * Allows users to override the 3MF's original filament choices with
- * filaments available across printers of the selected model.
+ * Allows users to override the 3MF's original filament choices with a filament
+ * loaded on a printer of the selected model, or any catalogue filament of the
+ * slot's material (see FilamentPicker).
  */
 export function FilamentOverride({
   filamentReqs,
@@ -46,20 +50,27 @@ export function FilamentOverride({
   }, [filaments, defaultCostPerKg]);
   const hasCostEstimate = defaultCostPerKg != null && defaultCostPerKg > 0;
 
+  // One catalogue per distinct slot material, named and filtered by the backend.
+  const slotTypes = useMemo(() => [...new Set((filaments ?? []).map((f) => f.type))], [filaments]);
+  const catalogues = useQueries({
+    queries: slotTypes.map((type) => ({
+      queryKey: ['filament-series', type],
+      queryFn: () => api.getFilamentSeries(type),
+      staleTime: Infinity, // the catalogue ships with the app
+    })),
+  });
+
   if (!filaments || filaments.length === 0) {
     return null;
   }
 
-  const handleChange = (slotId: number, value: string) => {
-    if (value === '') {
-      // Reset to original
+  const handleChange = (slotId: number, choice: FilamentChoice | null) => {
+    if (choice === null) {
       const next = { ...overrides };
       delete next[slotId];
       onChange(next);
     } else {
-      // Parse "TYPE|COLOR" value
-      const [type, color] = value.split('|');
-      onChange({ ...overrides, [slotId]: { type, color } });
+      onChange({ ...overrides, [slotId]: choice });
     }
   };
 
@@ -77,35 +88,19 @@ export function FilamentOverride({
           slotChecks={slotChecks}
           onSlotChecksChange={onSlotChecksChange}
           renderChoice={(req) => {
-            const override = overrides[req.slot_id];
-            const isOverridden = !!override;
-            // The backend decides which filaments a slot may be offered (the matcher's own rule).
+            // The backend decides which loaded filaments a slot may be offered (the matcher's own rule).
             const compatible = availableFilaments.filter((f) => f.eligible_slot_ids.includes(req.slot_id));
+            const catalogue = catalogues[slotTypes.indexOf(req.type)];
             return (
-              <ReactSelect
-                value={isOverridden ? `${override.type}|${override.color}` : ''}
-                onChange={(event) => handleChange(req.slot_id, event.target.value)}
-                disabled={compatible.length === 0}
-                aria-label={t('printModal.filamentToUseFor', { name: req.label || req.type })}
-                className={`w-full min-w-0 px-2 py-1 rounded border text-xs bg-bambu-dark-secondary focus:outline-none focus:ring-1 focus:ring-bambu-green ${
-                  isOverridden
-                    ? 'border-blue-400/50 !text-blue-400 ring-1 ring-blue-400/50'
-                    : 'border-bambu-gray/30 text-bambu-gray'
-                }`}
-              >
-                <option value="" className="bg-bambu-dark text-bambu-gray">
-                  {t('printModal.useOriginalFilament')}
-                </option>
-                {compatible.map((filament) => (
-                  <option
-                    key={`${filament.type}|${filament.color}`}
-                    value={`${filament.type}|${filament.color}`}
-                    className="bg-bambu-dark text-white"
-                  >
-                    {filament.label}
-                  </option>
-                ))}
-              </ReactSelect>
+              <FilamentPicker
+                value={overrides[req.slot_id]}
+                slotType={req.type}
+                ariaLabel={t('printModal.filamentToUseFor', { name: req.label || req.type })}
+                loaded={compatible}
+                series={catalogue?.data}
+                seriesError={catalogue?.isError}
+                onChange={(choice) => handleChange(req.slot_id, choice)}
+              />
             );
           }}
         />

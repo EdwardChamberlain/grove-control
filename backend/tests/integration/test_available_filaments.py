@@ -384,3 +384,34 @@ class TestAvailableFilamentsNamesAndEligibility:
             "Bambu PLA Matte Ivory White",
             "Bambu PLA Basic Jade White",
         ]
+
+
+class TestFilamentSeries:
+    """Tests for GET /api/v1/printers/filament-series: the catalogue for a slot's material."""
+
+    @pytest.mark.asyncio
+    @pytest.mark.integration
+    async def test_lists_the_series_of_the_slots_material(self, async_client: AsyncClient):
+        response = await async_client.get("/api/v1/printers/filament-series", params={"type": "PLA"})
+
+        assert response.status_code == 200
+        series = response.json()
+        assert {s["family"] for s in series} == {"PLA"}
+        matte = next(s for s in series if s["series_id"] == "GFA01")
+        assert (matte["brand"], matte["series"], matte["short_name"]) == ("Bambu Lab", "Bambu PLA Matte", "Matte")
+        assert {"name": "Charcoal", "hex": "#000000", "hex2": None} in matte["colours"]
+
+    @pytest.mark.asyncio
+    @pytest.mark.integration
+    async def test_an_unknown_material_has_no_series(self, async_client: AsyncClient):
+        response = await async_client.get("/api/v1/printers/filament-series", params={"type": "NOPE"})
+
+        assert response.status_code == 200
+        assert response.json() == []
+
+    @pytest.mark.asyncio
+    @pytest.mark.integration
+    async def test_the_material_is_required(self, async_client: AsyncClient):
+        response = await async_client.get("/api/v1/printers/filament-series")
+
+        assert response.status_code == 422
