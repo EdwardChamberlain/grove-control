@@ -187,6 +187,44 @@ describe('Layout', () => {
         });
       });
 
+      it('caps the count at 99+', async () => {
+        server.use(http.get('/api/v1/maintenance/overview', () => HttpResponse.json([printerOverview(120, 3)])));
+        render(<Layout />);
+        await waitFor(() => {
+          expect(screen.getByTestId('nav-badge-maintenance')).toHaveTextContent('99+');
+        });
+      });
+
+      it('does not ask for maintenance status without maintenance:read', async () => {
+        let requested = false;
+        server.use(
+          http.get('/api/v1/auth/status', () => HttpResponse.json({ auth_enabled: true, requires_setup: false })),
+          http.get('/api/v1/auth/me', () =>
+            HttpResponse.json({
+              id: 1,
+              username: 'tester',
+              role: 'user',
+              is_active: true,
+              is_admin: false,
+              groups: [],
+              permissions: ['queue:read'],
+              created_at: '2026-01-01T00:00:00Z',
+            }),
+          ),
+          http.get('/api/v1/maintenance/overview', () => {
+            requested = true;
+            return HttpResponse.json([printerOverview(2, 1)]);
+          }),
+        );
+        window.localStorage.setItem('auth_token', 'test-token');
+        render(<Layout />);
+        await waitFor(() => {
+          expect(document.querySelector('aside a[href="/queue"]')).toBeInTheDocument();
+        });
+        expect(requested).toBe(false);
+        expect(screen.queryByTestId('nav-badge-maintenance')).not.toBeInTheDocument();
+      });
+
       it('hides the badge when no task needs attention', async () => {
         server.use(http.get('/api/v1/maintenance/overview', () => HttpResponse.json([printerOverview(0, 0)])));
         render(<Layout />);
