@@ -55,6 +55,38 @@ def series_name(family: str | None, tray_info_idx: str | None) -> str:
     return BUILTIN_FILAMENT_NAMES.get(idx) or f"{material} {idx}".strip()
 
 
+def resolve_colour_name(color: str | None, tray_info_idx: str | None) -> str | None:
+    """The colour's name alone: the series' own name, else "Clear" for alpha 00, else None (no name).
+
+    ``resolve_color`` is this with the ``#RRGGBB`` hex as the fallback.
+    """
+    rgb, alpha = normalize_hex(color)
+    if not rgb:
+        return None
+    name = filament_data.colour_name(tray_info_idx, rgb, alpha)
+    if name:
+        return name
+    return CLEAR if alpha == "00" else None
+
+
+def colour_name_reason(color: str | None, tray_info_idx: str | None) -> str | None:
+    """Why ``resolve_colour_name`` has no name, or None when it has one (or there is nothing to name).
+
+    ``unknown_series``: a non-empty ID that is not in the series table, whether or not the tray has a
+    colour (an empty ID with a colour counts too). ``generic``: a known series that has no colour rows
+    (the Generic presets). ``not_listed``: a series with colour rows that does not list the colour.
+    """
+    if resolve_colour_name(color, tray_info_idx):
+        return None
+    idx = (tray_info_idx or "").strip()
+    has_colour = bool(normalize_hex(color)[0])
+    if idx not in BUILTIN_FILAMENT_NAMES:
+        return "unknown_series" if idx or has_colour else None
+    if not has_colour:
+        return None
+    return "not_listed" if filament_data.has_colours(idx) else "generic"
+
+
 def resolve_color(color: str | None, tray_info_idx: str | None) -> str:
     """Colour text: the series' own name for the colour, else "Clear" for alpha 00, else ``#RRGGBB``.
 
@@ -62,13 +94,10 @@ def resolve_color(color: str | None, tray_info_idx: str | None) -> str:
     read the same; the alpha only separates colours of one series that share those digits. A series' own
     name for an alpha-00 colour ("Nature") therefore beats the generic "Clear".
     """
-    rgb, alpha = normalize_hex(color)
+    rgb, _alpha = normalize_hex(color)
     if not rgb:
         return ""
-    name = filament_data.colour_name(tray_info_idx, rgb, alpha)
-    if name:
-        return name
-    return CLEAR if alpha == "00" else f"#{rgb.upper()}"
+    return resolve_colour_name(color, tray_info_idx) or f"#{rgb.upper()}"
 
 
 def resolve_label(family: str | None, tray_info_idx: str | None, color: str | None) -> str:
@@ -83,7 +112,26 @@ def resolve_label(family: str | None, tray_info_idx: str | None, color: str | No
     return " ".join(part for part in (name, resolve_color(color, tray_info_idx)) if part)
 
 
+def label_fields(family: str | None, tray_info_idx: str | None, color: str | None) -> dict:
+    """The display fields for a filament: ``label``, ``series``, ``colour_name`` and ``colour_name_reason``.
+
+    ``label`` is ``resolve_label``. ``series`` is the series name alone, and ``colour_name`` the series' own
+    name for the colour (``resolve_colour_name``): None when it has none, with ``colour_name_reason`` saying
+    why. An empty tray has no series, so no colour name either. Every emitter of tray data (the REST status,
+    the WebSocket push, a job slot, a match and an available filament) gets these from here, so the frontend
+    renders them and never names a colour.
+    """
+    series = series_name(family, tray_info_idx)
+    named = bool(series)
+    return {
+        "label": resolve_label(family, tray_info_idx, color),
+        "series": series,
+        "colour_name": resolve_colour_name(color, tray_info_idx) if named else None,
+        "colour_name_reason": colour_name_reason(color, tray_info_idx) if named else None,
+    }
+
+
 def add_labels_to_requirements(filaments: list[dict]) -> None:
-    """Set ``label`` on each 3MF filament requirement dict, in place."""
+    """Set the ``label_fields`` on each 3MF filament requirement dict, in place."""
     for f in filaments:
-        f["label"] = resolve_label(f.get("type"), f.get("tray_info_idx"), f.get("color"))
+        f.update(label_fields(f.get("type"), f.get("tray_info_idx"), f.get("color")))

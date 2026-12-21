@@ -38,7 +38,14 @@ from backend.app.models.settings import Settings
 from backend.app.models.spool_assignment import SpoolAssignment
 from backend.app.models.spoolman_slot_assignment import SpoolmanSlotAssignment
 from backend.app.services.filament_label import resolve_label
-from backend.app.services.filament_matcher import JobSlot, SlotMatch, build_ams_mapping, match_slots
+from backend.app.services.filament_matcher import (
+    JobSlot,
+    SlotMatch,
+    Tray,
+    build_ams_mapping,
+    eligible_trays,
+    match_slots,
+)
 from backend.app.services.printer_manager import printer_manager
 from backend.app.services.queue_waiting import PRINTER_STATUS_UNAVAILABLE_MESSAGE
 
@@ -494,6 +501,17 @@ class JobSlots(list):
     """The job's slots. When empty, ``empty_reason`` says why the job cannot be verified."""
 
     empty_reason: str = REQUIREMENTS_UNAVAILABLE
+    # The slot IDs the file itself declares (empty when it could not be read).
+    file_slot_ids: frozenset[int] = frozenset()
+
+
+class UnknownSlotsError(ValueError):
+    """A preview named slot IDs the file, or the selected plate, does not have."""
+
+    def __init__(self, slot_ids: list[int], plate_id: int | None = None):
+        self.slot_ids = slot_ids
+        where = f"on plate {plate_id}" if plate_id is not None else "in the file"
+        super().__init__(f"Slot IDs not {where}: " + ", ".join(str(i) for i in slot_ids))
 
 
 def no_slots_reason(slots: list[JobSlot]) -> str:
@@ -557,6 +575,7 @@ async def job_slots(
     overrides = {o["slot_id"]: o for o in parse_filament_overrides(filament_overrides)}
     by_slot = {r["slot_id"]: r for r in requirements or []}
     slots = JobSlots()
+    slots.file_slot_ids = frozenset(by_slot)
     if requirements == []:
         slots.empty_reason = NO_FILAMENT_INFO
     for slot_id in sorted(set(by_slot) | set(overrides)):
@@ -649,6 +668,18 @@ async def check_fit(
     return fit_reason(unmatched) if unmatched else None
 
 
+async def _match_on(
+    db: AsyncSession, printer_id: int, slots: list[JobSlot], status, trays: list[dict]
+) -> list[SlotMatch]:
+    return match_slots(
+        slots,
+        trays,
+        pins=_pins(slots),
+        fts_installed=fts_installed(status),
+        prefer_key=await prefer_lowest_key(db, printer_id, status, trays),
+    )
+
+
 async def match_job(db: AsyncSession, printer_id: int, slots: list[JobSlot]) -> list[SlotMatch] | None:
     """Choose a tray for every slot from the printer's live trays: the one assignment function.
 
@@ -659,14 +690,7 @@ async def match_job(db: AsyncSession, printer_id: int, slots: list[JobSlot]) -> 
     if not status:
         logger.warning("Cannot match filaments: printer %s status unavailable", printer_id)
         return None
-    trays = build_loaded_trays(status)
-    return match_slots(
-        slots,
-        trays,
-        pins=_pins(slots),
-        fts_installed=fts_installed(status),
-        prefer_key=await prefer_lowest_key(db, printer_id, status, trays),
-    )
+    return await _match_on(db, printer_id, slots, status, build_loaded_trays(status))
 
 
 async def assign_trays(
@@ -691,6 +715,12 @@ async def assign_trays(
     return build_ams_mapping(matches), None
 
 
+class MatchPreview(list):
+    """The matches for the print dialog (a list of ``SlotMatch``), plus the trays each slot may be pinned to."""
+
+    eligible: dict[int, list[Tray]]
+
+
 async def preview_match(
     db: AsyncSession,
     printer_id: int,
@@ -699,11 +729,18 @@ async def preview_match(
     library_file_id: int | None,
     plate_id: int | None,
     slot_settings: list[dict],
-) -> list[SlotMatch] | None:
+) -> MatchPreview | None:
     """What dispatch would pick for a file on a printer, for the print dialog.
 
     ``slot_settings`` are per-slot ``force_color_match`` / ``force_series_match`` / ``pinned_tray_id``
-    dicts, the same shape the queue stores; a slot without an entry has both checks on.
+    dicts, the same shape the queue stores; a slot without an entry has both checks on. ``eligible``
+    maps each slot to the trays a manual pin may offer, from the matcher's own pin rule
+    (``filament_matcher.eligible_trays``), so the dialog's tray picker lists what dispatch would honour.
+
+    Raises ``UnknownSlotsError`` when the file can be read and ``slot_settings`` names a slot the file (or the
+    selected plate) does not have (a settings entry would otherwise add a phantom slot that never matches).
+    Queue create and update rebuild their settings from the file, so only this preview takes client slot IDs
+    as given.
     """
     slots = await job_slots(
         db,
@@ -712,4 +749,16 @@ async def preview_match(
         plate_id=plate_id,
         filament_overrides=json.dumps(slot_settings),
     )
-    return await match_job(db, printer_id, slots)
+    if slots.file_slot_ids:
+        unknown = sorted({s["slot_id"] for s in slot_settings} - slots.file_slot_ids)
+        if unknown:
+            raise UnknownSlotsError(unknown, plate_id)
+    # One status snapshot feeds both the match and the eligible lists, so they always agree.
+    status = printer_manager.get_status(printer_id)
+    if not status:
+        logger.warning("Cannot match filaments: printer %s status unavailable", printer_id)
+        return None
+    trays = build_loaded_trays(status)
+    preview = MatchPreview(await _match_on(db, printer_id, slots, status, trays))
+    preview.eligible = {slot.slot_id: eligible_trays(slot, trays) for slot in slots}
+    return preview

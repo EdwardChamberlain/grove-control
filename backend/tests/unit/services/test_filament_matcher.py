@@ -7,7 +7,10 @@ from backend.app.services.filament_matcher import (
     PIN_UNUSABLE,
     JobSlot,
     build_ams_mapping,
+    eligible_trays,
+    eligible_trays_on_nozzle,
     match_slots,
+    pin_eligible,
 )
 
 
@@ -200,3 +203,68 @@ def test_unmatched_slot_carries_a_reason():
 def test_mapping_is_indexed_by_slot_id_and_none_without_slots():
     assert mapping([slot(3)], [tray(2)]) == [-1, -1, 2]
     assert build_ams_mapping([]) is None
+
+
+class TestEligibleTrays:
+    """The trays a pin may offer are the matcher's own pin rule, not a second one."""
+
+    TRAYS = [
+        tray(0, type="PLA", idx="GFA00", color="#FFFFFF", extruder=1),
+        tray(1, type="PETG", idx="GFG00", extruder=1),
+        tray(2, type="PA12-CF", idx="GFN04", extruder=0),
+        tray(3, type="PLA", idx="P1234", color="#00FF00", extruder=0),
+    ]
+
+    @staticmethod
+    def ids(trays):
+        return [t["global_tray_id"] for t in trays]
+
+    def test_the_material_family_decides_and_series_and_colour_do_not(self):
+        s = slot(type="PLA", idx="GFA01", color="#FF0000")  # a series and colour no tray has
+        assert self.ids(eligible_trays(s, self.TRAYS)) == [0, 3]
+
+    def test_the_pa_cf_family_is_one_material(self):
+        assert self.ids(eligible_trays(slot(type="PAHT-CF"), self.TRAYS)) == [2]
+
+    def test_an_empty_slot_material_offers_nothing(self):
+        assert eligible_trays(slot(type=""), self.TRAYS) == []
+
+    def test_a_pin_may_be_on_the_other_nozzle(self):
+        # A pin is an override: the matcher honours it whatever nozzle the tray feeds (#1722).
+        assert self.ids(eligible_trays(slot(type="PLA", nozzle=1), self.TRAYS)) == [0, 3]
+        result = match_slots([slot(type="PLA", nozzle=1)], self.TRAYS, pins={1: 3})[0]
+        assert result.tray is not None
+
+    def test_on_a_nozzle_a_dual_nozzle_slot_is_only_offered_trays_on_its_nozzle(self):
+        assert self.ids(eligible_trays_on_nozzle(slot(type="PLA", nozzle=1), self.TRAYS)) == [0]
+        assert self.ids(eligible_trays_on_nozzle(slot(type="PLA", nozzle=0), self.TRAYS)) == [3]
+        assert self.ids(eligible_trays_on_nozzle(slot(type="PLA"), self.TRAYS)) == [0, 3]
+
+    def test_a_filament_switcher_lifts_the_nozzle_check_as_it_does_for_matching(self):
+        s = slot(type="PLA", nozzle=1)
+        assert self.ids(eligible_trays_on_nozzle(s, self.TRAYS, fts_installed=True)) == [0, 3]
+
+    def test_every_tray_the_pin_rule_accepts_is_honoured_by_match_slots_and_no_other(self):
+        s = slot(type="PLA", idx="GFA01", color="#FF0000")
+        eligible = set(self.ids(eligible_trays(s, self.TRAYS)))
+        for t in self.TRAYS:
+            result = match_slots([s], self.TRAYS, pins={1: t["global_tray_id"]})[0]
+            assert (result.reason is None) == (t["global_tray_id"] in eligible)
+            assert pin_eligible(s, t) == (t["global_tray_id"] in eligible)
+
+    def test_a_tray_with_no_extruder_is_not_eligible_for_a_nozzle_slot(self):
+        # The matcher's rule, the same one dispatch applies: no extruder is not "any extruder".
+        # This is a printer with no ams_extruder_map, or a single-nozzle model in a cross-model job.
+        no_extruder = [tray(0, type="PLA", extruder=None), tray(1, type="PLA", extruder=1)]
+        assert self.ids(eligible_trays_on_nozzle(slot(type="PLA", nozzle=1), no_extruder)) == [1]
+        assert eligible_trays_on_nozzle(slot(type="PLA", nozzle=0), no_extruder) == []
+        # A slot with no nozzle (a single-nozzle job) does not care.
+        assert self.ids(eligible_trays_on_nozzle(slot(type="PLA"), no_extruder)) == [0, 1]
+        # Dispatch agrees: an unpinned slot never matches a tray with no extruder.
+        result = match_slots([slot(type="PLA", nozzle=0, series=False, colour=False)], no_extruder)[0]
+        assert result.reason == NO_MATCH
+
+
+def test_duplicate_slot_ids_are_rejected():
+    with pytest.raises(ValueError, match="unique"):
+        match_slots([slot(1), slot(1, type="PETG")], [tray(0)])
