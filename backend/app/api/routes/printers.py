@@ -197,6 +197,10 @@ async def list_usb_cameras(
     return {"cameras": cameras}
 
 
+# Bounded so a huge digit string cannot reach int() (which refuses more than 4300 digits and would 500).
+_ASCII_DIGITS = re.compile(r"[0-9]{1,9}")
+
+
 @router.get("/available-filaments")
 async def get_available_filaments(
     model: str = Query(..., description="Target printer model"),
@@ -221,7 +225,11 @@ async def get_available_filaments(
     for raw in slot:
         slot_id, _sep, rest = raw.partition(":")
         material, _sep, nozzle = rest.partition(":")
-        if not slot_id.strip().isdigit() or not material.strip() or (nozzle and not nozzle.strip().isdigit()):
+        # ASCII digits only: str.isdigit() accepts characters such as '²' that int() then rejects (a 500).
+        # Slot IDs are 1-based (a queue override's slot_id is gt=0); nozzle ID 0 is the right nozzle.
+        slot_ok = _ASCII_DIGITS.fullmatch(slot_id.strip()) is not None and int(slot_id) >= 1
+        nozzle_ok = not nozzle or _ASCII_DIGITS.fullmatch(nozzle.strip()) is not None
+        if not slot_ok or not material.strip() or not nozzle_ok:
             raise HTTPException(400, f"Invalid slot '{raw}': expected 'slot_id:material[:nozzle_id]'")
         job_slots.append(
             JobSlot(slot_id=int(slot_id), type=material.strip(), nozzle_id=int(nozzle) if nozzle else None)

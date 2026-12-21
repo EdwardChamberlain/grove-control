@@ -87,7 +87,11 @@ export interface FilamentMatchInput {
 
 export interface FilamentMatchResult {
   id: number;
-  /** The tray each slot would use, or null when no tray passes its checks. */
+  /**
+   * The tray each slot would use, or null when no tray passes its checks. Kept (like `eligibleBySlot`)
+   * while the next answer loads for the same printer, file, plate and slots; cleared on no request, an
+   * error, or a change to any of those.
+   */
   trayBySlot: Map<number, MatchedTray | null>;
   /**
    * The trays a manual pick may offer for each slot, by the matcher's own pin rule. The tray picker
@@ -107,7 +111,7 @@ export interface FilamentMatchResult {
  */
 export function useFilamentMatches(inputs: FilamentMatchInput[]): FilamentMatchResult[] {
   const debounced = useDebouncedValue(inputs, MATCH_DEBOUNCE_MS);
-  const lastEligible = useRef(new Map<number, { signature: string; bySlot: Map<number, MatchedTray[]> }>());
+  const lastEligible = useRef(new Map<number, { signature: string; bySlot: Map<number, MatchedTray[]>; trays: Map<number, MatchedTray | null> }>());
   const queries = useQueries({
     queries: debounced.map(({ request, statusKey }) => ({
       queryKey: ['filament-match', request, statusKey ?? ''],
@@ -135,13 +139,17 @@ export function useFilamentMatches(inputs: FilamentMatchInput[]): FilamentMatchR
       lastEligible.current.set(input.id, {
         signature,
         bySlot: new Map(data.slots.map((slot) => [slot.slot_id, slot.eligible_trays])),
+        trays: new Map(data.slots.map((slot) => [slot.slot_id, slot.tray])),
       });
     }
-    const kept = lastEligible.current.get(input.id);
+    const stored = lastEligible.current.get(input.id);
+    const kept = stored && stored.signature === signature ? stored : undefined;
     return {
       id: input.id,
-      trayBySlot: new Map((data?.slots ?? []).map((slot) => [slot.slot_id, slot.tray])),
-      eligibleBySlot: kept && kept.signature === signature ? kept.bySlot : new Map<number, MatchedTray[]>(),
+      // The tray each slot would use is kept the same way while a toggle or pick refetches, so the
+      // preview does not blank (and warnings keyed on it do not flicker) between answers.
+      trayBySlot: kept ? kept.trays : new Map<number, MatchedTray | null>(),
+      eligibleBySlot: kept ? kept.bySlot : new Map<number, MatchedTray[]>(),
       isLoading: query?.isFetching ?? false,
       isError: query?.isError ?? false,
     };

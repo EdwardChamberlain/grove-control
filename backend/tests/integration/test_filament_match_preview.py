@@ -285,3 +285,31 @@ async def test_unknown_library_file_and_unknown_printer_are_404(async_client, pr
     assert missing_file.json()["detail"] == "Library file not found"
     assert missing_printer.status_code == 404
     assert missing_printer.json()["detail"] == "Printer not found"
+
+
+@pytest.mark.asyncio
+@pytest.mark.integration
+async def test_a_slot_the_file_does_not_have_is_422_and_named(async_client, printer, source):
+    status = _status([_tray(0, "PLA", "FF0000FF", "GFA01")])
+
+    response = await _post(
+        async_client,
+        printer,
+        source,
+        status,
+        slots=[{"slot_id": 1}, {"slot_id": 7}, {"slot_id": 3}],
+    )
+
+    assert response.status_code == 422
+    assert response.json()["detail"] == "Slot IDs not on plate 1: 3, 7"
+
+
+@pytest.mark.asyncio
+@pytest.mark.integration
+async def test_settings_for_the_files_own_slots_are_still_accepted(async_client, printer, source):
+    status = _status([_tray(0, "PLA", "FF0000FF", "GFA01"), _tray(1, "PETG", "00FF00FF", "GFG00")])
+
+    response = await _post(async_client, printer, source, status, slots=[{"slot_id": 2, "force_color_match": False}])
+
+    assert response.status_code == 200
+    assert [s["slot_id"] for s in response.json()["slots"]] == [1, 2]

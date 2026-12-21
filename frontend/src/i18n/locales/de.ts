@@ -4610,6 +4610,7 @@ export default {
     filamentToUseColumn: 'Zu verwendendes Filament',
     matchSeriesColumn: 'Serie abgleichen',
     matchSeriesTooltip: 'Gleiche Serie, z. B. Bambu PLA Matte. Ausschalten, um eine andere Marke desselben Materials zu akzeptieren.',
+    matchColourTooltip: 'Gleiche Farbe: Die ersten sechs Hex-Ziffern (RRGGBB) müssen übereinstimmen, und transparentes Filament passt nur zu transparentem. Ausschalten, um jede Farbe zu akzeptieren.',
     matchColourColumn: 'Farbe abgleichen',
     filamentToUseFor: 'Zu verwendendes Filament für {{name}}',
     matchUnavailable: 'Filament-Abgleich nicht verfügbar',

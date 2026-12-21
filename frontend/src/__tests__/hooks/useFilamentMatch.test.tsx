@@ -153,9 +153,72 @@ describe('useFilamentMatch', () => {
 
     rerender({ statusKey: 'b' });
     await waitFor(() => expect(calls).toBe(2));
-    expect(result.current.trayBySlot.size).toBe(0);  // the new answer has not arrived
+    // The new answer has not arrived: the old trays stay, so the preview does not blank.
+    expect(trayOf(result.current)).toBe(2);
     expect(result.current.eligibleBySlot.get(1)).toHaveLength(2);
     release();
+  });
+
+  it('keeps each slot\'s last tray while a Match Series toggle refetches, then shows the new answer', async () => {
+    let release: () => void = () => {};
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    const withSeries = (series: boolean): FilamentMatchInput => ({
+      id: 1,
+      request: buildMatchRequest(1, { archiveId: 5 }, [
+        { slot_id: 1, force_color_match: true, force_series_match: series },
+      ]),
+    });
+    server.use(
+      http.post('/api/v1/queue/filament-match', async ({ request: req }) => {
+        const body = (await req.json()) as { slots: Array<{ force_series_match: boolean }> };
+        if (!body.slots[0].force_series_match) {
+          await gate;
+          return HttpResponse.json(previewWith(7));
+        }
+        return HttpResponse.json(response);
+      }),
+    );
+    const { result, rerender } = renderHook(({ input }) => useFilamentMatch(input), {
+      wrapper: makeWrapper(),
+      initialProps: { input: withSeries(true) },
+    });
+    await waitFor(() => expect(trayOf(result.current)).toBe(2));
+
+    rerender({ input: withSeries(false) });
+    await waitFor(() => expect(result.current.isLoading).toBe(true));
+    expect(trayOf(result.current)).toBe(2);
+    release();
+    await waitFor(() => expect(trayOf(result.current)).toBe(7));
+  });
+
+  it('shows no old tray when the refetch for the same job fails', async () => {
+    let fail = false;
+    server.use(
+      http.post('/api/v1/queue/filament-match', () =>
+        fail ? HttpResponse.json({ detail: 'no' }, { status: 409 }) : HttpResponse.json(response)),
+    );
+    const { result, rerender } = renderHook(({ statusKey }) => useFilamentMatch({ id: 1, request, statusKey }), {
+      wrapper: makeWrapper(),
+      initialProps: { statusKey: 'a' },
+    });
+    await waitFor(() => expect(trayOf(result.current)).toBe(2));
+
+    fail = true;
+    rerender({ statusKey: 'b' });
+    await waitFor(() => expect(result.current.isError).toBe(true));
+    expect(result.current.trayBySlot.size).toBe(0);
+  });
+
+  it('clears the trays when there is no longer a request', async () => {
+    server.use(http.post('/api/v1/queue/filament-match', () => HttpResponse.json(response)));
+    const { result, rerender } = renderHook(({ input }) => useFilamentMatch(input), {
+      wrapper: makeWrapper(),
+      initialProps: { input: { id: 1, request } as FilamentMatchInput },
+    });
+    await waitFor(() => expect(trayOf(result.current)).toBe(2));
+
+    rerender({ input: { id: 1, request: null } });
+    await waitFor(() => expect(result.current.trayBySlot.size).toBe(0));
   });
 
   it('does not carry the eligible trays over to another plate while its answer loads', async () => {
@@ -183,6 +246,7 @@ describe('useFilamentMatch', () => {
     await new Promise((resolve) => setTimeout(resolve, 450));
     // Plate 2 has not answered: plate 1's trays are not offered for its slot 1.
     expect(result.current.eligibleBySlot.size).toBe(0);
+    expect(result.current.trayBySlot.size).toBe(0);
     release();
     await waitFor(() => expect(result.current.eligibleBySlot.get(1)?.map((t) => t.global_tray_id)).toEqual([9]));
   });

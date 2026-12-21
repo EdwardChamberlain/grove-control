@@ -225,7 +225,6 @@ class TestPrintQueueAPI:
                 "slot_id": 1,
                 "type": "PLA",
                 "color": "#FF0000",
-                "color_name": "Red",
                 "force_color_match": True,
             }
         ]
@@ -238,11 +237,8 @@ class TestPrintQueueAPI:
         assert response.status_code == 200
         result = response.json()
         assert result["target_model"] is None
-        # A flag the client leaves out takes the default (on). A colour name is never taken from the
-        # client: names come only from the shared series-aware lookup, so nothing is stored for it.
-        persisted = [
-            {k: v for k, v in o.items() if k != "color_name"} | {"force_series_match": True} for o in overrides
-        ]
+        # A flag the client leaves out takes the default (on).
+        persisted = [o | {"force_series_match": True} for o in overrides]
         assert result["filament_overrides"] == persisted
 
         db_session.expire_all()
@@ -358,6 +354,29 @@ class TestPrintQueueAPI:
         assert response.status_code == 422
         message = response.json()["detail"][0]["msg"]
         assert f"`{field}`" in message and replacement in message
+
+    @pytest.mark.asyncio
+    @pytest.mark.integration
+    async def test_removed_color_name_is_rejected_on_create_and_update(
+        self, async_client: AsyncClient, printer_factory, archive_factory, tmp_path
+    ):
+        printer = await printer_factory()
+        source = tmp_path / "color-name.3mf"
+        _write_queue_3mf(source)
+        archive = await archive_factory(file_path=str(source))
+        slot = {"slot_id": 1, "type": "PLA", "color": "#FF0000", "color_name": "Red"}
+
+        created = await async_client.post(
+            "/api/v1/queue/",
+            json={"printer_id": printer.id, "archive_id": archive.id, "filament_overrides": [slot]},
+        )
+        assert created.status_code == 422
+        assert "`color_name`" in created.json()["detail"][0]["msg"]
+
+        ok = await async_client.post("/api/v1/queue/", json={"printer_id": printer.id, "archive_id": archive.id})
+        updated = await async_client.patch(f"/api/v1/queue/{ok.json()['id']}", json={"filament_overrides": [slot]})
+        assert updated.status_code == 422
+        assert "`color_name`" in updated.json()["detail"][0]["msg"]
 
     @pytest.mark.asyncio
     @pytest.mark.integration

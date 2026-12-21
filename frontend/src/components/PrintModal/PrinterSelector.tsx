@@ -100,7 +100,21 @@ function InlineMappingEditor({
     const loaded = trayId === undefined
       ? undefined
       : printerResult.loadedFilaments.find((f) => f.globalTrayId === trayId);
-    return { req, loaded, isManual: manualTrayId !== undefined, eligible: printerResult.eligibleBySlot.get(slotId) ?? [] };
+    const eligible = printerResult.eligibleBySlot.get(slotId) ?? [];
+    const options = eligible.map((tray) => {
+      const position = printerResult.loadedFilaments.find((f) => f.globalTrayId === tray.global_tray_id)?.label;
+      return { value: String(tray.global_tray_id), label: position ? `${position}: ${tray.label}` : tray.label };
+    });
+    // The pinned tray is always an option, so clearing the eligible list (new plate, error) does not make the
+    // select revert to "Use Sliced Filament" while the pin is still held.
+    if (manualTrayId !== undefined && !eligible.some((tray) => tray.global_tray_id === manualTrayId)) {
+      const pinned = printerResult.loadedFilaments.find((f) => f.globalTrayId === manualTrayId);
+      options.unshift({
+        value: String(manualTrayId),
+        label: pinned ? `${pinned.label}: ${pinned.trayLabel || pinned.type}` : `#${manualTrayId}`,
+      });
+    }
+    return { req, loaded, isManual: manualTrayId !== undefined, options };
   });
 
   return (
@@ -118,7 +132,7 @@ function InlineMappingEditor({
         </button>
       </div>
 
-      {slotAssignments.map(({ req, loaded, isManual, eligible }, idx) => (
+      {slotAssignments.map(({ req, loaded, isManual, options }, idx) => (
         <FilamentProfileRow
           key={req.slot_id || idx}
           requiredColor={req.color}
@@ -127,12 +141,9 @@ function InlineMappingEditor({
           requiredTitle={`${req.label || req.type} - ${req.color}`}
           value={loaded ? String(loaded.globalTrayId) : ''}
           emptyLabel={t('printModal.selectFilamentSlot')}
-          options={eligible.map((tray) => {
-            const position = printerResult.loadedFilaments.find((f) => f.globalTrayId === tray.global_tray_id)?.label;
-            return { value: String(tray.global_tray_id), label: position ? `${position}: ${tray.label}` : tray.label };
-          })}
+          options={options}
           // Nothing to pick: the backend offers no tray for this slot (a manual pick can still be cleared).
-          disabled={eligible.length === 0 && !isManual}
+          disabled={options.length === 0}
           onChange={(value) => handleSlotChange(req.slot_id || 0, value)}
           isManual={isManual}
           selectTitle={isManual ? t('printModal.manuallySelected') : t('printModal.automaticallyMatched')}

@@ -501,6 +501,17 @@ class JobSlots(list):
     """The job's slots. When empty, ``empty_reason`` says why the job cannot be verified."""
 
     empty_reason: str = REQUIREMENTS_UNAVAILABLE
+    # The slot IDs the file itself declares (empty when it could not be read).
+    file_slot_ids: frozenset[int] = frozenset()
+
+
+class UnknownSlotsError(ValueError):
+    """A preview named slot IDs the file, or the selected plate, does not have."""
+
+    def __init__(self, slot_ids: list[int], plate_id: int | None = None):
+        self.slot_ids = slot_ids
+        where = f"on plate {plate_id}" if plate_id is not None else "in the file"
+        super().__init__(f"Slot IDs not {where}: " + ", ".join(str(i) for i in slot_ids))
 
 
 def no_slots_reason(slots: list[JobSlot]) -> str:
@@ -564,6 +575,7 @@ async def job_slots(
     overrides = {o["slot_id"]: o for o in parse_filament_overrides(filament_overrides)}
     by_slot = {r["slot_id"]: r for r in requirements or []}
     slots = JobSlots()
+    slots.file_slot_ids = frozenset(by_slot)
     if requirements == []:
         slots.empty_reason = NO_FILAMENT_INFO
     for slot_id in sorted(set(by_slot) | set(overrides)):
@@ -724,6 +736,11 @@ async def preview_match(
     dicts, the same shape the queue stores; a slot without an entry has both checks on. ``eligible``
     maps each slot to the trays a manual pin may offer, from the matcher's own pin rule
     (``filament_matcher.eligible_trays``), so the dialog's tray picker lists what dispatch would honour.
+
+    Raises ``UnknownSlotsError`` when the file can be read and ``slot_settings`` names a slot the file (or the
+    selected plate) does not have (a settings entry would otherwise add a phantom slot that never matches).
+    Queue create and update rebuild their settings from the file, so only this preview takes client slot IDs
+    as given.
     """
     slots = await job_slots(
         db,
@@ -732,6 +749,10 @@ async def preview_match(
         plate_id=plate_id,
         filament_overrides=json.dumps(slot_settings),
     )
+    if slots.file_slot_ids:
+        unknown = sorted({s["slot_id"] for s in slot_settings} - slots.file_slot_ids)
+        if unknown:
+            raise UnknownSlotsError(unknown, plate_id)
     # One status snapshot feeds both the match and the eligible lists, so they always agree.
     status = printer_manager.get_status(printer_id)
     if not status:

@@ -195,7 +195,9 @@ export function FilamentMapping({
               const slotId = req.slot_id ?? 0;
               const name = req.label || req.type;
               const isManual = manualMappings[slotId] !== undefined;
-              const options = (eligibleBySlot.get(slotId) ?? [])
+              const eligibleTrays = eligibleBySlot.get(slotId) ?? [];
+              const pinnedTrayId = manualMappings[slotId];
+              const options = eligibleTrays
                 .map((tray) => {
                   const filament = loadedFilaments.find((f) => f.globalTrayId === tray.global_tray_id);
                   const globalTrayId = tray.global_tray_id;
@@ -215,12 +217,21 @@ export function FilamentMapping({
                     label: `${filament ? `${filament.label}: ` : ''}${tray.label}${remainingLabel}${ftsBadge}`,
                   };
                 });
+              // The pick stays an option when the eligible list is cleared (new plate, error), so the select
+              // keeps showing it instead of reverting to "Use Sliced Filament" while the pin is still held.
+              if (isManual && !eligibleTrays.some((tray) => tray.global_tray_id === pinnedTrayId)) {
+                const pinned = loadedFilaments.find((f) => f.globalTrayId === pinnedTrayId);
+                options.unshift({
+                  value: String(pinnedTrayId),
+                  label: pinned ? `${pinned.label}: ${pinned.trayLabel || pinned.type}` : `#${pinnedTrayId}`,
+                });
+              }
               return (
                 <ReactSelect
                   value={isManual ? String(manualMappings[slotId]) : ''}
                   onChange={(event) => handleSlotChange(slotId, event.target.value)}
                   // Nothing to pick: the backend offers no tray for this slot (a manual pick can still be cleared).
-                  disabled={options.length === 0 && !isManual}
+                  disabled={options.length === 0}
                   aria-label={t('printModal.filamentToUseFor', { name })}
                   className={`w-full min-w-0 px-2 py-1 rounded border text-xs bg-bambu-dark-secondary focus:outline-none focus:ring-1 focus:ring-bambu-green ${
                     isManual

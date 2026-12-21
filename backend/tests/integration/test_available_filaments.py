@@ -299,7 +299,25 @@ class TestAvailableFilamentsNamesAndEligibility:
 
     @pytest.mark.asyncio
     @pytest.mark.integration
-    @pytest.mark.parametrize("bad", ["x", "1", "1:", "a:PLA", "1:PLA:x"])
+    @pytest.mark.parametrize(
+        "bad",
+        [
+            "x",
+            "1",
+            "1:",
+            "a:PLA",
+            "1:PLA:x",
+            "\u00b2:PLA",  # a Unicode digit: str.isdigit() accepts it, int() does not
+            "1:PLA:\u00b2",
+            "\u0661:PLA",  # an Arabic-Indic digit, which int() would read as 1
+            "1:PLA:\u0660",
+            "0:PLA",  # slot IDs are 1-based
+            "-1:PLA",
+            "1:PLA:-1",
+            "1" * 5000 + ":PLA",  # more digits than int() will parse: a 400, not a 500
+            "1:PLA:" + "1" * 5000,
+        ],
+    )
     async def test_a_malformed_slot_is_a_400(self, async_client: AsyncClient, printer_factory, bad):
         response = await self._get(async_client, printer_factory, [], query=f"&slot={bad}")
         assert response.status_code == 400
