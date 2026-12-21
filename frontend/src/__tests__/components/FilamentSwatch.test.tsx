@@ -19,13 +19,14 @@ describe('FilamentSwatch', () => {
     // checkerboard layer below is still visible through alpha.
     const bg = el.getAttribute('style') ?? '';
     expect(bg).toMatch(/linear-gradient/);
-    expect(bg.toLowerCase()).toContain('#ff0000ff');
+    // jsdom serialises colours as rgb().
+    expect(bg.toLowerCase()).toContain('rgb(255, 0, 0)');
   });
 
   it('falls back to grey when nothing is set', () => {
     render(<FilamentSwatch effectSize='table' />);
     const el = screen.getByTestId('filament-swatch');
-    expect(el.style.backgroundImage.toLowerCase()).toContain('#808080');
+    expect(el.style.backgroundImage.toLowerCase()).toContain('rgb(128, 128, 128)');
   });
 
   it('renders a linear gradient when extraColors has multiple stops', () => {
@@ -34,10 +35,10 @@ describe('FilamentSwatch', () => {
     const bg = el.style.backgroundImage.toLowerCase();
     // Linear (not conic) for non-Multicolor subtype.
     expect(bg).toMatch(/linear-gradient/);
-    expect(bg).toContain('#ec984c');
-    expect(bg).toContain('#6cd4bc');
-    expect(bg).toContain('#a66eb9');
-    expect(bg).toContain('#d87694');
+    expect(bg).toContain('rgb(236, 152, 76)');
+    expect(bg).toContain('rgb(108, 212, 188)');
+    expect(bg).toContain('rgb(166, 110, 185)');
+    expect(bg).toContain('rgb(216, 118, 148)');
   });
 
   it('uses conic-gradient for Multicolor subtype', () => {
@@ -105,8 +106,8 @@ describe('FilamentSwatch', () => {
     const el = screen.getByTestId('filament-swatch');
     const bg = el.style.backgroundImage.toLowerCase();
     // The two valid stops survive; the garbage token is dropped.
-    expect(bg).toContain('#ff0000');
-    expect(bg).toContain('#00ff00');
+    expect(bg).toContain('rgb(255, 0, 0)');
+    expect(bg).toContain('rgb(0, 255, 0)');
     expect(bg).not.toContain('not-hex');
   });
 

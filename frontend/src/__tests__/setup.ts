@@ -6,6 +6,7 @@
 import '@testing-library/jest-dom';
 import { afterAll, afterEach, beforeAll, vi } from 'vitest';
 import { cleanup } from '@testing-library/react';
+import { File as NodeFile } from 'node:buffer';
 import { server } from './mocks/server';
 
 // Initialize i18n for tests (suppresses react-i18next warnings)
@@ -19,6 +20,31 @@ beforeAll(() =>
     onUnhandledRequest: 'bypass',
   })
 );
+
+// jsdom 31's File/Blob are not understood by Node's fetch, so a FormData holding a File fails with
+// "Cannot read properties of undefined (reading '_buffer')". Rebuild such a body from Node's own
+// FormData and File classes before the request reaches MSW. Browsers are unaffected.
+beforeAll(async () => {
+  const NodeFormData = (
+    await new Response('a=1', { headers: { 'content-type': 'application/x-www-form-urlencoded' } }).formData()
+  ).constructor as typeof FormData;
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (input, init) => {
+    if (init?.body instanceof FormData) {
+      const body = new NodeFormData();
+      for (const [key, value] of init.body.entries()) {
+        if (typeof value === 'string') {
+          body.append(key, value);
+        } else {
+          const bytes = new Uint8Array(await value.arrayBuffer());
+          body.append(key, new NodeFile([bytes], value.name, { type: value.type }) as unknown as Blob, value.name);
+        }
+      }
+      return realFetch(input, { ...init, body });
+    }
+    return realFetch(input, init);
+  };
+});
 afterEach(() => {
   cleanup();
   server.resetHandlers();
@@ -115,15 +141,17 @@ window.scrollTo = vi.fn();
       Reflect.set(target, prop, value);
       return true;
     },
-    get(target, prop, receiver) {
-      // Return the exact value present on the target. Returning a
-      // bound/wrapped version of a non-configurable function (``assign``
-      // is one) violates Proxy invariants (the spread operator at one
-      // call site triggers this). Production code that does
-      // ``window.location.assign(url)`` calls the function with the
-      // proxy as ``this``, which jsdom still accepts because its
-      // Location methods unwrap their receiver internally.
-      return Reflect.get(target, prop, receiver);
+    get(target, prop) {
+      // Read with the real Location as the receiver: jsdom 31 no longer unwraps a proxy ``this``, so
+      // accessors such as ``pathname`` would throw "not a valid instance of Location" otherwise.
+      // Methods (``assign``, ``reload``) are returned bound to the real Location, except where the
+      // property is non-configurable and non-writable: returning a different value for it would
+      // violate Proxy invariants (the spread operator walks every key), so it is returned as is.
+      const value = Reflect.get(target, prop, target);
+      if (typeof value !== 'function') return value;
+      const descriptor = Reflect.getOwnPropertyDescriptor(target, prop);
+      if (descriptor && !descriptor.configurable && !descriptor.writable) return value;
+      return value.bind(target);
     },
   });
   Object.defineProperty(window, 'location', {
