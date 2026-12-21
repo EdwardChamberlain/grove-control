@@ -23,6 +23,12 @@ describe('FilamentSwatch', () => {
     expect(bg.toLowerCase()).toContain('rgb(255, 0, 0)');
   });
 
+  it('keeps the alpha of a translucent colour', () => {
+    render(<FilamentSwatch rgba="ff000080" effectSize='table' />);
+    const bg = screen.getByTestId('filament-swatch').style.backgroundImage.toLowerCase();
+    expect(bg).toMatch(/rgba\(255, 0, 0, 0\.5/);
+  });
+
   it('falls back to grey when nothing is set', () => {
     render(<FilamentSwatch effectSize='table' />);
     const el = screen.getByTestId('filament-swatch');

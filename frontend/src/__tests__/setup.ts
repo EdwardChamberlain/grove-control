@@ -130,28 +130,26 @@ window.scrollTo = vi.fn();
 // use the spread to copy the location object must keep working.
 {
   const realLocation = window.location;
-  const locationProxy = new Proxy(realLocation, {
-    set(target, prop, value) {
-      if (prop === 'href') {
-        // Silently swallow "navigation not implemented". Tests asserting
-        // on the redirect should replace ``window.location`` themselves
-        // (several existing tests do exactly this).
-        return true;
-      }
-      Reflect.set(target, prop, value);
+  // The proxy wraps a plain object, not the Location: jsdom 31 rejects a proxy as ``this`` and marks
+  // ``assign``, ``replace``, ``reload`` and ``toString`` non-configurable and non-writable, so a proxy
+  // over the real Location could not return them bound without breaking Proxy invariants. Every trap
+  // forwards to the real Location instead, so reads, writes and ``{ ...window.location }`` still work.
+  const locationProxy = new Proxy({} as Location, {
+    set(_target, prop, value) {
+      // Silently swallow "navigation not implemented". Tests asserting on the redirect should replace
+      // ``window.location`` themselves (several existing tests do exactly this).
+      if (prop !== 'href') Reflect.set(realLocation, prop, value);
       return true;
     },
-    get(target, prop) {
-      // Read with the real Location as the receiver: jsdom 31 no longer unwraps a proxy ``this``, so
-      // accessors such as ``pathname`` would throw "not a valid instance of Location" otherwise.
-      // Methods (``assign``, ``reload``) are returned bound to the real Location, except where the
-      // property is non-configurable and non-writable: returning a different value for it would
-      // violate Proxy invariants (the spread operator walks every key), so it is returned as is.
-      const value = Reflect.get(target, prop, target);
-      if (typeof value !== 'function') return value;
-      const descriptor = Reflect.getOwnPropertyDescriptor(target, prop);
-      if (descriptor && !descriptor.configurable && !descriptor.writable) return value;
-      return value.bind(target);
+    get(_target, prop) {
+      const value = Reflect.get(realLocation, prop, realLocation);
+      return typeof value === 'function' ? value.bind(realLocation) : value;
+    },
+    has: (_target, prop) => Reflect.has(realLocation, prop),
+    ownKeys: () => Reflect.ownKeys(realLocation),
+    getOwnPropertyDescriptor(_target, prop) {
+      const descriptor = Reflect.getOwnPropertyDescriptor(realLocation, prop);
+      return descriptor && { ...descriptor, configurable: true };
     },
   });
   Object.defineProperty(window, 'location', {
