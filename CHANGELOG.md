@@ -61,8 +61,8 @@
 - Queue: cross-model alternatives now check their per-slot filament overrides like a single file does (#470).
   An invalid pinned tray, a non-boolean match flag, a material-family change or an unknown slot returns a 400
   instead of being stored as sent.
-- Print dialog: the filament preview names the plate when it rejects a slot, for example "Slot IDs not on plate
-  2: 3" (#470); it used to say "not in the file" for a slot that only another plate uses.
+- BREAKING, Print dialog: `POST /api/v1/queue/filament-match` now returns 422 for a slot ID that is not in the
+  file (#470); the message names the plate ("Slot IDs not on plate 2: 3") when the slot exists only on another plate.
 - Queue: the printer card's "Next in queue" and its count now show exactly the
   jobs dispatch would consider for that printer (#451). The backend decides,
   with the same fit check as dispatch on the printer's live trays (nozzle,
@@ -87,6 +87,8 @@
   tray picked by hand is now the per-slot `pinned_tray_id` in
   `filament_overrides`. A slot's `color_name` there is removed too (nothing read
   it) and is rejected with a 422, on the queue, webhook and cross-model requests.
+  The webhook `queue/add` request now validates `filament_overrides` with the same schema as the queue, so a
+  malformed override returns 422 where it used to be checked later and return 400.
   Matching is set per slot only, with
   `force_color_match` and `force_series_match` both on for a new slot.
   Changing the plate of a job keeps its per-slot switches (not the picked
