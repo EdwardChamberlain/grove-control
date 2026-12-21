@@ -67,58 +67,13 @@ export function isGcodeCompatible(slicedForModel: string | null | undefined, tar
 }
 
 import type { PrintQueueItem } from '../api/client';
-import { canonicalFilamentType } from './amsHelpers';
 
 /**
- * Filters queue items based on printer compatibility (filament types and colors).
- * Mirrors backend _find_idle_printer_for_model() logic.
- * @param items - Array of queue items to filter
- * @param loadedFilamentTypes - Set of loaded filament types (e.g., "PLA", "PETG")
- * @param loadedFilaments - Set of loaded filament type+color pairs (e.g., "PLA:ffffff", "PETG:ff0000")
- * @returns Array of compatible queue items
+ * The material types a queue item needs: the distinct slot types in its `filament_overrides`, sorted.
+ * The queue stores no separate type list, so the "Any H2D (PLA, PETG)" label and the printer
+ * eligibility check derive it from the slots.
  */
-export function filterCompatibleQueueItems(
-  items: PrintQueueItem[],
-  loadedFilamentTypes?: Set<string>,
-  loadedFilaments?: Set<string>
-): PrintQueueItem[] {
-  return items.filter(item => {
-    // Type check: all required filament types must be loaded
-    if (item.required_filament_types && item.required_filament_types.length > 0 && loadedFilamentTypes !== undefined) {
-      if (!item.required_filament_types.every((t: string) => loadedFilamentTypes.has(t.toUpperCase()))) {
-        return false;
-      }
-    }
-
-    // Color check: evaluate force_color_match per slot
-    // Only apply when loadedFilaments is provided (not undefined).
-    // An empty Set means no filaments are loaded — force-matched slots cannot match.
-    if (item.filament_overrides && item.filament_overrides.length > 0 && loadedFilaments !== undefined) {
-      const loadedOverrideTypes = new Set(
-        Array.from(loadedFilaments, (filament) => canonicalFilamentType(filament.split(':', 1)[0])),
-      );
-      const materialsAvailable = item.filament_overrides.every((override) =>
-        loadedOverrideTypes.has(canonicalFilamentType(override.type)),
-      );
-      if (!materialsAvailable) return false;
-
-      const forceOverrides = item.filament_overrides.filter(o => o.force_color_match === true);
-
-      // All force-matched slots must have exact type+color on this printer
-      if (forceOverrides.length > 0) {
-        const allForceMatch = forceOverrides.every(o => {
-          const oType = (o.type || '').toUpperCase();
-          const oColor = (o.color || '').replace('#', '').toLowerCase().slice(0, 6);
-          return loadedFilaments.has(`${oType}:${oColor}`);
-        });
-        if (!allForceMatch) return false;
-      }
-
-      // Preference-only overrides do not filter by colour. The material type
-      // check above remains mandatory; dispatch chooses the closest available
-      // colour within that material family.
-    }
-
-    return true;
-  });
+export function requiredFilamentTypes(item: Pick<PrintQueueItem, 'filament_overrides'>): string[] {
+  const types = (item.filament_overrides ?? []).map((override) => override.type).filter(Boolean);
+  return Array.from(new Set(types)).sort();
 }

@@ -36,12 +36,16 @@ from backend.app.services.bambu_ftp import (
 from backend.app.services.chamber_heat_soak import ChamberHeatSoak, abort_heat_soak, lock_queue_item
 from backend.app.services.filament_deficit import compute_deficit_for_queue_item
 from backend.app.services.filament_match_service import (
+    NOZZLE_UNAVAILABLE_PREFIX,
     assign_trays,
     check_fit,
     fit_reason,
     is_fit_reason,
+    job_sliced_nozzle,
     job_slots,
     no_slots_reason,
+    nozzle_hold_reason,
+    sliced_nozzle_diameter,
     unmatched_slots,
 )
 from backend.app.services.filament_matcher import JobSlot
@@ -99,13 +103,6 @@ _DISPATCH_REVIEW_MESSAGE = (
     "dispatch held for manual review to avoid a duplicate print."
 )
 
-# H2C tool-changer dock positions reported by ``device.nozzle.info``.  The
-# same payload contains hotends under ids 0/1; keeping the ids here means the
-# scheduler can recognise rack stock without depending on a printer-model
-# registry.
-_RACK_NOZZLE_IDS: frozenset[int] = frozenset(range(16, 22))
-_EMPTY_NOZZLE_SERIAL = "N/A"
-
 
 def _queue_status_from_dispatch_telemetry(printer_status, dispatch_subtask_id: str | None) -> str | None:
     """Map telemetry for this exact dispatch to its queue lifecycle state."""
@@ -123,15 +120,6 @@ def _queue_status_from_dispatch_telemetry(printer_status, dispatch_subtask_id: s
     if state == "FAILED":
         return "failed"
     return "dispatching"
-
-
-def _parse_nozzle_diameter(raw) -> float | None:
-    """Return a positive nozzle diameter, or ``None`` for unknown values."""
-    try:
-        value = float(raw)
-    except (TypeError, ValueError):
-        return None
-    return value if value > 0 else None
 
 
 @dataclass(slots=True)
@@ -158,6 +146,7 @@ class _ModelCandidate:
     archive_id: int | None = None
     library_file_id: int | None = None
     plate_id: int | None = None
+    sliced_nozzle: float | None = None
 
 
 def _sliced_for_model(archive, library_file) -> str | None:
@@ -167,6 +156,15 @@ def _sliced_for_model(archive, library_file) -> str | None:
     if library_file is not None and library_file.file_metadata:
         return library_file.file_metadata.get("sliced_for_model")
     return None
+
+
+def _returns_to_pool(item, reason: str) -> bool:
+    """Whether a hold sends a model-assigned item back to the model pool.
+
+    A nozzle hold is about one printer, not the job: another printer of the model may have the
+    nozzle, so the item gives up its printer. A job pinned to one printer (no target model) stays.
+    """
+    return bool(item.target_model) and reason.startswith(NOZZLE_UNAVAILABLE_PREFIX)
 
 
 def _incompatible_sliced_model_reason(sliced_for_model: str | None, printer) -> str | None:
@@ -234,6 +232,10 @@ async def _defer_dispatch(
 
     if owns_handoff:
         current.waiting_reason = reason
+        if _returns_to_pool(current, reason) and not heat_soak_complete:
+            # After a heat soak the abort below still needs the printer; the queue stage returns
+            # the item to the pool on its next pass.
+            current.printer_id = None
         if stop_retry:
             # The heat-soak finalizer returns this item to pending and turns
             # its heaters off. It must not immediately try the same bad target.
@@ -314,6 +316,9 @@ def _candidates_for(item: PrintQueueItem) -> list[_ModelCandidate]:
                 target_model=item.target_model,
                 sliced_for=_sliced_for_model(getattr(item, "archive", None), getattr(item, "library_file", None)),
                 filament_overrides=item.filament_overrides,
+                sliced_nozzle=sliced_nozzle_diameter(
+                    getattr(item, "archive", None), getattr(item, "library_file", None)
+                ),
                 archive_id=item.archive_id,
                 library_file_id=item.library_file_id,
                 plate_id=item.plate_id,
@@ -334,6 +339,7 @@ def _candidates_for(item: PrintQueueItem) -> list[_ModelCandidate]:
             sliced_for=_sliced_for_model(None, v.library_file),
             filament_overrides=v.filament_overrides,
             variant=v,
+            sliced_nozzle=sliced_nozzle_diameter(None, v.library_file),
             library_file_id=v.library_file_id,
             plate_id=v.plate_id,
         )
@@ -386,104 +392,6 @@ def _candidate_model_label(candidates: list[_ModelCandidate]) -> str | None:
     if not models:
         return None
     return " or ".join(models)
-
-
-def _nozzle_info_by_id(status) -> dict[int, dict]:
-    """Index the H2 ``nozzle.info`` telemetry by its physical nozzle id."""
-    by_id: dict[int, dict] = {}
-    for entry in getattr(status, "nozzle_rack", None) or []:
-        if not isinstance(entry, dict):
-            continue
-        try:
-            by_id[int(entry.get("id"))] = entry
-        except (TypeError, ValueError):
-            continue
-    return by_id
-
-
-def _nozzle_is_mounted(entry: dict | None) -> bool:
-    """Conservatively determine whether an H2 hotend entry has a nozzle.
-
-    H2 firmware can retain the previous diameter after a hotend has parked its
-    nozzle.  Only the explicit ``serial_number=N/A`` plus a zero temperature
-    rating identifies that state; incomplete telemetry must remain fail-safe.
-    """
-    if entry is None:
-        return True
-    serial = str(entry.get("serial_number") or "").strip().upper()
-    if serial != _EMPTY_NOZZLE_SERIAL:
-        return True
-    try:
-        max_temp = float(entry.get("max_temp") or 0)
-    except (TypeError, ValueError):
-        return True
-    return max_temp > 0
-
-
-def _installed_nozzle_diameters(status) -> list[float]:
-    """Parse the mounted hotend diameters from a PrinterState (#1899).
-
-    Returns the diameters the printer actually reports (e.g. [0.4] single-nozzle,
-    [0.4, 0.6] dual-nozzle), skipping the empty-string defaults that populate a
-    NozzleInfo before MQTT fills it in. An empty list means "the printer hasn't
-    told us its nozzle hardware" — callers must treat that as unknown, not as a
-    mismatch, so we never block a print on missing data.
-    """
-    info = _nozzle_info_by_id(status)
-    diameters: list[float] = []
-    for index, nozzle in enumerate(getattr(status, "nozzles", None) or []):
-        raw = getattr(nozzle, "nozzle_diameter", "") or ""
-        value = _parse_nozzle_diameter(raw)
-        if value is not None and _nozzle_is_mounted(info.get(index)):
-            diameters.append(value)
-    return diameters
-
-
-def _rack_nozzle_diameters(status) -> list[float]:
-    """Return positive diameters currently parked in H2C rack slots."""
-    diameters: list[float] = []
-    for nozzle_id, entry in sorted(_nozzle_info_by_id(status).items()):
-        if nozzle_id not in _RACK_NOZZLE_IDS:
-            continue
-        value = _parse_nozzle_diameter(entry.get("diameter") or entry.get("nozzle_diameter"))
-        if value is not None:
-            diameters.append(value)
-    return diameters
-
-
-def _format_nozzle_diameters(diameters: list[float]) -> str:
-    """Format diameters once each, preserving telemetry order."""
-    return " / ".join(f"{d:g}mm" for d in dict.fromkeys(diameters))
-
-
-def _nozzle_mismatch_message(
-    sliced_nozzle: float | None,
-    installed: list[float],
-    rack: list[float] | None = None,
-) -> str | None:
-    """Return an actionable error message when the sliced nozzle can't be
-    printed on any installed nozzle, else None (#1899).
-
-    Fail-safe: returns None whenever we lack the data to judge — no sliced
-    diameter, or the printer reported no nozzles — so a print is only ever
-    blocked on a POSITIVE mismatch. On dual-nozzle printers a match against
-    EITHER installed nozzle passes (a 0.6 slice is fine if one hotend is 0.6).
-    The 0.05 tolerance absorbs float noise while staying well inside the 0.2
-    gap between adjacent nozzle sizes (0.2/0.4/0.6/0.8).
-    """
-    reachable = [*installed, *(rack or [])]
-    if not sliced_nozzle or not reachable:
-        return None
-    if any(abs(d - sliced_nozzle) < 0.05 for d in reachable):
-        return None
-    where = f"{_format_nozzle_diameters(installed)} installed" if installed else "no nozzle mounted"
-    if rack:
-        where += f" and {_format_nozzle_diameters(rack)} in the nozzle rack"
-    return (
-        f"File sliced for a {sliced_nozzle:g}mm nozzle, but the printer has "
-        f"{where}. Re-slice for an available nozzle, or fit the matching "
-        f"nozzle before printing."
-    )
 
 
 class PrintScheduler:
@@ -904,6 +812,10 @@ class PrintScheduler:
                         item.waiting_reason = None
                         await db.commit()
 
+                    if await self._apply_nozzle_hold(db, item):
+                        skip_reasons["nozzle_not_available"] = skip_reasons.get("nozzle_not_available", 0) + 1
+                        continue
+
                     interlock_reason = interlocked.get(item.printer_id)
                     if interlock_reason:
                         waiting_reason = f"Waiting on {interlock_reason}"
@@ -1105,6 +1017,7 @@ class PrintScheduler:
                             item.target_location,
                             job_slots=candidate_slots,
                             require_plate_clear=require_plate_clear,
+                            sliced_nozzle=candidate.sliced_nozzle,
                         )
                         if match_id:
                             printer_id = match_id
@@ -1250,17 +1163,48 @@ class PrintScheduler:
             # but deferred by a full pool.
             return bool(dispatch_ids) or bool(self._inflight)
 
+    async def _hold_for_fit(self, db: AsyncSession, item: PrintQueueItem, reason: str) -> None:
+        """Write a fit hold, returning a model-assigned item to the pool on a nozzle hold."""
+        to_pool = _returns_to_pool(item, reason) and item.printer_id is not None
+        if item.waiting_reason != reason or to_pool:
+            item.waiting_reason = reason
+            if to_pool:
+                item.printer_id = None
+            await db.commit()
+
+    async def _apply_nozzle_hold(self, db: AsyncSession, item: PrintQueueItem) -> bool:
+        """The nozzle step of the fit check, run before the busy, offline and interlock gates.
+
+        A nozzle that is not fitted does not depend on what the printer is doing, so the hold shows
+        at once, a busy printer does not hide it, and nothing is powered on for a job that cannot
+        fit. ``check_fit`` runs the same step again later with the material.
+        """
+        reason = nozzle_hold_reason(
+            sliced_nozzle_diameter(item.archive, item.library_file), printer_manager.get_status(item.printer_id)
+        )
+        if reason:
+            await self._hold_for_fit(db, item, reason)
+            return True
+        if item.waiting_reason and item.waiting_reason.startswith(NOZZLE_UNAVAILABLE_PREFIX):
+            item.waiting_reason = None
+            await db.commit()
+        return False
+
     async def _apply_fit(self, db: AsyncSession, item: PrintQueueItem, printer_id: int) -> bool:
         """Check that the printer can give every slot a tray. False (and held) when it cannot.
 
-        Compatibility only: nothing is assigned here, dispatch picks the trays. A fit hold is set
-        or cleared; any other waiting reason (drying, nozzle, busy) belongs to its own gate.
+        Compatibility only: nothing is assigned here, dispatch picks the trays. A fit hold (nozzle,
+        material, requirements) is set or cleared; any other waiting reason (drying, busy)
+        belongs to its own gate.
         """
-        reason = await check_fit(db, printer_id, await self._item_slots(db, item))
+        reason = await check_fit(
+            db,
+            printer_id,
+            await self._item_slots(db, item),
+            sliced_nozzle_diameter(getattr(item, "archive", None), getattr(item, "library_file", None)),
+        )
         if reason:
-            if item.waiting_reason != reason:
-                item.waiting_reason = reason
-                await db.commit()
+            await self._hold_for_fit(db, item, reason)
             logger.info("Queue item %s waits on printer %s: %s", item.id, printer_id, reason)
             return False
         if is_fit_reason(item.waiting_reason):
@@ -1394,6 +1338,7 @@ class PrintScheduler:
         target_location: str | None = None,
         job_slots: list[JobSlot] | None = None,
         require_plate_clear: bool = True,
+        sliced_nozzle: float | None = None,
     ) -> tuple[int | None, str | None]:
         """Find an idle, connected printer matching the model with compatible filaments.
 
@@ -1405,6 +1350,8 @@ class PrintScheduler:
             job_slots: The job's filament slots with their per-slot checks. A printer is only
                        eligible when every slot can be given a tray. The caller holds a job that
                        has no slots before asking.
+            sliced_nozzle: The nozzle diameter the job was sliced for. A printer without it is not
+                           eligible; the nozzle is reported only when no printer of the model has it.
 
         Returns:
             Tuple of (printer_id, waiting_reason):
@@ -1434,6 +1381,8 @@ class PrintScheduler:
         printers_busy = []
         printers_offline = []
         missing_slots: dict[int, tuple[JobSlot, bool]] = {}  # slot_id -> (slot, show nozzle side)
+        nozzle_reason: str | None = None
+        wrong_nozzle_count = 0
 
         def lacks_slots(printer_id: int) -> bool:
             unmatched = unmatched_slots(printer_id, job_slots)
@@ -1441,6 +1390,12 @@ class PrintScheduler:
             return bool(unmatched)
 
         for printer in printers:
+            # A printer without the sliced nozzle never fits, busy or not.
+            if printer_nozzle_reason := nozzle_hold_reason(sliced_nozzle, printer_manager.get_status(printer.id)):
+                nozzle_reason = printer_nozzle_reason
+                wrong_nozzle_count += 1
+                continue
+
             # A printer that is busy or claimed still has its loaded filament checked, so the
             # job reports a filament nobody has rather than plain "Busy".
             if printer.id in exclude_ids:
@@ -1469,6 +1424,11 @@ class PrintScheduler:
 
             return printer.id, None
 
+        # The nozzle is only worth reporting when no printer of the model can take the job;
+        # otherwise the ordinary busy or filament reasons apply.
+        if nozzle_reason and wrong_nozzle_count == len(printers):
+            return None, nozzle_reason
+
         # Build waiting reason from what we found
         reasons = []
         if printers_busy:
@@ -1476,7 +1436,7 @@ class PrintScheduler:
             # so say "Busy" rather than naming a filament that is already loaded somewhere.
             reasons.append(f"{BUSY_PREFIX} {', '.join(printers_busy)}")
         elif missing_slots:
-            reasons.append(await fit_reason(db, list(missing_slots.values())))
+            reasons.append(fit_reason(list(missing_slots.values())))
         if printers_offline:
             reasons.append(f"Offline: {', '.join(printers_offline)}")
 
@@ -1638,6 +1598,7 @@ class PrintScheduler:
             item.status = "pending"
             item.dispatched_at = None
             item.dispatch_subtask_id = None
+            item.dispatched_ams_mapping = None
             item.started_at = None
             item.completed_at = None
             item.error_message = None
@@ -2478,6 +2439,7 @@ class PrintScheduler:
                         item,
                         item.error_message or "Heat-soak dispatch interrupted; retry required",
                         status="cancelled" if item.status == "cancelled" else "pending",
+                        hold=is_fit_reason(item.waiting_reason),
                     )
 
     async def _start_print(self, db: AsyncSession, item: PrintQueueItem, *, heat_soak_complete: bool = False):
@@ -2535,7 +2497,12 @@ class PrintScheduler:
         # Dispatch assigns the trays, from what is loaded right now. The queue only checked that
         # they fit. If a slot has no tray any more (a spool was swapped meanwhile), the job goes
         # back to the queue held with the usual material text: not a failed print.
-        ams_mapping, unfit_reason = await assign_trays(db, item.printer_id, await self._item_slots(db, item))
+        ams_mapping, unfit_reason = await assign_trays(
+            db,
+            item.printer_id,
+            await self._item_slots(db, item),
+            await job_sliced_nozzle(db, archive_id=item.archive_id, library_file_id=item.library_file_id),
+        )
         if unfit_reason:
             await _defer_dispatch(db, item, printer, unfit_reason, heat_soak_complete=heat_soak_complete)
             return
@@ -2689,43 +2656,6 @@ class PrintScheduler:
             await self._power_off_if_needed(db, item)
             return
 
-        # Nozzle-diameter mismatch guard (#1899). A file sliced for one nozzle
-        # size dispatched to a printer with a different nozzle installed is
-        # rejected by the firmware with a cryptic HMS ("Failed to get AMS mapping
-        # table" 0700_8012, or "nozzle diameter … not consistent" 0500_4038) that
-        # gives the user no idea what went wrong. Catch it here, before we spend
-        # time preheating and uploading, and fail with an actionable message.
-        # Fail-safe by construction: only a POSITIVE mismatch blocks — when the
-        # slice carries no nozzle diameter (archive.nozzle_diameter is None) or
-        # the printer hasn't reported its nozzles yet, we fall through and let the
-        # print proceed exactly as before. On dual-nozzle printers (H2D) a match
-        # against EITHER installed nozzle passes, so a 0.6 slice is fine as long
-        # as one of the two hotends is a 0.6.
-        # H2C tool-changer rack positions are reachable too: the printer fetches
-        # a docked nozzle during dispatch, so they must be considered before the
-        # guard runs (the rack picker is not reached after a mismatch failure).
-        sliced_nozzle = archive.nozzle_diameter if archive else None
-        if sliced_nozzle:
-            nozzle_status = printer_manager.get_status(item.printer_id)
-            installed = _installed_nozzle_diameters(nozzle_status)
-            rack = _rack_nozzle_diameters(nozzle_status)
-            mismatch_msg = _nozzle_mismatch_message(sliced_nozzle, installed, rack)
-            if mismatch_msg:
-                item.status = "failed"
-                item.error_message = mismatch_msg
-                item.completed_at = datetime.now(timezone.utc)
-                await db.commit()
-                logger.warning("Queue item %s: nozzle mismatch — %s", item.id, mismatch_msg)
-                await notification_service.on_queue_job_failed(
-                    job_name=filename.replace(".gcode.3mf", "").replace(".3mf", ""),
-                    printer_id=printer.id,
-                    printer_name=printer.name,
-                    reason=mismatch_msg,
-                    db=db,
-                )
-                await self._power_off_if_needed(db, item)
-                return
-
         # G-code injection for auto-print systems (#422)
         injected_path = None
         if item.gcode_injection:
@@ -2868,6 +2798,24 @@ class PrintScheduler:
         # Re-read its model immediately after upload before creating a durable
         # dispatch reservation or sending project_file.
         await db.refresh(printer, attribute_names=["model"])
+        # The printer's nozzles can change during the transfer too.
+        sliced_nozzle = sliced_nozzle_diameter(archive, library_file)
+        # Read the status only when there is a size to compare: most jobs carry none after upload.
+        nozzle_reason = (
+            nozzle_hold_reason(sliced_nozzle, printer_manager.get_status(item.printer_id)) if sliced_nozzle else None
+        )
+        if nozzle_reason:
+            await _defer_dispatch(
+                db,
+                item,
+                printer,
+                nozzle_reason,
+                heat_soak_complete=heat_soak_complete,
+                remote_path=remote_path,
+                ftp_timeout=ftp_timeout,
+                transient_library_paths=cleanup_disk_paths,
+            )
+            return
         if await _defer_incompatible_dispatch(
             db,
             item,
@@ -2910,6 +2858,9 @@ class PrintScheduler:
         # Keep the same bounded numeric submission id in the row and MQTT
         # command so a terminal event remains attributable after restart.
         dispatch_subtask_id = str(int(time.time() * 1000) % 2_147_483_647 or 1)
+        # Stored with the claim so usage attribution can still rank the dispatched mapping
+        # above the live MQTT one after a restart.
+        dispatched_mapping_json = json.dumps(ams_mapping) if ams_mapping else None
         now_utc = datetime.now(timezone.utc)
         claim_timestamp = item.dispatching_at
         if heat_soak_complete or claim_timestamp is None:
@@ -2919,6 +2870,7 @@ class PrintScheduler:
             item.status = "dispatching"
             item.dispatched_at = now_utc
             item.dispatch_subtask_id = dispatch_subtask_id
+            item.dispatched_ams_mapping = dispatched_mapping_json
             item.started_at = None
             item.error_message = None
             try:
@@ -2942,6 +2894,7 @@ class PrintScheduler:
                         status="dispatching",
                         dispatched_at=now_utc,
                         dispatch_subtask_id=dispatch_subtask_id,
+                        dispatched_ams_mapping=dispatched_mapping_json,
                         started_at=None,
                         error_message=None,
                     )
@@ -3120,6 +3073,7 @@ class PrintScheduler:
             item.status = "failed"
             item.dispatched_at = None
             item.dispatch_subtask_id = None
+            item.dispatched_ams_mapping = None
             item.started_at = None
             item.error_message = "Failed to send print command to printer"
             item.completed_at = datetime.now(timezone.utc)

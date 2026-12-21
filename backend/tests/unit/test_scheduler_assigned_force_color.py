@@ -14,7 +14,7 @@ from backend.app.services.filament_match_service import (
 from backend.app.services.filament_matcher import JobSlot, match_slots
 from backend.app.services.print_scheduler import PrintScheduler
 
-SLOT = JobSlot(slot_id=1, type="PLA", match_finish=False, match_colour=False)
+SLOT = JobSlot(slot_id=1, type="PLA", match_series=False, match_colour=False)
 
 
 def _queue_item():
@@ -33,7 +33,7 @@ def _queue_item():
         manual_start=False,
         require_previous_success=False,
         ams_mapping=None,
-        filament_overrides='[{"slot_id": 1, "type": "PLA", "color": "#FF0000", "color_name": "Red"}]',
+        filament_overrides='[{"slot_id": 1, "type": "PLA", "color": "#FF0000"}]',
         waiting_reason=None,
         print_time_seconds=None,
     )
@@ -63,7 +63,7 @@ def skip_dispatch_recovery():
 
 
 def test_colour_check_never_falls_back_across_nozzles():
-    slot = JobSlot(slot_id=1, type="PLA", color="#FF0000", nozzle_id=1, match_finish=False)
+    slot = JobSlot(slot_id=1, type="PLA", color="#FF0000", nozzle_id=1, match_series=False)
     loaded = [
         {"global_tray_id": 0, "type": "PLA", "color": "#FF0000", "tray_info_idx": "", "extruder_id": 0},
         {"global_tray_id": 4, "type": "PLA", "color": "#0000FF", "tray_info_idx": "", "extruder_id": 1},
@@ -73,7 +73,7 @@ def test_colour_check_never_falls_back_across_nozzles():
 
 
 def test_material_variants_of_one_family_match():
-    slot = JobSlot(slot_id=1, type="PAHT-CF", color="#000000", match_finish=False)
+    slot = JobSlot(slot_id=1, type="PAHT-CF", color="#000000", match_series=False)
     loaded = [{"global_tray_id": 0, "type": "PA12-CF", "color": "#000000", "tray_info_idx": ""}]
 
     assert match_slots([slot], loaded)[0].tray["global_tray_id"] == 0
@@ -81,7 +81,7 @@ def test_material_variants_of_one_family_match():
 
 def test_unforced_slot_never_crosses_material_family():
     slot = JobSlot(
-        slot_id=1, type="PLA", tray_info_idx="shared", color="#FF0000", match_finish=False, match_colour=False
+        slot_id=1, type="PLA", tray_info_idx="shared", color="#FF0000", match_series=False, match_colour=False
     )
     loaded = [{"global_tray_id": 0, "type": "ABS", "color": "#FF0000", "tray_info_idx": "shared"}]
 
@@ -95,7 +95,7 @@ def test_missing_per_slot_flag_means_both_checks_on():
             "type": "PLA",
             "color": "#FF0000",
             "force_color_match": True,
-            "force_finish_match": True,
+            "force_series_match": True,
             "pinned_tray_id": None,
         }
     ]
@@ -107,17 +107,17 @@ def test_malformed_persisted_slot_flag_means_on(invalid_value):
 
     (override,) = parse_filament_overrides(raw)
 
-    assert (override["force_color_match"], override["force_finish_match"]) == (True, True)
+    assert (override["force_color_match"], override["force_series_match"]) == (True, True)
 
 
 def test_flags_are_independent_and_not_derived_from_each_other():
     """Turning colour off does not turn finish off: each flag is its own, and on when missing."""
     flags = [
-        (o["force_color_match"], o["force_finish_match"])
+        (o["force_color_match"], o["force_series_match"])
         for o in parse_filament_overrides(
             '[{"slot_id": 1, "force_color_match": false},'
-            ' {"slot_id": 2, "force_color_match": true, "force_finish_match": false},'
-            ' {"slot_id": 3, "force_color_match": true, "force_finish_match": "no"},'
+            ' {"slot_id": 2, "force_color_match": true, "force_series_match": false},'
+            ' {"slot_id": 3, "force_color_match": true, "force_series_match": "no"},'
             ' {"slot_id": 4}]'
         )
     ]
@@ -135,7 +135,7 @@ async def test_model_job_with_checks_off_accepts_same_material_in_any_colour(sch
         raw_data={"ams": [{"id": 0, "tray": [{"id": 0, "tray_type": "PLA", "tray_color": "0000FFFF"}]}]},
         fila_switch=None,
     )
-    slot = JobSlot(slot_id=1, type="PLA", color="#FFFFFF", match_finish=False, match_colour=False)
+    slot = JobSlot(slot_id=1, type="PLA", color="#FFFFFF", match_series=False, match_colour=False)
 
     with (
         patch("backend.app.services.print_scheduler.printer_manager") as mock_pm,
@@ -190,7 +190,7 @@ async def test_model_job_is_fit_checked_on_the_chosen_printer_and_stores_no_mapp
 
     db, check_fit, start_print = await _check_queue(scheduler, item)
 
-    check_fit.assert_awaited_once_with(db, 3, [SLOT])
+    check_fit.assert_awaited_once_with(db, 3, [SLOT], None)
     assert item.ams_mapping is None, "dispatch assigns the trays, the queue never stores them"
     start_print.assert_awaited_once_with(db, item)
 

@@ -7,6 +7,7 @@ job to the queue, held and pending, when a slot has no tray any more.
 
 import json
 from contextlib import ExitStack
+from datetime import datetime, timezone
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -28,16 +29,18 @@ from backend.app.services.print_scheduler import PrintScheduler
 
 
 def _item(waiting_reason=None):
-    return SimpleNamespace(id=1, waiting_reason=waiting_reason, ams_mapping=None)
+    return SimpleNamespace(id=1, waiting_reason=waiting_reason, ams_mapping=None, target_model=None)
 
 
 @pytest.mark.parametrize(
     ("reason", "cleared"),
     [
         ("Material not available: PLA", True),
+        ("Series not available: Bambu PLA Matte #FF0000", True),
+        ("Series not available: Bambu PLA Matte; Material not available: PETG", True),
         ("Filament requirements unavailable", True),
         ("Waiting for AMS drying to complete", False),
-        ("Nozzle not available: 0.6 mm", False),
+        ("Nozzle not available: 0.6 mm", True),
         ("Waiting for printer reservation on P1", False),
         (None, True),
     ],
@@ -87,7 +90,7 @@ async def dispatch_case(tmp_path):
         await conn.run_sync(Base.metadata.create_all)
     session_maker = async_sessionmaker(engine, expire_on_commit=False)
 
-    async def make_case(overrides: list[dict], *, ams_mapping: str | None = None):
+    async def make_case(overrides: list[dict]):
         base_dir = tmp_path / "case"
         base_dir.mkdir(exist_ok=True)
         archive_rel = Path("archives") / "job.3mf"
@@ -113,7 +116,6 @@ async def dispatch_case(tmp_path):
                 archive_id=archive.id,
                 status="pending",
                 filament_overrides=json.dumps(overrides),
-                ams_mapping=ams_mapping,
                 bed_levelling="on",
                 flow_cali="off",
                 vibration_cali=True,
@@ -152,7 +154,17 @@ def _tray(tray_id, tray_type="PLA", color="FF0000FF"):
     return {"id": tray_id, "tray_type": tray_type, "tray_color": color, "tray_info_idx": ""}
 
 
-async def _run_start_print(ctx, status, **start_kwargs):
+async def _run_start_print(ctx, status, *, claimed=False, extra_patches=(), **start_kwargs):
+    """Run ``_start_print`` once and return the stored row.
+
+    ``claimed`` sets ``dispatching_at`` first, as the scheduler's dispatch claim does for every real queue
+    print, so ``_start_print`` takes the compare-and-set path instead of the no-claim shortcut.
+    """
+    if claimed:
+        async with ctx.session_maker() as db:
+            row = await db.get(PrintQueueItem, ctx.queue_item_id)
+            row.dispatching_at = datetime.now(timezone.utc)
+            await db.commit()
     scheduler = PrintScheduler()
     patches = [
         patch.object(scheduler_module.settings, "base_dir", ctx.base_dir),
@@ -172,6 +184,7 @@ async def _run_start_print(ctx, status, **start_kwargs):
         patch("backend.app.services.mqtt_relay.mqtt_relay.on_queue_job_started", AsyncMock()),
         patch.object(scheduler, "_propagate_owner_to_printer_manager", AsyncMock()),
         patch.object(scheduler, "_power_off_if_needed", AsyncMock()),
+        *extra_patches,
     ]
     with ExitStack() as stack:
         for p in patches:
@@ -188,7 +201,7 @@ RED_PLA = {
     "type": "PLA",
     "color": "#FF0000",
     "force_color_match": True,
-    "force_finish_match": False,
+    "force_series_match": False,
 }
 
 
@@ -199,15 +212,64 @@ async def test_dispatch_assigns_the_trays_from_the_live_status(dispatch_case):
 
     ctx.start_print.assert_called_once()
     assert ctx.start_print.call_args.kwargs["ams_mapping"] == [1]
-    assert item.ams_mapping is None, "the assignment is used for the print, never stored on the queue row"
+    assert not hasattr(item, "ams_mapping"), "the retired job-level column stays gone"
+    # The mapping dispatch assigned is stored with the claim, for usage attribution after a restart.
+    assert json.loads(item.dispatched_ams_mapping) == [1]
 
 
-async def test_dispatch_ignores_a_stored_ams_mapping(dispatch_case):
-    ctx = await dispatch_case([RED_PLA], ams_mapping="[0]")
+async def test_a_claimed_dispatch_stores_the_mapping_in_the_compare_and_set(dispatch_case):
+    """Real queue prints carry ``dispatching_at``, so they claim the row with the CAS update, not the shortcut."""
+    ctx = await dispatch_case([RED_PLA])
 
-    await _run_start_print(ctx, _status(_tray(0, color="00FF00FF"), _tray(1)))
+    item = await _run_start_print(ctx, _status(_tray(0, color="00FF00FF"), _tray(1)), claimed=True)
 
-    assert ctx.start_print.call_args.kwargs["ams_mapping"] == [1]
+    ctx.start_print.assert_called_once()
+    assert item.status == "dispatching"
+    assert item.dispatching_at is not None, "the claim path, not the no-claim shortcut, was exercised"
+    assert item.dispatch_subtask_id
+    assert json.loads(item.dispatched_ams_mapping) == [1]
+
+
+async def test_releasing_the_reservation_for_drying_clears_the_stored_mapping(dispatch_case):
+    """Drying found at the command boundary returns the job to pending; the mapping it stored goes too."""
+    ctx = await dispatch_case([RED_PLA])
+    async with ctx.session_maker() as db:
+        row = await db.get(PrintQueueItem, ctx.queue_item_id)
+        row.wait_for_drying_complete = True  # so no stop command is needed
+        await db.commit()
+    # The first read (the gate before the reservation) is clear; the second (the command boundary) is drying.
+    drying_reads = patch.object(PrintScheduler, "_active_drying_ams_ids", side_effect=[(), (0,)])
+
+    with patch("backend.app.main.unregister_expected_print"):
+        item = await _run_start_print(
+            ctx, _status(_tray(0, color="00FF00FF"), _tray(1)), claimed=True, extra_patches=[drying_reads]
+        )
+
+    ctx.start_print.assert_not_called()
+    assert item.status == "pending"
+    assert item.waiting_reason == "Waiting for AMS drying to complete"
+    assert item.dispatch_subtask_id is None
+    assert item.dispatched_ams_mapping is None
+
+
+async def test_a_held_dispatch_stores_no_mapping(dispatch_case):
+    ctx = await dispatch_case([RED_PLA])
+
+    item = await _run_start_print(ctx, _status(_tray(0, color="00FF00FF")))
+
+    assert item.status == "pending"
+    assert item.dispatched_ams_mapping is None
+
+
+@pytest.mark.parametrize("claimed", [False, True])
+async def test_a_failed_print_command_clears_the_stored_mapping(dispatch_case, claimed):
+    ctx = await dispatch_case([RED_PLA])
+    ctx.start_print.return_value = False
+
+    item = await _run_start_print(ctx, _status(_tray(0, color="00FF00FF"), _tray(1)), claimed=claimed)
+
+    assert item.status == "failed"
+    assert item.dispatched_ams_mapping is None
 
 
 async def test_dispatch_honours_a_pinned_tray(dispatch_case):

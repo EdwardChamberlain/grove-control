@@ -209,8 +209,6 @@ describe('PrintModal submit failures', () => {
       require_previous_success: false,
       auto_off_after: false,
       manual_start: false,
-      force_color_match: true,
-      ams_mapping: null,
       plate_id: null,
       bed_levelling: 'on',
       flow_cali: 'off',

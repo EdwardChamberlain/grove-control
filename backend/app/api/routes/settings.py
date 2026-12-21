@@ -782,17 +782,23 @@ async def create_backup(
         )
 
 
-async def _import_sqlite_to_postgres(sqlite_path: Path, postgres_url: str):
+async def _import_sqlite_to_postgres(sqlite_path: Path, postgres_url: str, files_root: Path | None = None):
     """Import data from a SQLite database file into the current PostgreSQL database.
 
     Used for cross-database restore (SQLite backup → PostgreSQL).
     Reads all tables from the SQLite file and bulk-inserts into Postgres.
+
+    The job-level matching columns of ``print_queue`` (removed in #446) are not in the Postgres
+    schema, so they are first folded into ``filament_overrides`` in the source file by the startup
+    migration's own conversion; ``files_root`` is where the extracted backup's files live.
     """
     import sqlite3
 
     from sqlalchemy import text
 
-    from backend.app.core.database import Base, _create_engine
+    from backend.app.core.database import Base, _create_engine, convert_legacy_match_settings_in_sqlite_file
+
+    await convert_legacy_match_settings_in_sqlite_file(sqlite_path, files_root)
 
     # Create a temporary engine for the import (current engine was disposed)
     pg_engine = _create_engine()
@@ -1171,7 +1177,7 @@ async def restore_backup(
             else:
                 # Import SQLite backup into PostgreSQL
                 logger.info("Importing SQLite backup into PostgreSQL...")
-                await _import_sqlite_to_postgres(backup_db, app_settings.database_url)
+                await _import_sqlite_to_postgres(backup_db, app_settings.database_url, temp_path)
 
             # 6. Replace data directories
             # For Docker compatibility: clear contents then copy (don't delete mount points)

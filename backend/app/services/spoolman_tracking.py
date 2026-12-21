@@ -5,7 +5,6 @@ per-filament usage to the correct Spoolman spools at print completion.
 Supports accurate partial usage reporting for failed/cancelled prints.
 """
 
-import json
 import logging
 import math
 from dataclasses import dataclass
@@ -326,14 +325,8 @@ async def store_print_data(
             logger.debug("[SPOOLMAN] No filament usage data in 3MF for archive %s", archive_id)
         return
 
-    # Prefer the explicit mapping captured from the print command, then fall back
-    # to any queue mapping stored for scheduled/reprint jobs.
+    # The mapping captured from the print command; without one the default slot assignment applies.
     slot_to_tray = ams_mapping if ams_mapping is not None else None
-    if not slot_to_tray and queue_item and queue_item.ams_mapping:
-        try:
-            slot_to_tray = json.loads(queue_item.ams_mapping)
-        except json.JSONDecodeError:
-            pass  # Ignore malformed AMS mapping; fall back to default slot assignment
 
     # Delete any existing row for this printer/archive (shouldn't exist, but just in case)
     await db.execute(
