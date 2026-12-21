@@ -340,7 +340,7 @@ export function KioskPage() {
                             displayName={row.displayName}
                             printerState={row.printerState}
                             timeFormat={timeFormat}
-                            t={t as unknown as (key: string, options?: Record<string, unknown>) => string}
+                            t={t as unknown as TFunction}
                             progress={row.progress}
                             pauseReasonKey={row.pauseReasonKey}
                             status={row.status}

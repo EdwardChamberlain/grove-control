@@ -1,3 +1,4 @@
+import type { TFunction } from 'i18next';
 import { RefreshCw, Trash2 } from 'lucide-react';
 import { type TimeFormat, formatRelativeTime } from '../utils/date';
 import type { PrintQueueItem, Permission } from '../api/client';
@@ -28,7 +29,7 @@ export function CompactHistoryRow({
   timeFormat?: TimeFormat;
   hasPermission: (permission: Permission) => boolean;
   canModify: (resource: 'queue' | 'archives' | 'library', action: 'update' | 'delete' | 'reprint', createdById: number | null | undefined) => boolean;
-  t: (key: string, options?: Record<string, unknown>) => string;
+  t: TFunction;
 }) {
   const status = resolveHistoryTone(item.status, t);
   const completedTime = item.completed_at || item.created_at;

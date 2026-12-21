@@ -1,3 +1,4 @@
+import type { TFunction } from 'i18next';
 import { useState, useMemo, useEffect, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQuery, useQueries, useMutation, useQueryClient } from '@tanstack/react-query';
@@ -114,7 +115,7 @@ function BulkEditModal({
   onClose: () => void;
   isSaving: boolean;
   canControlPrinter: boolean;
-  t: (key: string, options?: Record<string, unknown>) => string;
+  t: TFunction;
 }) {
   const [printerId, setPrinterId] = useState<number | null | 'unchanged'>('unchanged');
   const [manualStart, setManualStart] = useState<boolean | 'unchanged'>('unchanged');
@@ -354,7 +355,7 @@ function SortableQueueItem({
   onMoveDown?: () => void;
   /** True while a search shows only some jobs: no drag handle, as a drop would be ignored. */
   reorderLocked?: boolean;
-  t: (key: string, options?: Record<string, unknown>) => string;
+  t: TFunction;
 }) {
   // Fetch printer status every 30 seconds while printing to monitor progress
   const { data: status } = useQuery({
@@ -619,7 +620,7 @@ interface QueueRowRenderProps {
   hasPermission: (p: any) => boolean;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   canModify: (resource: any, action: any, createdById?: number | null) => boolean;
-  t: (key: string, options?: Record<string, unknown>) => string;
+  t: TFunction;
   onMoveUp?: () => void;
   onMoveDown?: () => void;
   reorderLocked?: boolean;
@@ -679,7 +680,7 @@ interface HistorySectionProps {
   hasPermission: (p: any) => boolean;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   canModify: (resource: any, action: any, createdById?: number | null) => boolean;
-  t: (key: string, options?: Record<string, unknown>) => string;
+  t: TFunction;
 }
 
 function HistorySection({

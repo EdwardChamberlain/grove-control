@@ -1,3 +1,4 @@
+import type { TFunction } from 'i18next';
 import { useEffect, useState, type CSSProperties, type MouseEventHandler, type ReactNode, type Ref } from 'react';
 import type { LucideIcon } from 'lucide-react';
 import { AlertCircle, Check, Clock, Code, Hand, Layers, Power, Printer, Timer, User, Weight } from 'lucide-react';
@@ -63,7 +64,7 @@ export interface QueueJobLineProps {
   /** Live printer state ('PAUSE', 'RUNNING', ...) for the printer running this job. */
   printerState?: string | null;
   timeFormat?: TimeFormat;
-  t: (key: string, options?: Record<string, unknown>) => string;
+  t: TFunction;
   progress?: QueueJobProgress | null;
   pauseReasonKey?: string;
   /** Replaces the tone, icon and label derived from the item. */

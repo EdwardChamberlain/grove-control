@@ -1,3 +1,4 @@
+import type { TFunction } from 'i18next';
 import {
   Activity,
   AlertTriangle,
@@ -95,7 +96,7 @@ interface DescribableReading {
 // the printer's raw-value behavior.
 export function describeHASensorReading(
   reading: DescribableReading,
-  t: (key: string, opts?: Record<string, unknown>) => string,
+  t: TFunction,
   options?: { decimals?: number }
 ): string {
   if (!reading.reachable || reading.state === null) return t('haSensors.unavailable');

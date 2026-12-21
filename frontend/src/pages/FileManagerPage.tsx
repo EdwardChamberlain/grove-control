@@ -1,3 +1,4 @@
+import type { TFunction } from 'i18next';
 import { useState, useRef, useCallback, useMemo, useEffect } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
@@ -77,7 +78,6 @@ import { formatFileSize } from '../utils/file';
 
 type SortField = 'name' | 'date' | 'size' | 'type' | 'prints';
 type SortDirection = 'asc' | 'desc';
-type TFunction = (key: string, options?: Record<string, unknown>) => string;
 
 // New Folder Modal
 interface NewFolderModalProps {
