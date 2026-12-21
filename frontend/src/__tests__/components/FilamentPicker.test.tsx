@@ -2,7 +2,7 @@
  * Tests for FilamentPicker: the "Filament to use" choice of one queue slot.
  *
  * Not searching it is Loaded now plus a Brand > Family > Series > Colour cascade; searching it is one flat
- * list; a custom hex colour is always available. It displays what the backend sent and reports a choice.
+ * list. It displays what the backend sent and reports a choice.
  */
 
 import userEvent from '@testing-library/user-event';
@@ -268,6 +268,16 @@ describe('FilamentPicker', () => {
       window.removeEventListener('keydown', onWindowKeyDown);
     });
 
+    it('closes on Tab and gives the focus back to the button, for Tab to carry on from', () => {
+      render(<Picker />);
+      open();
+
+      expect(fireEvent.keyDown(search(), { key: 'Tab' })).toBe(true);
+
+      expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Filament to use for PLA' })).toHaveFocus();
+    });
+
     it('closes with Escape and gives the focus back to the button', () => {
       render(<Picker />);
       open();
@@ -276,52 +286,6 @@ describe('FilamentPicker', () => {
 
       expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'Filament to use for PLA' })).toHaveFocus();
-    });
-  });
-
-  describe('custom colour', () => {
-    it('can be reached with Tab, and Tab past it closes the picker', () => {
-      render(<Picker />);
-      open();
-      const custom = screen.getByRole('button', { name: /Custom PLA colour/ });
-
-      search().focus();
-      expect(fireEvent.keyDown(search(), { key: 'Tab' })).toBe(true); // the browser moves the focus on
-      expect(screen.getByRole('listbox')).toBeInTheDocument();
-
-      custom.focus();
-      fireEvent.keyDown(custom, { key: 'Tab' });
-      expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
-      expect(screen.getByRole('button', { name: 'Filament to use for PLA' })).toHaveFocus();
-    });
-
-    it('reports the slot material with the hex, and no series', () => {
-      render(<Picker />);
-      open();
-
-      fireEvent.click(screen.getByRole('button', { name: /Custom PLA colour/ }));
-      fireEvent.change(screen.getByLabelText('Colour (hex)'), { target: { value: 'c0392b' } });
-      fireEvent.click(screen.getByRole('button', { name: 'Use custom' }));
-
-      expect(onChange).toHaveBeenCalledWith({ type: 'PLA', color: '#C0392B' });
-    });
-
-    it('rejects a value that is not six hex digits', () => {
-      render(<Picker />);
-      open();
-
-      fireEvent.click(screen.getByRole('button', { name: /Custom PLA colour/ }));
-      fireEvent.change(screen.getByLabelText('Colour (hex)'), { target: { value: '#12345' } });
-      fireEvent.click(screen.getByRole('button', { name: 'Use custom' }));
-
-      expect(screen.getByRole('alert')).toHaveTextContent('Enter a hex colour such as #C0392B.');
-      expect(onChange).not.toHaveBeenCalled();
-    });
-
-    it('names the chosen custom colour on the button', () => {
-      render(<Picker value={{ type: 'PLA', color: '#C0392B' }} />);
-
-      expect(screen.getByRole('button', { name: 'Filament to use for PLA' })).toHaveTextContent('PLA #C0392B');
     });
   });
 

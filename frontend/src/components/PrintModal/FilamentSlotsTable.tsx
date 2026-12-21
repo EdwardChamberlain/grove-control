@@ -17,6 +17,8 @@ interface FilamentSlotsTableProps {
   renderChoice?: (req: Req) => ReactNode;
   /** A slot whose tray was picked by hand: its checks are greyed out. */
   isPinned?: (slotId: number) => boolean;
+  /** A slot whose selected filament has no series: there is nothing for Match Series to check. */
+  hasNoSeries?: (slotId: number) => boolean;
   /** With a filament switcher the nozzle is not a constraint, so no L/R badge. */
   hideNozzleBadge?: boolean;
 }
@@ -32,6 +34,7 @@ export function FilamentSlotsTable({
   onSlotChecksChange,
   renderChoice,
   isPinned,
+  hasNoSeries,
   hideNozzleBadge = false,
 }: FilamentSlotsTableProps) {
   const { t } = useTranslation();
@@ -91,15 +94,19 @@ export function FilamentSlotsTable({
               </td>
               {renderChoice && <td className="pr-2 align-middle">{renderChoice(req)}</td>}
               <td className="px-2 text-center align-middle">
-                <input
-                  type="checkbox"
-                  checked={!pinned && checks.series}
-                  disabled={pinned}
-                  onChange={(event) => onSlotChecksChange(slotId, { series: event.target.checked })}
-                  aria-label={`${t('printModal.matchSeriesColumn')}: ${name}`}
-                  title={t('printModal.matchSeriesTooltip')}
-                  className={checkboxClasses}
-                />
+                {hasNoSeries?.(slotId) ? (
+                  <span className="text-[11px] text-bambu-gray">{t('printModal.anySeries')}</span>
+                ) : (
+                    <input
+                      type="checkbox"
+                      checked={!pinned && checks.series}
+                      disabled={pinned}
+                      onChange={(event) => onSlotChecksChange(slotId, { series: event.target.checked })}
+                      aria-label={`${t('printModal.matchSeriesColumn')}: ${name}`}
+                      title={t('printModal.matchSeriesTooltip')}
+                      className={checkboxClasses}
+                    />
+                )}
               </td>
               <td className="pl-2 text-center align-middle">
                 <input

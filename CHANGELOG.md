@@ -4,9 +4,8 @@
 
 - Queue: the "Filament to use" picker now offers the whole filament catalogue, not only what is loaded (#469).
   Open it to choose from Loaded now, then browse Brand > Family > Series > Colour, or type to search every
-  colour (for example "matte red"). Third-party filament is covered by a custom colour (your slot's material
-  plus a hex). A custom colour keeps the sliced file's series, so turn Match Series off to accept a filament
-  of another series. The choice keeps the series, so two loaded trays that differ only by series (Matte white and
+  colour (for example "matte red"). Match Series and Match Colour check against the filament you select; a loaded
+  filament that reports no series shows "Any series". The choice keeps the series, so two loaded trays that differ only by series (Matte white and
   Basic white) are now separate options, and a job queued for a colour that is not loaded yet waits for it as
   before. Only series of the slot's material are listed, since an override cannot change the material. API:
   `filament_overrides` entries take an optional `tray_info_idx` (series ID); without one the slot keeps the

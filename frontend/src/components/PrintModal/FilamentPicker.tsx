@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { CSSProperties, FormEvent, KeyboardEvent } from 'react';
+import type { CSSProperties, KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { Check, ChevronDown, ChevronLeft, ChevronRight, Search } from 'lucide-react';
 import type { AvailableFilament, FilamentSeries, FilamentSeriesColour } from '../../api/client';
 
-/** A filament chosen for a slot. `tray_info_idx` is the series ID; a custom colour has none. */
+/** A filament chosen for a slot. `tray_info_idx` is the series ID; a loaded slot may report none. */
 export interface FilamentChoice {
   type: string;
   color: string;
@@ -14,7 +14,7 @@ export interface FilamentChoice {
 
 interface FilamentPickerProps {
   value: FilamentChoice | undefined;
-  /** The slot's material: a custom colour is always this material. */
+  /** The slot's material: a catalogue colour is chosen for it. */
   slotType: string;
   ariaLabel: string;
   /** Filaments loaded on printers of the job's model that the backend offers for this slot. */
@@ -39,7 +39,6 @@ type Row =
 
 const SEARCH_LIMIT = 40;
 const POPOVER_WIDTH = 340;
-const HEX = /^#?([0-9a-fA-F]{6})$/;
 
 const rgb = (hex: string) => hex.slice(0, 7).toLowerCase();
 const swatch = (colour: { hex: string; hex2?: string | null }): CSSProperties => ({
@@ -61,8 +60,7 @@ function matches(haystack: string, words: string[]): boolean {
  * The "Filament to use" choice of one queue slot: a search field over a cascading catalogue.
  *
  * Not searching, the list is Loaded now followed by Brand > Family > Series > Colour, one level at a time.
- * Searching, it is one flat list of loaded and catalogue matches. A custom colour (the slot's material and
- * a hex) is always available. The component only displays what the backend sent and reports a choice.
+ * Searching, it is one flat list of loaded and catalogue matches. The component only displays what the backend sent and reports a choice.
  */
 export function FilamentPicker({ value, slotType, ariaLabel, loaded, series, seriesError, onChange }: FilamentPickerProps) {
   const { t } = useTranslation();
@@ -70,21 +68,17 @@ export function FilamentPicker({ value, slotType, ariaLabel, loaded, series, ser
   const triggerRef = useRef<HTMLButtonElement>(null);
   const popoverRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
-  const hexRef = useRef<HTMLInputElement>(null);
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [path, setPath] = useState<Path>([]);
   const [active, setActive] = useState(0);
-  const [custom, setCustom] = useState(false);
-  const [hex, setHex] = useState('');
-  const [hexInvalid, setHexInvalid] = useState(false);
   const [position, setPosition] = useState<CSSProperties>({ visibility: 'hidden' });
 
   const labelOf = useCallback(
     (choice: FilamentChoice): string => {
       const sameColour = (hexValue: string) => rgb(hexValue) === rgb(choice.color);
       const fromLoaded = loaded.find(
-        (f) => sameColour(f.color) && (!choice.tray_info_idx || f.tray_info_idx === choice.tray_info_idx),
+        (f) => sameColour(f.color) && (f.tray_info_idx || '') === (choice.tray_info_idx || ''),
       );
       if (fromLoaded) return fromLoaded.label;
       const fromCatalogue = series?.find((s) => s.series_id === choice.tray_info_idx);
@@ -177,7 +171,7 @@ export function FilamentPicker({ value, slotType, ariaLabel, loaded, series, ser
 
   const choiceOf = (row: Row): FilamentChoice | null => {
     if (row.kind === 'loaded') {
-      return { type: row.filament.type, color: row.filament.color, tray_info_idx: row.filament.tray_info_idx || undefined };
+      return { type: row.filament.type, color: row.filament.color, tray_info_idx: row.filament.tray_info_idx || '' };
     }
     if (row.kind === 'colour') {
       return { type: slotType, color: row.colour.hex, tray_info_idx: row.series.series_id };
@@ -197,9 +191,6 @@ export function FilamentPicker({ value, slotType, ariaLabel, loaded, series, ser
     setPath(known ? [known.brand, known.family, known.series_id] : []);
     setQuery('');
     setActive(0);
-    setCustom(false);
-    setHex('');
-    setHexInvalid(false);
     setOpen(true);
   };
 
@@ -224,19 +215,6 @@ export function FilamentPicker({ value, slotType, ariaLabel, loaded, series, ser
     closePicker(true);
   };
 
-  const submitCustom = (event: FormEvent) => {
-    event.preventDefault();
-    // The portal keeps React's tree: without this the Print dialog's own form is submitted too.
-    event.stopPropagation();
-    const match = HEX.exec(hex.trim());
-    if (!match) {
-      setHexInvalid(true);
-      return;
-    }
-    onChange({ type: slotType, color: `#${match[1].toUpperCase()}` });
-    closePicker(true);
-  };
-
   // Place the popover under the trigger, or above it when there is no room below.
   useLayoutEffect(() => {
     if (!open || !triggerRef.current) return;
@@ -252,12 +230,12 @@ export function FilamentPicker({ value, slotType, ariaLabel, loaded, series, ser
     place();
     window.addEventListener('resize', place);
     return () => window.removeEventListener('resize', place);
-  }, [open, rows.length, custom, path]);
+  }, [open, rows.length, path]);
 
   useEffect(() => {
     if (!open) return;
-    (custom ? hexRef.current : searchRef.current)?.focus();
-  }, [open, custom]);
+    searchRef.current?.focus();
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
@@ -313,15 +291,8 @@ export function FilamentPicker({ value, slotType, ariaLabel, loaded, series, ser
       event.stopPropagation();
       closePicker(true);
     } else if (event.key === 'Tab') {
-      // Tab moves between the popover's own controls; leaving either end closes it.
-      const controls = Array.from(
-        event.currentTarget.querySelectorAll<HTMLElement>('input, button:not([tabindex="-1"])'),
-      );
-      const edge = event.shiftKey ? controls[0] : controls[controls.length - 1];
-      if (document.activeElement === edge) {
-        event.preventDefault();
-        closePicker(true);
-      }
+      // The focus goes back to the button first, so Tab carries on from there.
+      closePicker(true);
     }
   };
 
@@ -473,7 +444,7 @@ export function FilamentPicker({ value, slotType, ariaLabel, loaded, series, ser
             ref={popoverRef}
             style={{ position: 'fixed', ...position }}
             onKeyDown={onPopoverKeyDown}
-            // A click must not take focus from the popover's inputs, or Escape reaches the dialog behind.
+            // A click must not take focus from the search field, or Escape reaches the dialog behind.
             onMouseDown={(event) => {
               if (!(event.target instanceof HTMLInputElement)) event.preventDefault();
             }}
@@ -499,48 +470,6 @@ export function FilamentPicker({ value, slotType, ariaLabel, loaded, series, ser
             </div>
             <div id={listId} role="listbox" aria-label={ariaLabel} className="max-h-72 overflow-auto py-1">
               {rows.map(renderRow)}
-            </div>
-            <div className="border-t border-bambu-dark-tertiary p-2">
-              <button
-                type="button"
-                aria-expanded={custom}
-                onClick={() => { setCustom((current) => !current); searchRef.current?.focus(); }}
-                className="w-full text-left text-xs text-bambu-gray-light hover:text-white focus-visible:text-white focus-visible:outline-none"
-              >
-                {custom ? '▾' : '▸'} {t('printModal.filamentPickerCustom', { type: slotType })}
-              </button>
-              {custom && (
-                <form onSubmit={submitCustom} noValidate className="mt-2 space-y-1.5">
-                  <label htmlFor={`${listId}-hex`} className="block text-[10px] text-bambu-gray">
-                    {t('printModal.filamentPickerHex')}
-                  </label>
-                  <div className="flex items-center gap-2">
-                    <span
-                      className="h-3 w-3 shrink-0 rounded-full border border-white/15"
-                      style={{ background: HEX.test(hex.trim()) ? `#${hex.trim().replace('#', '')}` : '#808080' }}
-                    />
-                    <input
-                      id={`${listId}-hex`}
-                      ref={hexRef}
-                      value={hex}
-                      maxLength={7}
-                      placeholder="#C0392B"
-                      autoComplete="off"
-                      aria-invalid={hexInvalid}
-                      onChange={(event) => { setHex(event.target.value); setHexInvalid(false); }}
-                      className="min-w-0 flex-1 rounded border border-bambu-dark-tertiary bg-bambu-dark-secondary px-2 py-1 text-xs text-white aria-[invalid=true]:border-red-400 focus:outline-none"
-                    />
-                    <button type="submit" className="rounded bg-bambu-green px-2 py-1 text-xs text-white hover:bg-bambu-green-light">
-                      {t('printModal.filamentPickerUseCustom')}
-                    </button>
-                  </div>
-                  {hexInvalid && (
-                    <p role="alert" className="text-[11px] text-red-400">
-                      {t('printModal.filamentPickerHexInvalid')}
-                    </p>
-                  )}
-                </form>
-              )}
             </div>
           </div>,
           document.body,

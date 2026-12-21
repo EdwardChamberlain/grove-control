@@ -25,6 +25,7 @@ import { toDateTimeLocalValue, parseUTCDate } from '../../utils/date';
 import { getGlobalTrayId } from '../../utils/amsHelpers';
 import { FilamentMapping } from './FilamentMapping';
 import { FilamentOverride } from './FilamentOverride';
+import { chosenFilament } from './chosenFilament';
 import type { FilamentChoice } from './FilamentPicker';
 import { FilamentSlotsTable } from './FilamentSlotsTable';
 import { PlateSelector } from './PlateSelector';
@@ -899,6 +900,10 @@ export function PrintModal({
           const userOverride = filamentOverrides[req.slot_id];
           const effectiveType = userOverride?.type ?? req.type;
           const effectiveColor = userOverride?.color ?? req.color;
+          // A selection without a series accepts any series, never the sliced one.
+          // Only a model-based job chooses a filament here; a printer job picks a tray.
+          const chosen = assignmentMode === 'model' ? chosenFilament(req, userOverride) : undefined;
+          const anySeries = !!chosen && !chosen.tray_info_idx;
 
           // Include every known slot so the job-level policy is explicit and
           // survives clients or API versions with different defaults.
@@ -908,6 +913,7 @@ export function PrintModal({
             color: effectiveColor,
             ...(userOverride?.tray_info_idx ? { tray_info_idx: userOverride.tray_info_idx } : {}),
             ...checksFor(req.slot_id),
+            ...(anySeries ? { force_series_match: false } : {}),
           });
         }
       } else {

@@ -288,7 +288,7 @@ describe('FilamentOverride', () => {
         <Override
           filamentReqs={defaultFilamentReqs}
           availableFilaments={defaultAvailable}
-          overrides={{ 1: { type: 'PLA', color: '#00FF00' } }}
+          overrides={{ 1: { type: 'PLA', color: '#00FF00', tray_info_idx: 'GFA00' } }}
           onChange={mockOnChange}
         />,
       );
@@ -310,6 +310,48 @@ describe('FilamentOverride', () => {
 
       expect(screen.getByRole('checkbox', { name: 'Match Series: PLA' })).not.toBeChecked();
       expect(screen.getByRole('checkbox', { name: 'Match Colour: PLA' })).toBeChecked();
+    });
+  });
+
+  describe('a selection without a series', () => {
+    const open = () => fireEvent.click(screen.getAllByRole('button', { name: /Filament to use for/i })[0]);
+    const view = (override: { type: string; color: string; tray_info_idx?: string }) => {
+      const onSlotChecksChange = vi.fn();
+      render(
+        <FilamentOverride
+          filamentReqs={{ filaments: [{ slot_id: 1, type: 'PLA', color: '#FFFFFF', used_grams: 10, used_meters: 1 }] }}
+          availableFilaments={[]}
+          overrides={{ 1: override }}
+          onChange={vi.fn()}
+          slotChecks={() => ({ series: false, color: true })}
+          onSlotChecksChange={onSlotChecksChange}
+        />,
+      );
+      return onSlotChecksChange;
+    };
+
+    it('shows Any series instead of the Match Series check', () => {
+      view({ type: 'PLA', color: '#123456' });
+
+      expect(screen.getByText('Any series')).toBeInTheDocument();
+      expect(screen.queryByRole('checkbox', { name: /Match Series/i })).not.toBeInTheDocument();
+      expect(screen.getByRole('checkbox', { name: /Match Colour/i })).toBeChecked();
+    });
+
+    it('turns Match Series on again when the sliced filament is chosen', () => {
+      const onSlotChecksChange = view({ type: 'PLA', color: '#123456' });
+
+      open();
+      fireEvent.click(screen.getByRole('option', { name: 'Use Sliced Filament' }));
+
+      expect(onSlotChecksChange).toHaveBeenCalledWith(1, { series: true });
+    });
+
+    it('treats a stored setting equal to the sliced filament as the sliced one', () => {
+      view({ type: 'PLA', color: '#FFFFFF' });
+
+      expect(screen.getByRole('checkbox', { name: /Match Series/i })).not.toBeChecked();
+      expect(screen.getByRole('button', { name: /Filament to use for/i })).toHaveTextContent('Use Sliced Filament');
     });
   });
 });
