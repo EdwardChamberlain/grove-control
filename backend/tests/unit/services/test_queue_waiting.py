@@ -48,6 +48,10 @@ def test_self_resolving_waits_need_no_action(reason):
         "Incompatible sliced file: sliced for X1C, printer is P1S",
         "Waiting on door sensor interlock",
         "Offline: P1S - 1",
+        "Series not available: Bambu PLA Matte Ivory White",
+        "Material not available: PLA #FF0000",
+        "Series not available: Bambu PLA Matte #FF0000; Material not available: PETG",
+        f"H2S: {BUSY_PREFIX} Bay 1; H2C: Series not available: Bambu PLA Matte",
         "No available P1S printers",
         # A busy printer does not hide a clause that still needs attention.
         f"Waiting for filament: P1S (needs PLA) | {BUSY_PREFIX} X1C",
@@ -59,3 +63,11 @@ def test_self_resolving_waits_need_no_action(reason):
 )
 def test_reasons_needing_a_person_are_flagged(reason):
     assert waiting_reason_needs_action(reason) is True
+
+
+def test_fit_reasons_are_classified_consistently_with_the_matching_service():
+    """Every hold reason the matching service writes: only the self-clearing one needs no action."""
+    from backend.app.services.filament_match_service import _FIT_REASON_PREFIXES, PRINTER_STATUS_UNAVAILABLE
+
+    for prefix in _FIT_REASON_PREFIXES:
+        assert waiting_reason_needs_action(prefix) is (prefix != PRINTER_STATUS_UNAVAILABLE), prefix

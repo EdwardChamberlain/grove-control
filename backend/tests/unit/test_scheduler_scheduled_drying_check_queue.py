@@ -22,6 +22,7 @@ from backend.app.models.library import LibraryFile
 from backend.app.models.print_queue import PrintQueueItem
 from backend.app.models.printer import Printer
 from backend.app.models.scheduled_drying import ScheduledDrying
+from backend.app.services.filament_matcher import JobSlot
 from backend.app.services.print_scheduler import PrintScheduler
 
 pytestmark = pytest.mark.unit
@@ -82,10 +83,6 @@ async def _add_print_item(ctx, *, sliced_for_model="P2S"):
                 position=1,
                 printer_id=1,
                 library_file_id=lib.id,
-                # Keep this feature's queue-pass assertions focused on
-                # scheduled drying rather than the separate safe-default
-                # filament metadata gate.
-                force_color_match=False,
             )
         )
         await db.commit()
@@ -122,6 +119,11 @@ async def _run(ctx, scheduler, *, state):
         ),
         patch.object(scheduler, "_is_printer_idle", MagicMock(return_value=True)),
         patch.object(scheduler, "_block_on_filament_deficit", AsyncMock(return_value=False)),
+        # The job has slots and they fit: this suite is about scheduled drying.
+        patch(
+            "backend.app.services.print_scheduler.job_slots", AsyncMock(return_value=[JobSlot(slot_id=1, type="PLA")])
+        ),
+        patch("backend.app.services.print_scheduler.check_fit", AsyncMock(return_value=None)),
         patch.object(scheduler, "_start_print", started),
     ]
     with ExitStack() as stack:

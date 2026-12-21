@@ -1049,12 +1049,13 @@ class TestVirtualPrinterInstance:
         assert queue_item.flow_cali == "on"
 
     @pytest.mark.asyncio
-    async def test_add_to_print_queue_populates_required_filament_types(self, tmp_path):
+    async def test_add_to_print_queue_setting_off_switches_both_checks_off(self, tmp_path):
         """#1188: VP queue-mode used to create PrintQueueItems with no
         filament fields, so the scheduler fell through to model-only matching
         and dispatched onto whatever printer was free regardless of loaded
-        colour. Material metadata remains populated even when exact colour
-        matching is disabled so dispatch can never cross material families."""
+        colour. The VP's ``queue_force_color_match`` is the creation-time default
+        of both per-slot checks (Match Colour and Match Series); the slots always carry the
+        requirements, so dispatch can never cross material families."""
         from backend.app.services.virtual_printer.manager import VirtualPrinterInstance
 
         added_items = []
@@ -1112,14 +1113,13 @@ class TestVirtualPrinterInstance:
 
         assert len(added_items) == 1
         queue_item = added_items[0]
-        # Type-only fallback always populated. Sorted, deduped, no zero-use ABS.
-        assert queue_item.required_filament_types is not None
-        assert json.loads(queue_item.required_filament_types) == ["PETG", "PLA"]
-        # Setting off keeps the material/colour metadata but marks colour as
-        # a preference rather than an exact dispatch requirement.
+        assert not hasattr(queue_item, "required_filament_types")
+        assert not hasattr(queue_item, "force_color_match")
+        # Setting off keeps the material/colour metadata (no zero-use ABS) but switches the
+        # per-slot checks off.
         assert json.loads(queue_item.filament_overrides) == [
-            {"slot_id": 1, "type": "PLA", "color": "#FFFFFF", "force_color_match": False},
-            {"slot_id": 2, "type": "PETG", "color": "#000000", "force_color_match": False},
+            {"slot_id": 1, "type": "PLA", "color": "#FFFFFF", "force_color_match": False, "force_series_match": False},
+            {"slot_id": 2, "type": "PETG", "color": "#000000", "force_color_match": False, "force_series_match": False},
         ]
 
     @pytest.mark.asyncio
@@ -1187,17 +1187,15 @@ class TestVirtualPrinterInstance:
         assert queue_item.filament_overrides is not None
         overrides = json.loads(queue_item.filament_overrides)
         assert overrides == [
-            {"slot_id": 1, "type": "PLA", "color": "#FFFFFF", "force_color_match": True},
-            {"slot_id": 2, "type": "PLA", "color": "#FF00FF", "force_color_match": True},
+            {"slot_id": 1, "type": "PLA", "color": "#FFFFFF", "force_color_match": True, "force_series_match": True},
+            {"slot_id": 2, "type": "PLA", "color": "#FF00FF", "force_color_match": True, "force_series_match": True},
         ]
-        # required_filament_types still populated alongside overrides.
-        assert json.loads(queue_item.required_filament_types) == ["PLA"]
 
     @pytest.mark.asyncio
     async def test_add_to_print_queue_force_color_match_skips_when_3mf_unparseable(self, tmp_path):
         """A malformed or fake-bytes 3MF must not crash the upload path —
         we just write the queue item with no filament fields and let the
-        scheduler keep the safe-default job pending until its material can be
+        scheduler hold the job until its material can be
         verified. Regression guard for the existing fake-bytes upload path."""
         from backend.app.services.virtual_printer.manager import VirtualPrinterInstance
 
@@ -1247,11 +1245,8 @@ class TestVirtualPrinterInstance:
 
         assert len(added_items) == 1
         queue_item = added_items[0]
-        # No filament data extractable → both fields stay None; the persisted
-        # queue-level flag makes the scheduler fail closed.
-        assert queue_item.required_filament_types is None
+        # No filament data extractable → no per-slot settings; the scheduler holds the job.
         assert queue_item.filament_overrides is None
-        assert queue_item.force_color_match is True
 
     # ========================================================================
     # Tests for archive_name_source setting (#1152)

@@ -183,3 +183,9 @@ Ask the user before you:
 
 If a request is ambiguous in a way that changes what you would build, ask
 instead of guessing.
+
+Always ask when you can see a better route than the one requested, or when a
+design choice is open (a migration, a schema change, a breaking change, whether
+to keep or drop legacy behaviour). Do not steer around a design choice, or pick
+the cheaper path, to avoid asking. The goal is better software, not more
+autonomous working.

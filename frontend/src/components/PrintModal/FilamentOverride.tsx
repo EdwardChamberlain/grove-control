@@ -1,17 +1,19 @@
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
-import { getColorName } from '../../utils/colors';
-import { canonicalFilamentType } from '../../utils/amsHelpers';
-import { FilamentProfileRow } from './FilamentProfileRow';
-import { useFilamentLabels } from './useFilamentLabels';
+import { ReactSelect } from '../ToolbarControls';
+import type { AvailableFilament } from '../../api/client';
+import type { SlotChecksValue } from '../../hooks/useFilamentMatch';
+import { FilamentSlotsTable } from './FilamentSlotsTable';
 import type { FilamentReqsData } from './types';
 
 interface FilamentOverrideProps {
   filamentReqs: FilamentReqsData | undefined;
-  availableFilaments: Array<{ type: string; color: string; tray_info_idx: string; tray_sub_brands: string; extruder_id: number | null }>;
+  /** Loaded filaments, named by the backend, each with the job slots it may be offered for. */
+  availableFilaments: AvailableFilament[];
   overrides: Record<number, { type: string; color: string }>;
   onChange: (overrides: Record<number, { type: string; color: string }>) => void;
-  forceColorMatch?: boolean;
+  slotChecks: (slotId: number) => SlotChecksValue;
+  onSlotChecksChange: (slotId: number, change: Partial<SlotChecksValue>) => void;
   showHeader?: boolean;
   embedded?: boolean;
   currencySymbol?: string;
@@ -28,30 +30,14 @@ export function FilamentOverride({
   availableFilaments,
   overrides,
   onChange,
-  forceColorMatch = true,
+  slotChecks,
+  onSlotChecksChange,
   showHeader = true,
   embedded = false,
   currencySymbol,
   defaultCostPerKg,
 }: FilamentOverrideProps) {
   const { t } = useTranslation();
-
-  // Per-slot sub-brand + material-disambiguated colour labels (#1718). The
-  // shared hook fronts the three queries that power the resolution so this
-  // component and ``FilamentMapping`` cannot drift apart on label content.
-  const labels = useFilamentLabels(filamentReqs?.filaments);
-
-  // Index available filaments by canonical type for per-slot filtering.
-  // Types in the same equivalence group (e.g. PA-CF / PA12-CF / PAHT-CF) share one bucket.
-  const filamentsByType = useMemo(() => {
-    const map: Record<string, Array<{ type: string; color: string; tray_info_idx: string; tray_sub_brands: string; extruder_id: number | null }>> = {};
-    for (const f of availableFilaments) {
-      const key = canonicalFilamentType(f.type);
-      if (!map[key]) map[key] = [];
-      map[key].push(f);
-    }
-    return map;
-  }, [availableFilaments]);
 
   const filaments = filamentReqs?.filaments;
   const totalCost = useMemo(() => {
@@ -86,50 +72,43 @@ export function FilamentOverride({
       )}
       <p className="text-xs text-bambu-gray mb-2">{t('printModal.filamentOverrideHint')}</p>
       <div className={embedded ? 'space-y-2' : 'bg-bambu-dark rounded-lg p-3 space-y-2'}>
-        {filaments.map((req, slotIdx) => {
-          const override = overrides[req.slot_id];
-          const isOverridden = !!override;
-          // Only show filaments of the same type AND compatible nozzle/extruder
-          const sameType = filamentsByType[canonicalFilamentType(req.type)] || [];
-          // On dual-nozzle printers (H2D), filter to filaments on the correct extruder.
-          // nozzle_id from 3MF maps to extruder_id from AMS. If nozzle_id is undefined
-          // (single-nozzle) or extruder_id is null, no nozzle filtering is needed.
-          const compatible = req.nozzle_id != null
-            ? sameType.filter((f) => f.extruder_id == null || f.extruder_id === req.nozzle_id)
-            : sameType;
-
-          // #1718: sub-brand resolved from the 3MF's tray_info_idx via the
-          // builtin / cloud-id maps, plus the material-disambiguated catalogue
-          // colour for the hex. Both fall back gracefully (resolvedName →
-          // req.type when the SKU is unknown; colorLabel → getColorName(hex)
-          // when the by-material lookup hasn't resolved yet, returned null,
-          // or errored) so a slow query never blanks out the row.
-          const { resolvedName, colorLabel } = labels[slotIdx] ?? { resolvedName: req.type, colorLabel: getColorName(req.color) };
-          const originalOptionLabel = forceColorMatch
-            ? t('printModal.useOriginalFilament')
-            : `${t('printModal.originalFilament')}: ${resolvedName} (${colorLabel})`;
-
-          return (
-            <FilamentProfileRow
-              key={req.slot_id}
-              requiredColor={req.color}
-              requiredLabel={resolvedName}
-              usedGrams={req.used_grams}
-              requiredTitle={`${t('printModal.originalFilament')}: ${resolvedName} - ${colorLabel}`}
-              value={isOverridden ? `${override.type}|${override.color}` : ''}
-              emptyLabel={originalOptionLabel}
-              options={compatible.map((filament) => ({
-                value: `${filament.type}|${filament.color}`,
-                label: `${filament.tray_sub_brands || filament.type} (${getColorName(filament.color)})`,
-              }))}
-              onChange={(value) => handleChange(req.slot_id, value)}
-              disabled={compatible.length === 0}
-              isManual={isOverridden}
-              resetLabel={t('printModal.resetToOriginal')}
-              onReset={isOverridden ? () => handleChange(req.slot_id, '') : undefined}
-            />
-          );
-        })}
+        <FilamentSlotsTable
+          reqs={filaments}
+          slotChecks={slotChecks}
+          onSlotChecksChange={onSlotChecksChange}
+          renderChoice={(req) => {
+            const override = overrides[req.slot_id];
+            const isOverridden = !!override;
+            // The backend decides which filaments a slot may be offered (the matcher's own rule).
+            const compatible = availableFilaments.filter((f) => f.eligible_slot_ids.includes(req.slot_id));
+            return (
+              <ReactSelect
+                value={isOverridden ? `${override.type}|${override.color}` : ''}
+                onChange={(event) => handleChange(req.slot_id, event.target.value)}
+                disabled={compatible.length === 0}
+                aria-label={t('printModal.filamentToUseFor', { name: req.label || req.type })}
+                className={`w-full min-w-0 px-2 py-1 rounded border text-xs bg-bambu-dark-secondary focus:outline-none focus:ring-1 focus:ring-bambu-green ${
+                  isOverridden
+                    ? 'border-blue-400/50 !text-blue-400 ring-1 ring-blue-400/50'
+                    : 'border-bambu-gray/30 text-bambu-gray'
+                }`}
+              >
+                <option value="" className="bg-bambu-dark text-bambu-gray">
+                  {t('printModal.useOriginalFilament')}
+                </option>
+                {compatible.map((filament) => (
+                  <option
+                    key={`${filament.type}|${filament.color}`}
+                    value={`${filament.type}|${filament.color}`}
+                    className="bg-bambu-dark text-white"
+                  >
+                    {filament.label}
+                  </option>
+                ))}
+              </ReactSelect>
+            );
+          }}
+        />
         {currencySymbol !== undefined && defaultCostPerKg !== undefined && (
           <div className="border-t border-bambu-dark-tertiary pt-2 text-xs text-bambu-gray">
             {t('printModal.totalCost')}{' '}

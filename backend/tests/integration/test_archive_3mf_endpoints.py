@@ -264,6 +264,10 @@ class TestArchiveFilamentRequirements:
             "used_meters": 3.5,
             "tray_info_idx": "GFA00",
             "used_in_plate": True,
+            "label": "Bambu PLA Basic #FF0000",
+            "series": "Bambu PLA Basic",
+            "colour_name": None,
+            "colour_name_reason": "not_listed",
         }
 
     async def test_filters_to_one_plate(self, async_client: AsyncClient, make_archive):

@@ -408,6 +408,10 @@ export interface AMSTray {
   drying_temp: number | null;      // RFID-recommended drying temp
   drying_time: number | null;      // RFID-recommended drying time (hours)
   state: number | null;            // AMS tray state: 9=empty, 10=spool present not loaded, 11=loaded
+  label?: string;                  // Display name "{series name} {colour name}", e.g. "Bambu PLA Matte Ivory White"; "" for an empty tray
+  series?: string;                 // Series name alone, e.g. "Bambu PLA Matte"; "{material} {id}" for an ID not in our table; "" for an empty tray
+  colour_name?: string | null;     // The series' own name for the colour ("Ivory White"); null when it has none
+  colour_name_reason?: ColourNameReason | null;  // Why colour_name is null (generic series, ID not in our table, colour not listed)
 }
 
 export interface AMSUnit {
@@ -2151,12 +2155,72 @@ export interface DiscoveredTasmotaDevice {
 }
 
 // Print Queue types
+// POST /queue/filament-match: preview of the scheduler's filament match for a file on a printer.
+export interface FilamentMatchRequest {
+  printer_id: number;
+  archive_id?: number;  // exactly one of archive_id or library_file_id
+  library_file_id?: number;
+  plate_id?: number;
+  // Slots not listed have both checks on and no manual tray.
+  slots?: Array<{
+    slot_id: number;
+    force_color_match?: boolean;
+    force_series_match?: boolean;
+    pinned_tray_id?: number;  // global tray ID picked by hand; always honoured, same material family only
+  }>;
+}
+
+/** Why a filament has no colour name: a generic series, an ID not in our table, or a colour the series does not list. */
+export type ColourNameReason = 'generic' | 'unknown_series' | 'not_listed';
+
+/** A job slot to rate the available filaments against: its material and, on a dual-nozzle job, its nozzle. */
+export interface AvailableFilamentSlot {
+  slot_id: number;
+  type: string;
+  nozzle_id?: number | null;
+}
+
+/** A filament loaded on a printer of the model, named by the backend and rated against the requested slots. */
+export interface AvailableFilament {
+  type: string;
+  color: string;
+  tray_info_idx: string;
+  tray_sub_brands: string;
+  extruder_id: number | null;
+  label: string;
+  series: string;
+  colour_name: string | null;  // The series' own name for the colour; null when it has none (the label shows the hex)
+  colour_name_reason: ColourNameReason | null;
+  /** The requested slots this filament may be offered for, by the matcher's rule. */
+  eligible_slot_ids: number[];
+}
+
+export interface FilamentMatchTray {
+  global_tray_id: number;
+  label: string;  // "{series} {colour name}", named by the backend
+  series: string;
+  colour_name: string | null;  // The series' own name for the colour; null when it has none (the label shows the hex)
+  colour_name_reason: ColourNameReason | null;
+  color: string;  // #RRGGBB, or #RRGGBBAA when the printer reports an alpha byte
+  tray_info_idx: string;
+  extruder_id: number | null;
+}
+
+export interface FilamentMatchResponse {
+  slots: Array<{
+    slot_id: number;
+    tray: FilamentMatchTray | null;  // null when no tray passes the slot's checks
+    // The trays a manual pin may offer for this slot, by the matcher's pin rule. The tray picker lists these.
+    eligible_trays: FilamentMatchTray[];
+  }>;
+  ams_mapping: number[] | null;  // position slot_id - 1, value the global tray ID or -1
+}
+
 export interface PrintQueueItem {
   id: number;
   printer_id: number | null;  // null = unassigned
   target_model: string | null;  // Target printer model for model-based assignment
   target_location: string | null;  // Target location filter for model-based assignment
-  required_filament_types: string[] | null;  // Required filament types for model-based assignment
   waiting_reason: string | null;  // Why a model-based job hasn't started yet
   // False while the wait clears by itself (printer busy, upload slot, AMS
   // drying), so the queue only highlights jobs a person has to act on.
@@ -2192,9 +2256,7 @@ export interface PrintQueueItem {
   // start route when skip_filament_check=true, or at queue creation if
   // PrintModal's deficit warning was acknowledged.
   skip_filament_check: boolean;
-  ams_mapping: number[] | null;  // AMS slot mapping for multi-color prints
-  filament_overrides: Array<{ slot_id: number; type: string; color: string; color_name?: string; force_color_match?: boolean }> | null;  // Per-slot filament requirements and force-colour preferences
-  force_color_match: boolean;  // Queue-level fail-closed preference
+  filament_overrides: Array<{ slot_id: number; type: string; color: string; force_color_match?: boolean; force_series_match?: boolean; pinned_tray_id?: number }> | null;  // Per-slot filament settings (flags, manual tray pick)
   plate_id: number | null;  // Plate ID for multi-plate 3MF files
   // Print options
   bed_levelling: CalibrationMode;
@@ -2242,8 +2304,7 @@ export interface PrintQueueItemCreate {
   printer_id?: number | null;  // null = unassigned
   target_model?: string | null;  // Target printer model (mutually exclusive with printer_id)
   target_location?: string | null;  // Target location filter (only used with target_model)
-  filament_overrides?: Array<{ slot_id: number; type: string; color: string; color_name?: string; force_color_match?: boolean }> | null;
-  force_color_match?: boolean;  // Defaults true server-side; false is an explicit global opt-out
+  filament_overrides?: Array<{ slot_id: number; type: string; color: string; force_color_match?: boolean; force_series_match?: boolean; pinned_tray_id?: number }> | null;
   archive_id?: number | null;
   library_file_id?: number | null;
   scheduled_time?: string | null;
@@ -2259,7 +2320,6 @@ export interface PrintQueueItemCreate {
   // PrintModal "Print Anyway" on the deficit warning — persisted so the
   // scheduler doesn't immediately re-flag this item (#1698-followup).
   skip_filament_check?: boolean;
-  ams_mapping?: number[] | null;  // AMS slot mapping for multi-color prints
   plate_id?: number | null;  // Plate ID for multi-plate 3MF files
   // Print options
   bed_levelling?: CalibrationMode;
@@ -2288,17 +2348,15 @@ export interface QueueVariantCreate {
   /** Read from the file's own sliced_for_model unless it declares none. */
   target_model?: string | null;
   plate_id?: number | null;
-  ams_mapping?: number[] | null;
   nozzle_mapping?: number[] | null;
-  filament_overrides?: Array<{ slot_id: number; type: string; color: string; color_name?: string; force_color_match?: boolean }> | null;
+  filament_overrides?: Array<{ slot_id: number; type: string; color: string; force_color_match?: boolean; force_series_match?: boolean; pinned_tray_id?: number }> | null;
 }
 
 export interface PrintQueueItemUpdate {
   printer_id?: number | null;  // null = unassign
   target_model?: string | null;  // Target printer model (mutually exclusive with printer_id)
   target_location?: string | null;  // Target location filter (only used with target_model)
-  filament_overrides?: Array<{ slot_id: number; type: string; color: string; color_name?: string; force_color_match?: boolean }> | null;
-  force_color_match?: boolean;
+  filament_overrides?: Array<{ slot_id: number; type: string; color: string; force_color_match?: boolean; force_series_match?: boolean; pinned_tray_id?: number }> | null;
   position?: number;
   scheduled_time?: string | null;
   require_previous_success?: boolean;
@@ -2309,7 +2367,6 @@ export interface PrintQueueItemUpdate {
   auto_off_after?: boolean;
   manual_start?: boolean;
   skip_filament_check?: boolean;  // "Print Anyway" acknowledged from the edit dialog
-  ams_mapping?: number[] | null;
   plate_id?: number | null;  // Plate ID for multi-plate 3MF files
   // Print options
   bed_levelling?: CalibrationMode;
@@ -3937,10 +3994,13 @@ export const api = {
     ),
   getDeveloperModeWarnings: () =>
     request<{ printer_id: number; name: string }[]>('/printers/developer-mode-warnings'),
-  getAvailableFilaments: (model: string, location?: string) => {
+  getAvailableFilaments: (model: string, location?: string, slots: AvailableFilamentSlot[] = []) => {
     const params = new URLSearchParams({ model });
     if (location) params.set('location', location);
-    return request<Array<{ type: string; color: string; tray_info_idx: string; tray_sub_brands: string; extruder_id: number | null }>>(`/printers/available-filaments?${params}`);
+    for (const slot of slots) {
+      params.append('slot', `${slot.slot_id}:${slot.type}${slot.nozzle_id != null ? `:${slot.nozzle_id}` : ''}`);
+    }
+    return request<AvailableFilament[]>(`/printers/available-filaments?${params}`);
   },
   getPrinterStatus: (id: number) =>
     request<PrinterStatus>(`/printers/${id}/status`),
@@ -4090,15 +4150,6 @@ export const api = {
     request<{ success: boolean; ams_filament_backup: boolean }>(
       `/printers/${printerId}/ams-backup?enabled=${enabled}`,
       { method: 'POST' }
-    ),
-
-  // Per-globalTrayId remaining grams for this printer's inventory-bound slots
-  // (#1766). Drives the client-side "Prefer Lowest Remaining Filament" sort
-  // when computing the AMS mapping; mirrors backend `_build_inventory_remain_overrides`
-  // so internal and Spoolman modes both work uniformly.
-  getInventoryRemain: (printerId: number) =>
-    request<{ inventory_remain_g: Record<string, number> }>(
-      `/printers/${printerId}/inventory-remain`,
     ),
 
   // Skip Objects
@@ -4812,6 +4863,12 @@ export const api = {
         used_grams: number;
         used_meters: number;
         used_in_plate?: boolean;
+        label?: string;  // Display name, same format as AMSTray.label
+        series?: string;  // The series part of the label
+        colour_name?: string | null;  // The series' own name for the colour; null when it has none
+        colour_name_reason?: ColourNameReason | null;
+        tray_info_idx?: string;
+        nozzle_id?: number;  // dual-nozzle: 1 = left, 0 = right
       }>;
     }>(`/archives/${archiveId}/filament-requirements${qs.toString() ? `?${qs}` : ''}`);
   },
@@ -5137,14 +5194,21 @@ export const api = {
     }),
 
   // Print Queue
-  getQueue: (printerId?: number, status?: string, targetModel?: string) => {
+  getQueue: (printerId?: number, status?: string, targetModel?: string, options?: { compatible?: boolean }) => {
     const params = new URLSearchParams();
     if (printerId) params.set('printer_id', String(printerId));
     if (status) params.set('status', status);
     if (targetModel) params.set('target_model', targetModel);
+    // Only the jobs this printer can take now, decided by the backend's fit check.
+    if (options?.compatible) params.set('compatible', 'true');
     return request<PrintQueueItem[]>(`/queue/?${params}`);
   },
   getQueueItem: (id: number) => request<PrintQueueItem>(`/queue/${id}`),
+  previewFilamentMatch: (data: FilamentMatchRequest) =>
+    request<FilamentMatchResponse>('/queue/filament-match', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
   addToQueue: (data: PrintQueueItemCreate) =>
     request<PrintQueueItemCreateResponse>('/queue/', {
       method: 'POST',
@@ -6581,6 +6645,12 @@ export const api = {
         used_grams: number;
         used_meters: number;
         used_in_plate?: boolean;
+        label?: string;  // Display name, same format as AMSTray.label
+        series?: string;  // The series part of the label
+        colour_name?: string | null;  // The series' own name for the colour; null when it has none
+        colour_name_reason?: ColourNameReason | null;
+        tray_info_idx?: string;
+        nozzle_id?: number;  // dual-nozzle: 1 = left, 0 = right
       }>;
     }>(`/library/files/${fileId}/filament-requirements${qs.toString() ? `?${qs}` : ''}`);
   },

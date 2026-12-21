@@ -1275,11 +1275,12 @@ async def _track_from_3mf(
 
     Slot-to-tray mapping priority:
     1. Stored ams_mapping from print command (reprints/direct prints)
-    2. MQTT mapping field from printer state (universal, all print sources)
-    3. Queue item ams_mapping (for queue-initiated prints)
-    4. tray_now from printer state (for single-filament non-queue prints)
-    5. Position-based default using sorted available tray IDs (handles external spools)
-    6. Default mapping: slot_id - 1 = global_tray_id (last resort)
+    2. Mapping stored on the queue item at dispatch (queue prints; survives a restart)
+    3. MQTT mapping field from printer state (universal, all print sources)
+    4. Colour match of the 3MF slots against the loaded trays
+    5. tray_now from printer state (for single-filament non-queue prints)
+    6. Position-based default using sorted available tray IDs (handles external spools)
+    7. Default mapping: slot_id - 1 = global_tray_id (last resort)
     """
     from pathlib import Path
 
@@ -1386,21 +1387,24 @@ async def _track_from_3mf(
     if slot_to_tray:
         mapping_source = "print_cmd"
 
-    # 2. Try queue item ams_mapping (queue-initiated prints store the exact mapping)
+    # 2. Try the mapping dispatch assigned (queue-initiated prints store it on the queue item).
     #
     # Ranked above the live MQTT field on purpose: `mapping` reports the tray
     # the printer is feeding from *now*, and AMS filament backup rewrites it to
     # the substitute tray when a spool runs dry. Read at completion it names
-    # the tray that finished the print, not the one the slicer assigned — the
-    # queue item's copy is the mapping the print was actually dispatched with.
+    # the tray that finished the print, not the one the slicer assigned. Unlike
+    # the in-memory expected-print mapping, the stored copy survives a restart.
     if not slot_to_tray and archive_id:
         queue_item = await _dispatch_queue_item()
-        if queue_item and queue_item.ams_mapping:
+        stored = getattr(queue_item, "dispatched_ams_mapping", None) if queue_item is not None else None
+        if isinstance(stored, str) and stored:
             try:
-                slot_to_tray = json.loads(queue_item.ams_mapping)
-                mapping_source = "queue"
+                decoded_stored = json.loads(stored)
             except (json.JSONDecodeError, TypeError):
-                pass
+                decoded_stored = None
+            if isinstance(decoded_stored, list) and any(isinstance(v, int) and v >= 0 for v in decoded_stored):
+                slot_to_tray = decoded_stored
+                mapping_source = "queue"
 
     # 3. Try MQTT mapping field from printer state (universal, all print sources)
     if not slot_to_tray:
