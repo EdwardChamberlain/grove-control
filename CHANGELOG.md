@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Filament usage: a queue print now stores the tray mapping dispatch assigned on its queue item (new nullable
+  `dispatched_ams_mapping` column), so usage is still charged to the dispatched spool, not an AMS filament backup
+  substitute, after Grove restarts mid-print. It ranks above the live printer mapping, as before the matching rework
+  (#468).
 - Security: upgraded the frontend's `vite` to 8.4.4, which fixes the critical
   dev-server remote code execution advisory GHSA-p4f5-76q4-ffq7 and the failing
   Frontend Security Audit check (#466).
