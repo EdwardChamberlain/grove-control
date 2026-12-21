@@ -23,6 +23,11 @@ REMOVED_MATCH_FIELDS: dict[str, str] = {
     "required_filament_types": "it is no longer accepted: the types come from the file's sliced filaments",
 }
 
+# Fields removed from each entry of `filament_overrides`, with the message that names the replacement.
+REMOVED_OVERRIDE_FIELDS: dict[str, str] = {
+    "color_name": "colours are named from the sliced file and the shared series lookup, so a name is not sent per slot",
+}
+
 
 class RejectRemovedMatchFields(BaseModel):
     """Base for request bodies that used to take the job-level matching fields: rejects them with a 422."""
@@ -49,12 +54,21 @@ class FilamentOverride(BaseModel):
     malformed client request escape as an unhandled 500.
     """
 
+    @model_validator(mode="before")
+    @classmethod
+    def _reject_removed_override_fields(cls, data: Any) -> Any:
+        if isinstance(data, dict):
+            found = [name for name in REMOVED_OVERRIDE_FIELDS if name in data]
+            if found:
+                raise ValueError(
+                    "Removed `filament_overrides` field(s): "
+                    + "; ".join(f"`{name}` ({REMOVED_OVERRIDE_FIELDS[name]})" for name in found)
+                )
+        return data
+
     slot_id: int = Field(gt=0)
     type: str = Field(min_length=1)
     color: str = Field(min_length=1)
-    # Accepted from older clients and ignored: a name is never taken from the client or stored, since
-    # colours are named only by the shared lookup (services/filament_label), by series.
-    color_name: str | None = None
     # Kept deliberately untyped at the HTTP boundary so the queue service can
     # preserve its established 400 response for invalid values (rather than
     # coercing ``0``/``"false"`` to bool).  ``build_queue_filament_overrides``
@@ -161,7 +175,7 @@ class QueueVariantCreate(RejectRemovedMatchFields):
     target_model: str | None = None
     plate_id: int | None = None
     nozzle_mapping: list[int] | None = None
-    filament_overrides: list[dict] | None = None
+    filament_overrides: list[FilamentOverride] | None = None
 
 
 class PrintQueueItemCreate(RejectRemovedMatchFields):

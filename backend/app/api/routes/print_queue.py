@@ -546,9 +546,24 @@ def _variant_values(
             if plate_time is not None:
                 print_time = plate_time
         if spec.filament_overrides:
-            plate_overrides = overrides_for_plate(spec.filament_overrides, file_path, spec.plate_id)
-            if plate_overrides:
-                filament_overrides_json = json.dumps(plate_overrides)
+            # Same path as a single-file create: narrow to the plate, keep unknown slots so they are
+            # rejected, then validate and normalise.
+            requirements = extract_filament_requirements(file_path, spec.plate_id)
+            try:
+                resolved_overrides = build_queue_filament_overrides(
+                    requirements,
+                    overrides_for_plate(
+                        [override.model_dump(exclude_unset=True) for override in spec.filament_overrides],
+                        file_path,
+                        spec.plate_id,
+                        plate_requirements=requirements,
+                        keep_unknown=True,
+                    ),
+                )
+            except ValueError as e:
+                raise HTTPException(400, f"{library_file.filename}: {e}") from e
+            if resolved_overrides:
+                filament_overrides_json = json.dumps(resolved_overrides)
 
     return {
         "position": position,
