@@ -415,3 +415,31 @@ class TestFilamentSeries:
         response = await async_client.get("/api/v1/printers/filament-series")
 
         assert response.status_code == 422
+
+    @pytest.mark.asyncio
+    @pytest.mark.integration
+    async def test_needs_permission_to_queue_when_auth_is_on(self, async_client: AsyncClient):
+        await async_client.post(
+            "/api/v1/auth/setup",
+            json={"auth_enabled": True, "admin_username": "seriesadmin", "admin_password": "AdminPass1!"},
+        )
+        login = await async_client.post(
+            "/api/v1/auth/login", json={"username": "seriesadmin", "password": "AdminPass1!"}
+        )
+        admin = {"Authorization": f"Bearer {login.json()['access_token']}"}
+        groups = (await async_client.get("/api/v1/groups/", headers=admin)).json()
+        viewers = next(g for g in groups if g["name"] == "Viewers")
+        await async_client.post(
+            "/api/v1/users/",
+            headers=admin,
+            json={"username": "seriesviewer", "password": "Viewerpass1!", "group_ids": [viewers["id"]]},
+        )
+        login = await async_client.post(
+            "/api/v1/auth/login", json={"username": "seriesviewer", "password": "Viewerpass1!"}
+        )
+        viewer = {"Authorization": f"Bearer {login.json()['access_token']}"}
+
+        url, params = "/api/v1/printers/filament-series", {"type": "PLA"}
+        assert (await async_client.get(url, params=params)).status_code == 401
+        assert (await async_client.get(url, params=params, headers=viewer)).status_code == 403
+        assert (await async_client.get(url, params=params, headers=admin)).status_code == 200

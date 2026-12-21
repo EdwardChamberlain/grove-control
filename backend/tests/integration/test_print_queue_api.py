@@ -210,6 +210,26 @@ class TestPrintQueueAPI:
 
     @pytest.mark.asyncio
     @pytest.mark.integration
+    async def test_a_series_the_catalogue_does_not_list_is_stored(
+        self, async_client: AsyncClient, printer_factory, archive_factory, tmp_path
+    ):
+        """A custom or cloud preset loaded on a printer can still be chosen."""
+        printer = await printer_factory()
+        source = tmp_path / "custom-series.3mf"
+        _write_queue_3mf(source)
+        archive = await archive_factory(file_path=str(source))
+        override = {"slot_id": 1, "type": "PLA", "color": "#FF0000", "tray_info_idx": "PFUS1234"}
+
+        response = await async_client.post(
+            "/api/v1/queue/",
+            json={"printer_id": printer.id, "archive_id": archive.id, "filament_overrides": [override]},
+        )
+
+        assert response.status_code == 200
+        assert response.json()["filament_overrides"][0]["tray_info_idx"] == "PFUS1234"
+
+    @pytest.mark.asyncio
+    @pytest.mark.integration
     async def test_printer_targeted_job_persists_per_slot_flags(
         self, async_client: AsyncClient, printer_factory, archive_factory, db_session, tmp_path
     ):
