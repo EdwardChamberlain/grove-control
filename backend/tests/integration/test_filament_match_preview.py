@@ -301,7 +301,7 @@ async def test_a_slot_the_file_does_not_have_is_422_and_named(async_client, prin
     )
 
     assert response.status_code == 422
-    assert response.json()["detail"] == "Slot IDs not in the file: 3, 7"
+    assert response.json()["detail"] == "Slot IDs not on plate 1: 3, 7"
 
 
 @pytest.mark.asyncio

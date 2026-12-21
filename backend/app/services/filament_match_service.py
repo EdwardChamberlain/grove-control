@@ -506,11 +506,12 @@ class JobSlots(list):
 
 
 class UnknownSlotsError(ValueError):
-    """A preview named slot IDs the file does not have."""
+    """A preview named slot IDs the file, or the selected plate, does not have."""
 
-    def __init__(self, slot_ids: list[int]):
+    def __init__(self, slot_ids: list[int], plate_id: int | None = None):
         self.slot_ids = slot_ids
-        super().__init__("Slot IDs not in the file: " + ", ".join(str(i) for i in slot_ids))
+        where = f"on plate {plate_id}" if plate_id is not None else "in the file"
+        super().__init__(f"Slot IDs not {where}: " + ", ".join(str(i) for i in slot_ids))
 
 
 def no_slots_reason(slots: list[JobSlot]) -> str:
@@ -736,9 +737,10 @@ async def preview_match(
     maps each slot to the trays a manual pin may offer, from the matcher's own pin rule
     (``filament_matcher.eligible_trays``), so the dialog's tray picker lists what dispatch would honour.
 
-    Raises ``UnknownSlotsError`` when the file can be read and ``slot_settings`` names a slot it does not
-    have (a settings entry would otherwise add a phantom slot that never matches). Queue create and
-    update rebuild their settings from the file, so only this preview takes client slot IDs as given.
+    Raises ``UnknownSlotsError`` when the file can be read and ``slot_settings`` names a slot the file (or the
+    selected plate) does not have (a settings entry would otherwise add a phantom slot that never matches).
+    Queue create and update rebuild their settings from the file, so only this preview takes client slot IDs
+    as given.
     """
     slots = await job_slots(
         db,
@@ -750,7 +752,7 @@ async def preview_match(
     if slots.file_slot_ids:
         unknown = sorted({s["slot_id"] for s in slot_settings} - slots.file_slot_ids)
         if unknown:
-            raise UnknownSlotsError(unknown)
+            raise UnknownSlotsError(unknown, plate_id)
     # One status snapshot feeds both the match and the eligible lists, so they always agree.
     status = printer_manager.get_status(printer_id)
     if not status:
