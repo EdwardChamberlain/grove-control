@@ -161,6 +161,42 @@ describe('Layout', () => {
       });
     });
 
+    describe('maintenance badge', () => {
+      const printerOverview = (due: number, warning: number) => ({
+        printer_id: 1,
+        printer_name: 'P1S',
+        printer_model: 'P1S',
+        is_active: true,
+        total_print_hours: 0,
+        total_print_jobs: 0,
+        total_filament_changes: 0,
+        maintenance_items: [],
+        due_count: due,
+        warning_count: warning,
+      });
+
+      it('shows the number of overdue and due-soon tasks across printers', async () => {
+        server.use(
+          http.get('/api/v1/maintenance/overview', () =>
+            HttpResponse.json([printerOverview(2, 1), { ...printerOverview(1, 0), printer_id: 2 }]),
+          ),
+        );
+        render(<Layout />);
+        await waitFor(() => {
+          expect(screen.getByTestId('nav-badge-maintenance')).toHaveTextContent('4');
+        });
+      });
+
+      it('hides the badge when no task needs attention', async () => {
+        server.use(http.get('/api/v1/maintenance/overview', () => HttpResponse.json([printerOverview(0, 0)])));
+        render(<Layout />);
+        await waitFor(() => {
+          expect(document.querySelector('aside a[href="/maintenance"]')).toBeInTheDocument();
+        });
+        expect(screen.queryByTestId('nav-badge-maintenance')).not.toBeInTheDocument();
+      });
+    });
+
     it('positions one sliding active indicator at the active sidebar item', async () => {
       window.history.pushState({}, '', '/queue');
 

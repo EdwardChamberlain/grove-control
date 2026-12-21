@@ -11,6 +11,9 @@
   `filament_overrides` entries take an optional `tray_info_idx` (series ID); without one the slot keeps the
   sliced file's series, as before, so stored overrides need no migration. New endpoint
   `GET /api/v1/printers/filament-series?type=PLA` serves the catalogue.
+- Navigation: the Maintenance item shows a numbered badge counting the overdue and due-soon tasks across printers, as
+  the Maintenance page's status view counts them (#462). It hides when nothing needs attention and updates as task
+  status changes.
 - Filament usage: a queue print now stores the tray mapping dispatch assigned on its queue item (new nullable
   `dispatched_ams_mapping` column), so usage is still charged to the dispatched spool, not an AMS filament backup
   substitute, after Grove restarts mid-print. It ranks above the live printer mapping, as before the matching rework
