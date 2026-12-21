@@ -143,6 +143,11 @@ class PrintQueueItem(Base):
     # persisted before dispatch so terminal printer telemetry can still be
     # attributed to this exact attempt after an application restart.
     dispatch_subtask_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    # The slot-to-tray mapping dispatch assigned (JSON array of global tray IDs, position = slot_id-1,
+    # -1 = unused), written with the dispatch claim. Usage tracking ranks it above the live MQTT
+    # ``mapping``, which AMS filament backup rewrites to the substitute tray, and it survives a restart
+    # (the in-memory expected-print registry does not). NULL on rows dispatched before it existed.
+    dispatched_ams_mapping: Mapped[str | None] = mapped_column(Text, nullable=True)
     started_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     completed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     error_message: Mapped[str | None] = mapped_column(Text, nullable=True)

@@ -15,7 +15,7 @@ from backend.app.models.api_key import APIKey
 from backend.app.models.archive import PrintArchive
 from backend.app.models.print_queue import PrintQueueItem
 from backend.app.models.printer import Printer
-from backend.app.schemas.print_queue import RejectRemovedMatchFields
+from backend.app.schemas.print_queue import FilamentOverride, RejectRemovedMatchFields
 from backend.app.services.filament_requirements import (
     build_queue_filament_overrides,
     extract_filament_requirements,
@@ -35,7 +35,7 @@ class QueueAddRequest(RejectRemovedMatchFields):
     scheduled_time: str | None = None  # ISO format datetime
     require_previous_success: bool = False
     auto_off_after: bool = False
-    filament_overrides: list[dict] | None = None
+    filament_overrides: list[FilamentOverride] | None = None
 
 
 class QueueAddResponse(BaseModel):
@@ -126,7 +126,9 @@ async def webhook_add_to_queue(
     try:
         overrides = build_queue_filament_overrides(
             requirements,
-            data.filament_overrides,
+            [override.model_dump(exclude_unset=True) for override in data.filament_overrides]
+            if data.filament_overrides
+            else None,
         )
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e

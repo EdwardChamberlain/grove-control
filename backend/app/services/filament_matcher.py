@@ -86,14 +86,42 @@ def _colour_matches(slot: JobSlot, tray: Tray) -> bool:
     return (slot_alpha == "00") == (tray_alpha == "00")
 
 
+def _nozzle_matches(slot: JobSlot, tray: Tray, fts_installed: bool) -> bool:
+    # nozzle_id is only set by the 3MF parser for dual-nozzle files, so single-nozzle jobs skip this.
+    return slot.nozzle_id is None or fts_installed or tray.get("extruder_id") == slot.nozzle_id
+
+
 def _passes(slot: JobSlot, tray: Tray, fts_installed: bool) -> bool:
     # The series ID implies the material, so the family is only compared when the series is not.
     if not (_series_matches(slot, tray) if slot.match_series else _same_family(slot, tray)):
         return False
-    # nozzle_id is only set by the 3MF parser for dual-nozzle files, so single-nozzle jobs skip this.
-    if slot.nozzle_id is not None and not fts_installed and tray.get("extruder_id") != slot.nozzle_id:
+    if not _nozzle_matches(slot, tray, fts_installed):
         return False
     return not slot.match_colour or _colour_matches(slot, tray)
+
+
+def pin_eligible(slot: JobSlot, tray: Tray) -> bool:
+    """The rule for a manual pin: the tray is the slot's material family (PA-CF, PA12-CF and PAHT-CF are one)."""
+    return _same_family(slot, tray)
+
+
+def eligible_trays(slot: JobSlot, trays: Sequence[Tray]) -> list[Tray]:
+    """The trays a user may pin to a slot: what the print dialog's tray picker offers.
+
+    Exactly the trays ``match_slots`` honours a pin to (``pin_eligible``): the slot's material family.
+    Series, colour and nozzle are not checked, since a pin is an override. A tray another slot has
+    pinned stays listed, since which slots take which trays is decided across all slots together.
+    """
+    return [t for t in trays if pin_eligible(slot, t)]
+
+
+def eligible_trays_on_nozzle(slot: JobSlot, trays: Sequence[Tray], *, fts_installed: bool = False) -> list[Tray]:
+    """``eligible_trays`` narrowed by the nozzle check the matcher applies to every unpinned slot.
+
+    For choosing a filament with no printer yet (model-based assignment), where a dual-nozzle slot
+    can only be fed from its own nozzle.
+    """
+    return [t for t in eligible_trays(slot, trays) if _nozzle_matches(slot, t, fts_installed)]
 
 
 def match_slots(
@@ -123,7 +151,7 @@ def match_slots(
         if slot.slot_id not in pins:
             continue
         tray = by_id.get(pins[slot.slot_id])
-        if tray is not None and tray["global_tray_id"] not in pinned_ids and _same_family(slot, tray):
+        if tray is not None and tray["global_tray_id"] not in pinned_ids and pin_eligible(slot, tray):
             pinned_ids.add(tray["global_tray_id"])
             results[slot.slot_id] = SlotMatch(slot, tray)
         else:

@@ -4598,6 +4598,7 @@ export default {
     filamentToUseColumn: 'Filamento da usare',
     matchSeriesColumn: 'Abbina serie',
     matchSeriesTooltip: "Stessa serie, ad esempio Bambu PLA Matte. Disattiva per accettare un'altra marca dello stesso materiale.",
+    matchColourTooltip: 'Stesso colore: le prime sei cifre esadecimali (RRGGBB) devono coincidere e il filamento trasparente corrisponde solo a quello trasparente. Disattiva per accettare qualsiasi colore.',
     matchColourColumn: 'Abbina colore',
     filamentToUseFor: 'Filamento da usare per {{name}}',
     matchUnavailable: 'Abbinamento filamenti non disponibile',

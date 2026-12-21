@@ -1,15 +1,15 @@
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
-import { getColorName } from '../../utils/colors';
-import { canonicalFilamentType } from '../../utils/amsHelpers';
 import { ReactSelect } from '../ToolbarControls';
+import type { AvailableFilament } from '../../api/client';
 import type { SlotChecksValue } from '../../hooks/useFilamentMatch';
 import { FilamentSlotsTable } from './FilamentSlotsTable';
 import type { FilamentReqsData } from './types';
 
 interface FilamentOverrideProps {
   filamentReqs: FilamentReqsData | undefined;
-  availableFilaments: Array<{ type: string; color: string; tray_info_idx: string; tray_sub_brands: string; extruder_id: number | null }>;
+  /** Loaded filaments, named by the backend, each with the job slots it may be offered for. */
+  availableFilaments: AvailableFilament[];
   overrides: Record<number, { type: string; color: string }>;
   onChange: (overrides: Record<number, { type: string; color: string }>) => void;
   slotChecks: (slotId: number) => SlotChecksValue;
@@ -38,18 +38,6 @@ export function FilamentOverride({
   defaultCostPerKg,
 }: FilamentOverrideProps) {
   const { t } = useTranslation();
-
-  // Index available filaments by canonical type for per-slot filtering.
-  // Types in the same equivalence group (e.g. PA-CF / PA12-CF / PAHT-CF) share one bucket.
-  const filamentsByType = useMemo(() => {
-    const map: Record<string, Array<{ type: string; color: string; tray_info_idx: string; tray_sub_brands: string; extruder_id: number | null }>> = {};
-    for (const f of availableFilaments) {
-      const key = canonicalFilamentType(f.type);
-      if (!map[key]) map[key] = [];
-      map[key].push(f);
-    }
-    return map;
-  }, [availableFilaments]);
 
   const filaments = filamentReqs?.filaments;
   const totalCost = useMemo(() => {
@@ -91,14 +79,8 @@ export function FilamentOverride({
           renderChoice={(req) => {
             const override = overrides[req.slot_id];
             const isOverridden = !!override;
-            // Only show filaments of the same type AND compatible nozzle/extruder
-            const sameType = filamentsByType[canonicalFilamentType(req.type)] || [];
-            // On dual-nozzle printers (H2D), filter to filaments on the correct extruder.
-            // nozzle_id from 3MF maps to extruder_id from AMS. If nozzle_id is undefined
-            // (single-nozzle) or extruder_id is null, no nozzle filtering is needed.
-            const compatible = req.nozzle_id != null
-              ? sameType.filter((f) => f.extruder_id == null || f.extruder_id === req.nozzle_id)
-              : sameType;
+            // The backend decides which filaments a slot may be offered (the matcher's own rule).
+            const compatible = availableFilaments.filter((f) => f.eligible_slot_ids.includes(req.slot_id));
             return (
               <ReactSelect
                 value={isOverridden ? `${override.type}|${override.color}` : ''}
@@ -120,7 +102,7 @@ export function FilamentOverride({
                     value={`${filament.type}|${filament.color}`}
                     className="bg-bambu-dark text-white"
                   >
-                    {`${filament.tray_sub_brands || filament.type} (${getColorName(filament.color)})`}
+                    {filament.label}
                   </option>
                 ))}
               </ReactSelect>

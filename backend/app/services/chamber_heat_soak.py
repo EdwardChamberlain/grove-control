@@ -154,6 +154,7 @@ class ChamberHeatSoak:
                     preheat_started_at=None,
                     dispatched_at=None,
                     dispatch_subtask_id=None,
+                    dispatched_ams_mapping=None,
                     error_message=None,
                     waiting_reason=None,
                 )

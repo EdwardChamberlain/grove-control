@@ -180,8 +180,6 @@ def build_queue_filament_overrides(
             if type(pinned_tray_id) is not int or pinned_tray_id < 0:
                 raise ValueError(f"Filament slot {slot_id} pinned_tray_id must be a non-negative integer")
             entry["pinned_tray_id"] = pinned_tray_id
-        if provided.get("color_name"):
-            entry["color_name"] = provided["color_name"]
         resolved.append(entry)
 
     return resolved
