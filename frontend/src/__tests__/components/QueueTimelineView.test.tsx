@@ -252,7 +252,7 @@ describe('QueueTimelineView toolbar and bars', () => {
   const printers = [printer(1), printer(2)];
   // Width is `max(32px, calc(N% - 4px))`; return N.
   const widthOf = (id: number) =>
-    parseFloat(screen.getByTestId(`queue-timeline-item-${id}`).style.width.match(/calc\(([\d.]+)%/)![1]);
+    parseFloat(screen.getByTestId(`queue-timeline-item-${id}`).style.width.match(/([\d.]+)%/)![1]);
 
   it('titles a bar with the job name, not the printer', () => {
     renderTimeline([printingJob(10, 1)], printers);
