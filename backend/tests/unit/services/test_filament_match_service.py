@@ -433,6 +433,25 @@ class TestPreviewUnknownSlots:
                 slot_settings=[{"slot_id": 1}, {"slot_id": 4}],
             )
         assert raised.value.slot_ids == [4]
+        assert str(raised.value) == "Slot IDs not in the file: 4"
+
+    @pytest.mark.asyncio
+    async def test_the_message_names_the_plate_when_one_is_selected(self, printer, db_session):
+        printer.status = _status(_tray(0, color=RED))
+        requirements = [{"slot_id": 1, "type": "PLA", "color": "#FF0000", "tray_info_idx": "GFA00"}]
+        with (
+            patch.object(svc, "job_requirements", return_value=requirements),
+            pytest.raises(svc.UnknownSlotsError) as raised,
+        ):
+            await preview_match(
+                db_session,
+                1,
+                archive_id=1,
+                library_file_id=None,
+                plate_id=2,
+                slot_settings=[{"slot_id": 3}],
+            )
+        assert str(raised.value) == "Slot IDs not on plate 2: 3"
 
     @pytest.mark.asyncio
     async def test_an_unreadable_file_cannot_be_checked_so_nothing_is_rejected(self, printer, db_session):

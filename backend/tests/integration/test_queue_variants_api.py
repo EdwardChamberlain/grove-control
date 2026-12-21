@@ -95,6 +95,22 @@ async def _variants_of(db_session, item_id: int):
     return rows
 
 
+def _write_plates_3mf(path, plates: dict[int, tuple[int, ...]] | None = None):
+    """A 3MF whose plate N uses the given slots (default: plate 1 uses 1-2, plate 2 uses 2-3)."""
+    import zipfile
+
+    plates = plates or {1: (1, 2), 2: (2, 3)}
+    body = "".join(
+        f'<plate><metadata key="index" value="{index}"/>'
+        + "".join(f'<filament id="{s}" type="PLA" color="#00000{s}" used_g="5" tray_info_idx=""/>' for s in slots)
+        + "</plate>"
+        for index, slots in plates.items()
+    )
+    with zipfile.ZipFile(path, "w") as zf:
+        zf.writestr("Metadata/slice_info.config", f"<config>{body}</config>")
+    return path
+
+
 class TestQueueWithVariants:
     @pytest.mark.asyncio
     @pytest.mark.integration
@@ -222,6 +238,84 @@ class TestQueueWithVariants:
         assert r.status_code == 200
         (variant,) = await _variants_of(db_session, r.json()["id"])
         assert [o["slot_id"] for o in json.loads(variant.filament_overrides)] == [2]
+
+    @pytest.mark.asyncio
+    @pytest.mark.integration
+    @pytest.mark.parametrize(
+        ("override", "status", "message"),
+        [
+            ({"pinned_tray_id": -5}, 400, "pinned_tray_id must be a non-negative integer"),
+            ({"force_color_match": "no"}, 400, "force_color_match must be a boolean"),
+            ({"force_series_match": 1}, 400, "force_series_match must be a boolean"),
+            ({"type": "PETG"}, 400, "cannot change material family from PLA to PETG"),
+            ({"slot_id": 9}, 400, "unknown sliced filament slot(s): 9"),
+            ({"slot_id": 0}, 422, None),
+            ({"color_name": "Red"}, 422, "`color_name`"),
+        ],
+    )
+    async def test_variant_overrides_are_validated_like_a_single_file(
+        self, async_client, db_session, sliced_file_factory, printer_factory, tmp_path, override, status, message
+    ):
+        """The candidate path used to store client overrides verbatim."""
+        from backend.app.models.print_queue import PrintQueueItem
+
+        await printer_factory(model="H2S")
+        f = await sliced_file_factory("H2S", file_path=str(_write_plates_3mf(tmp_path / "v.gcode.3mf")))
+        slot = {"slot_id": 1, "type": "PLA", "color": "#FF0000"} | override
+
+        r = await async_client.post(
+            "/api/v1/queue/", json={"variants": [{"library_file_id": f.id, "filament_overrides": [slot]}]}
+        )
+
+        assert r.status_code == status, r.text
+        if message:
+            detail = r.json()["detail"]
+            assert message in (detail if isinstance(detail, str) else detail[0]["msg"])
+        assert (await db_session.execute(select(PrintQueueItem))).scalars().all() == []
+
+    @pytest.mark.asyncio
+    @pytest.mark.integration
+    async def test_a_valid_variant_stores_the_normalised_overrides(
+        self, async_client, db_session, sliced_file_factory, printer_factory, tmp_path
+    ):
+        await printer_factory(model="H2S")
+        f = await sliced_file_factory("H2S", file_path=str(_write_plates_3mf(tmp_path / "v.gcode.3mf")))
+
+        r = await async_client.post(
+            "/api/v1/queue/",
+            json={
+                "variants": [
+                    {
+                        "library_file_id": f.id,
+                        "plate_id": 1,
+                        "filament_overrides": [
+                            {"slot_id": 1, "type": "PLA", "color": "#123456", "pinned_tray_id": 4},
+                        ],
+                    }
+                ]
+            },
+        )
+
+        assert r.status_code == 200, r.text
+        (variant,) = await _variants_of(db_session, r.json()["id"])
+        assert json.loads(variant.filament_overrides) == [
+            {
+                "slot_id": 1,
+                "type": "PLA",
+                "color": "#123456",
+                "force_color_match": True,
+                "force_series_match": True,
+                "pinned_tray_id": 4,
+            },
+            # The plate's other slot is filled in from the file, as on a single-file create.
+            {
+                "slot_id": 2,
+                "type": "PLA",
+                "color": "#000002",
+                "force_color_match": True,
+                "force_series_match": True,
+            },
+        ]
 
     @pytest.mark.asyncio
     @pytest.mark.integration
@@ -440,3 +534,63 @@ class TestQueueWithVariants:
         assert len(item_ids) == 3
         total = (await db_session.execute(select(PrintQueueVariant))).scalars().all()
         assert len(total) == 6
+
+
+class TestPerSlotSettingsSurviveNarrowing:
+    """Match flags and pins on a slot two plates share (plate 1 uses slots 1-2, plate 2 uses 2-3)."""
+
+    @staticmethod
+    def _slot(slot_id, **extra):
+        return {"slot_id": slot_id, "type": "PLA", "color": f"#11111{slot_id}"} | extra
+
+    @pytest.mark.asyncio
+    @pytest.mark.integration
+    @pytest.mark.parametrize("route", ["create", "update", "plate_change", "variants"])
+    async def test_shared_slot_keeps_its_flags_and_pin_only_where_the_pin_is_defined(
+        self, route, async_client, db_session, sliced_file_factory, printer_factory, tmp_path
+    ):
+        printer = await printer_factory(model="H2S")
+        f = await sliced_file_factory("H2S", file_path=str(_write_plates_3mf(tmp_path / "shared.gcode.3mf")))
+        off = {"force_color_match": False, "force_series_match": False}
+        # Slot 1 is plate-1 only and pinned: it must not leak onto plate 2. Slot 2 is shared.
+        shared_list = [self._slot(1, pinned_tray_id=4), self._slot(2, pinned_tray_id=5, **off), self._slot(3)]
+        base = {"printer_id": printer.id, "library_file_id": f.id}
+
+        if route == "create":
+            r = await async_client.post(
+                "/api/v1/queue/", json={**base, "plate_id": 2, "filament_overrides": shared_list}
+            )
+            stored = r.json()["filament_overrides"]
+        elif route == "update":
+            created = await async_client.post("/api/v1/queue/", json={**base, "plate_id": 2})
+            r = await async_client.patch(
+                f"/api/v1/queue/{created.json()['id']}", json={"filament_overrides": shared_list}
+            )
+            stored = r.json()["filament_overrides"]
+        elif route == "plate_change":
+            created = await async_client.post(
+                "/api/v1/queue/",
+                json={**base, "plate_id": 1, "filament_overrides": shared_list[:2]},
+            )
+            assert created.status_code == 200, created.text
+            r = await async_client.patch(f"/api/v1/queue/{created.json()['id']}", json={"plate_id": 2})
+            stored = r.json()["filament_overrides"]
+        else:
+            r = await async_client.post(
+                "/api/v1/queue/",
+                json={"variants": [{"library_file_id": f.id, "plate_id": 2, "filament_overrides": shared_list}]},
+            )
+            assert r.status_code == 200, r.text
+            (variant,) = await _variants_of(db_session, r.json()["id"])
+            stored = json.loads(variant.filament_overrides)
+
+        assert r.status_code == 200, r.text
+        by_slot = {o["slot_id"]: o for o in stored}
+        assert set(by_slot) == {2, 3}, "the plate-1-only slot, pin included, is dropped"
+        assert by_slot[2]["force_color_match"] is False
+        assert by_slot[2]["force_series_match"] is False
+        if route == "plate_change":
+            assert "pinned_tray_id" not in by_slot[2], "pins are tray-specific and not carried to a new plate"
+            assert by_slot[3]["force_color_match"] is True
+        else:
+            assert by_slot[2]["pinned_tray_id"] == 5

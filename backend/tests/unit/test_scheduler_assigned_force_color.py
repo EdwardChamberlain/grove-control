@@ -33,7 +33,7 @@ def _queue_item():
         manual_start=False,
         require_previous_success=False,
         ams_mapping=None,
-        filament_overrides='[{"slot_id": 1, "type": "PLA", "color": "#FF0000", "color_name": "Red"}]',
+        filament_overrides='[{"slot_id": 1, "type": "PLA", "color": "#FF0000"}]',
         waiting_reason=None,
         print_time_seconds=None,
     )

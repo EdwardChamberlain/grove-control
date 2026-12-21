@@ -276,7 +276,6 @@ class TestPrinterTargetedJobs:
                         "slot_id": 1,
                         "type": "PLA",
                         "color": "#FF0000",
-                        "color_name": "Red",
                         "force_color_match": True,
                         "force_series_match": False,
                     }

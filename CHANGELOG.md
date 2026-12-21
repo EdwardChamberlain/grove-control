@@ -42,8 +42,8 @@
   `GET .../filament-requirements`, `POST /queue/filament-match` and `GET /printers/available-filaments` send
   the new `label`, `series`, `colour_name` and `colour_name_reason` fields; the preview returns
   `eligible_trays` per slot and `available-filaments` takes repeatable `slot=<id>:<material>[:<nozzle>]` and
-  returns `eligible_slot_ids`. The queue no longer stores a client-supplied `color_name` on a slot (nothing read
-  it); an older client may still send it. `GET /printers/available-filaments` now returns 400 for a slot ID of 0
+  returns `eligible_slot_ids`. A slot's `color_name` is no longer accepted in
+  `filament_overrides` (see the BREAKING Queue entry). `GET /printers/available-filaments` now returns 400 for a slot ID of 0
   or one with non-ASCII digits (it used to accept slot 0); slots are 1-based.
 - BREAKING, Filament labels: series and colour names now come from shipped data files instead of the
   colour catalogue (#455). Bambu Lab names come from a trimmed copy of Bambu Studio's Bambu tables (with a script to refresh it,
@@ -58,6 +58,11 @@
   The Generic presets no longer name colours ("Generic PLA #000000"). Names the catalogue gave a Bambu
   series that Bambu's table does not list (for example Silk and PLA Tough sibling colours) show as a hex.
   Matching is unchanged.
+- Queue: cross-model alternatives now check their per-slot filament overrides like a single file does (#470).
+  An invalid pinned tray, a non-boolean match flag, a material-family change or an unknown slot returns a 400
+  instead of being stored as sent.
+- Print dialog: the filament preview names the plate when it rejects a slot, for example "Slot IDs not on plate
+  2: 3" (#470); it used to say "not in the file" for a slot that only another plate uses.
 - Queue: the printer card's "Next in queue" and its count now show exactly the
   jobs dispatch would consider for that printer (#451). The backend decides,
   with the same fit check as dispatch on the printer's live trays (nozzle,
@@ -80,7 +85,9 @@
   `queue/add` request and from the library `add-to-queue` request. A request
   that still sends one is rejected with a 422 that names the replacement. A
   tray picked by hand is now the per-slot `pinned_tray_id` in
-  `filament_overrides`. Matching is set per slot only, with
+  `filament_overrides`. A slot's `color_name` there is removed too (nothing read
+  it) and is rejected with a 422, on the queue, webhook and cross-model requests.
+  Matching is set per slot only, with
   `force_color_match` and `force_series_match` both on for a new slot.
   Changing the plate of a job keeps its per-slot switches (not the picked
   trays).
