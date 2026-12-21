@@ -187,6 +187,15 @@ describe('Layout', () => {
         });
       });
 
+      it('shows the pending uploads count on the Archives item in blue', async () => {
+        server.use(http.get('/api/v1/pending-uploads/count', () => HttpResponse.json({ count: 2 })));
+        render(<Layout />);
+        await waitFor(() => {
+          expect(screen.getByTestId('nav-badge-archives')).toHaveTextContent('2');
+        });
+        expect(screen.getByTestId('nav-badge-archives')).toHaveClass('bg-blue-500');
+      });
+
       it('caps the count at 99+', async () => {
         server.use(http.get('/api/v1/maintenance/overview', () => HttpResponse.json([printerOverview(120, 3)])));
         render(<Layout />);
