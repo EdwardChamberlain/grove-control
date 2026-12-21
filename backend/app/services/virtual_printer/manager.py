@@ -859,28 +859,22 @@ class VirtualPrinterInstance:
 
                     # Parse per-plate filament requirements (#1188). Each plate
                     # has its own filament set in `slice_info.config`, so the
-                    # `required_filament_types` / `filament_overrides` columns
-                    # on each queue item reflect THAT plate, not the file's
-                    # first plate. Scoping was already plate-aware via #1697 —
-                    # the `extract_filament_requirements(path, plate_id)` filter
-                    # returns just the plate's filaments. required_filament_types
-                    # is populated unconditionally — it's cheap, lets the
-                    # scheduler reject material mismatches even when exact
-                    # colour matching is disabled. filament_overrides always
-                    # carries requirements; its per-slot flag controls whether
-                    # colour is mandatory or only preferred.
+                    # `filament_overrides` column on each queue item reflects
+                    # THAT plate, not the file's first plate. Scoping was
+                    # already plate-aware via #1697 — the
+                    # `extract_filament_requirements(path, plate_id)` filter
+                    # returns just the plate's filaments. filament_overrides
+                    # always carries requirements; the VP's
+                    # `queue_force_color_match` setting is the default of both
+                    # slot flags (Match Colour and Match Series).
                     queue_item_ids: list[int] = []
                     for offset, plate_id in enumerate(plate_ids, start=1):
-                        required_filament_types_json: str | None = None
                         filament_overrides_json: str | None = None
                         requirements = extract_filament_requirements(file_path, plate_id)
                         if requirements:
-                            types = sorted({r["type"] for r in requirements if r.get("type")})
-                            if types:
-                                required_filament_types_json = json.dumps(types)
                             overrides = build_queue_filament_overrides(
                                 requirements,
-                                force_color_match=self.queue_force_color_match,
+                                default_match=self.queue_force_color_match,
                             )
                             if overrides:
                                 filament_overrides_json = json.dumps(overrides)
@@ -893,9 +887,7 @@ class VirtualPrinterInstance:
                             position=max_pos + offset,
                             status="pending",
                             manual_start=not self.auto_dispatch,
-                            required_filament_types=required_filament_types_json,
                             filament_overrides=filament_overrides_json,
-                            force_color_match=self.queue_force_color_match,
                             bed_levelling=bed_levelling,
                             flow_cali=flow_cali,
                             vibration_cali=vibration_cali,

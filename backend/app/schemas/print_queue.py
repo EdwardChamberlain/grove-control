@@ -15,6 +15,36 @@ def serialize_utc_datetime(dt: datetime | None) -> str | None:
 UTCDatetime = Annotated[datetime | None, PlainSerializer(serialize_utc_datetime)]
 
 
+# Job-level matching fields removed in #446, with what replaces each. A request that still sends one
+# is rejected (422) instead of being silently ignored, so a script that relied on it finds out.
+REMOVED_MATCH_FIELDS: dict[str, str] = {
+    "ams_mapping": "set `pinned_tray_id` on the slot in `filament_overrides` instead",
+    "force_color_match": ("set `force_color_match` and `force_series_match` per slot in `filament_overrides` instead"),
+    "required_filament_types": "it is no longer accepted: the types come from the file's sliced filaments",
+}
+
+# Fields removed from each entry of `filament_overrides`, with the message that names the replacement.
+REMOVED_OVERRIDE_FIELDS: dict[str, str] = {
+    "color_name": "colours are named from the sliced file and the shared series lookup, so a name is not sent per slot",
+}
+
+
+class RejectRemovedMatchFields(BaseModel):
+    """Base for request bodies that used to take the job-level matching fields: rejects them with a 422."""
+
+    @model_validator(mode="before")
+    @classmethod
+    def _reject_removed_match_fields(cls, data: Any) -> Any:
+        if isinstance(data, dict):
+            found = [name for name in REMOVED_MATCH_FIELDS if name in data]
+            if found:
+                raise ValueError(
+                    "Removed job-level field(s): "
+                    + "; ".join(f"`{name}` ({REMOVED_MATCH_FIELDS[name]})" for name in found)
+                )
+        return data
+
+
 class FilamentOverride(BaseModel):
     """A client-supplied per-slot material override for a queued print.
 
@@ -24,18 +54,29 @@ class FilamentOverride(BaseModel):
     malformed client request escape as an unhandled 500.
     """
 
+    @model_validator(mode="before")
+    @classmethod
+    def _reject_removed_override_fields(cls, data: Any) -> Any:
+        if isinstance(data, dict):
+            found = [name for name in REMOVED_OVERRIDE_FIELDS if name in data]
+            if found:
+                raise ValueError(
+                    "Removed `filament_overrides` field(s): "
+                    + "; ".join(f"`{name}` ({REMOVED_OVERRIDE_FIELDS[name]})" for name in found)
+                )
+        return data
+
     slot_id: int = Field(gt=0)
     type: str = Field(min_length=1)
     color: str = Field(min_length=1)
-    color_name: str | None = None
     # Kept deliberately untyped at the HTTP boundary so the queue service can
     # preserve its established 400 response for invalid values (rather than
     # coercing ``0``/``"false"`` to bool).  ``build_queue_filament_overrides``
-    # is the single validation point for this policy field.
+    # is the single validation point for this policy field. A missing flag means on.
     force_color_match: Any = None
     # Same policy as ``force_color_match``. When absent it defaults to on,
     # independently of the colour flag.
-    force_finish_match: Any = None
+    force_series_match: Any = None
     # A tray picked by hand (global tray ID). Always honoured when present; validated as a strict
     # integer by ``build_queue_filament_overrides``.
     pinned_tray_id: Any = None
@@ -46,7 +87,7 @@ class FilamentMatchSlot(BaseModel):
 
     slot_id: int = Field(gt=0)
     force_color_match: bool = True
-    force_finish_match: bool = True
+    force_series_match: bool = True
     # Global tray ID picked by hand; always honoured, same material family only. Strict like the
     # queue writes: a string, a bool or a negative number is a 422, not a silently different pick.
     pinned_tray_id: StrictInt | None = Field(default=None, ge=0)
@@ -70,7 +111,10 @@ class FilamentMatchRequest(BaseModel):
 
 class FilamentMatchTray(BaseModel):
     global_tray_id: int
-    label: str
+    label: str  # "{series} {colour name}", from services/filament_label.label_fields
+    series: str = ""
+    colour_name: str | None = None  # the series' own name for the colour; None when it has none
+    colour_name_reason: Literal["generic", "unknown_series", "not_listed"] | None = None
     color: str  # #RRGGBB, or #RRGGBBAA when the printer reports an alpha byte
     tray_info_idx: str
     extruder_id: int | None = None
@@ -79,6 +123,9 @@ class FilamentMatchTray(BaseModel):
 class FilamentMatchSlotResult(BaseModel):
     slot_id: int
     tray: FilamentMatchTray | None = None  # None when no tray passes the slot's checks
+    # The trays a manual pin may offer for this slot, from the matcher's pin rule: the slot's material
+    # family. The tray picker lists exactly these.
+    eligible_trays: list[FilamentMatchTray] = []
 
 
 class FilamentMatchResponse(BaseModel):
@@ -113,7 +160,7 @@ def _coerce_tristate(v: object) -> object:
 TriState = Annotated[Literal["off", "on", "auto"], BeforeValidator(_coerce_tristate)]
 
 
-class QueueVariantCreate(BaseModel):
+class QueueVariantCreate(RejectRemovedMatchFields):
     """One candidate file for a cross-model queue item (#671).
 
     Per-file rather than per-item because the settings genuinely differ between
@@ -127,20 +174,15 @@ class QueueVariantCreate(BaseModel):
     library_file_id: int
     target_model: str | None = None
     plate_id: int | None = None
-    ams_mapping: list[int] | None = None
     nozzle_mapping: list[int] | None = None
-    filament_overrides: list[dict] | None = None
+    filament_overrides: list[FilamentOverride] | None = None
 
 
-class PrintQueueItemCreate(BaseModel):
+class PrintQueueItemCreate(RejectRemovedMatchFields):
     printer_id: int | None = None  # None = unassigned, user assigns later
     target_model: str | None = None  # Target printer model (mutually exclusive with printer_id)
     target_location: str | None = None  # Target location filter (only used with target_model)
-    required_filament_types: list[str] | None = None  # Required filament types for model-based assignment
-    filament_overrides: list[FilamentOverride] | None = (
-        None  # Per-slot filament requirements and force-colour preferences
-    )
-    force_color_match: bool = True  # Safe default; false is an explicit global opt-out
+    filament_overrides: list[FilamentOverride] | None = None  # Per-slot filament settings (flags, manual tray pick)
     # Either archive_id OR library_file_id must be provided
     archive_id: int | None = None
     library_file_id: int | None = None
@@ -158,9 +200,6 @@ class PrintQueueItemCreate(BaseModel):
     # PrintModal already showed the deficit warning and the user confirmed,
     # so the scheduler does not re-flag this item on the next tick.
     skip_filament_check: bool = False
-    # AMS mapping: list of global tray IDs for each filament slot
-    # Format: [5, -1, 2, -1] where position = slot_id-1, value = global tray ID (-1 = unused)
-    ams_mapping: list[int] | None = None
     # Plate ID for multi-plate 3MF files (1-indexed, None = auto-detect/plate 1)
     plate_id: int | None = None
     # Print options. bed_levelling / flow_cali / nozzle_offset_cali are tri-state
@@ -196,14 +235,11 @@ class PrintQueueItemCreate(BaseModel):
         return self
 
 
-class PrintQueueItemUpdate(BaseModel):
+class PrintQueueItemUpdate(RejectRemovedMatchFields):
     printer_id: int | None = None
     target_model: str | None = None  # Target printer model (mutually exclusive with printer_id)
     target_location: str | None = None  # Target location filter (only used with target_model)
-    filament_overrides: list[FilamentOverride] | None = (
-        None  # Per-slot filament requirements and force-colour preferences
-    )
-    force_color_match: bool | None = None
+    filament_overrides: list[FilamentOverride] | None = None  # Per-slot filament settings (flags, manual tray pick)
     position: int | None = None
     scheduled_time: datetime | None = None
     require_previous_success: bool | None = None
@@ -215,7 +251,6 @@ class PrintQueueItemUpdate(BaseModel):
     heat_soak_temperature: int = Field(default=60, ge=30, le=60, strict=True)
     heat_soak_minutes: int = Field(default=30, ge=1, le=120, strict=True)
     wait_for_drying_complete: bool | None = None
-    ams_mapping: list[int] | None = None
     plate_id: int | None = None
     # Print options
     bed_levelling: TriState | None = None
@@ -247,9 +282,7 @@ class PrintQueueItemResponse(BaseModel):
     printer_id: int | None  # None = unassigned
     target_model: str | None = None  # Target printer model for model-based assignment
     target_location: str | None = None  # Target location filter for model-based assignment
-    required_filament_types: list[str] | None = None  # Required filament types for model-based assignment
-    filament_overrides: list[dict] | None = None  # Per-slot filament requirements and force-colour preferences
-    force_color_match: bool = True  # Fail closed when requested metadata cannot be established
+    filament_overrides: list[dict] | None = None  # Per-slot filament settings (flags, manual tray pick)
     waiting_reason: str | None = None  # Why a model-based job hasn't started yet
     # False while the wait clears by itself (printer busy, upload slot, AMS
     # drying), so the queue only highlights jobs a person has to act on. Set
@@ -275,7 +308,6 @@ class PrintQueueItemResponse(BaseModel):
     # User has acknowledged "Print Anyway" — scheduler skips the deficit check
     # for this item (#1698-followup).
     skip_filament_check: bool = False
-    ams_mapping: list[int] | None = None
     plate_id: int | None = None  # Plate ID for multi-plate 3MF files
     # Print options
     bed_levelling: TriState = "auto"

@@ -217,6 +217,8 @@ export const handlers = [
   // ========================================================================
 
   http.get('/api/v1/printers/queue-work', () => HttpResponse.json({})),
+  // Filament match preview: nothing matched unless a test supplies its own.
+  http.post('/api/v1/queue/filament-match', () => HttpResponse.json({ slots: [], ams_mapping: null })),
 
   http.get('/api/v1/printers/', () => {
     return HttpResponse.json(mockPrinters);

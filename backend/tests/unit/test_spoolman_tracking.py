@@ -183,12 +183,12 @@ class TestStorePrintData:
     """Tests for store_print_data()."""
 
     @pytest.mark.asyncio
-    async def test_prefers_explicit_ams_mapping_over_queue_mapping(self):
+    async def test_stores_the_explicit_ams_mapping(self):
         db = AsyncMock()
         # store_print_data now queries the queue item unconditionally (to pick up
         # plate_id for multi-plate 3MFs, #1697), then deletes any stale spoolman
         # row before inserting the new one. Two execute calls in that order.
-        queue_item = SimpleNamespace(ams_mapping=json.dumps([2, -1, -1, -1]), plate_id=None)
+        queue_item = SimpleNamespace(plate_id=None)
         queue_result = MagicMock()
         queue_result.scalar_one_or_none.return_value = queue_item
         delete_result = MagicMock()
@@ -234,7 +234,7 @@ class TestStorePrintData:
     async def test_passes_queue_plate_id_to_3mf_extract(self):
         """Multi-plate 3MFs queued for one plate must only count that plate's filament (#1697)."""
         db = AsyncMock()
-        queue_item = SimpleNamespace(ams_mapping=None, plate_id=2)
+        queue_item = SimpleNamespace(plate_id=2)
         queue_result = MagicMock()
         queue_result.scalar_one_or_none.return_value = queue_item
         delete_result = MagicMock()

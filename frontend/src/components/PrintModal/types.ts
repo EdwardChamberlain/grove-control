@@ -1,5 +1,6 @@
-import type { PrintQueueItem, Printer, CalibrationMode } from '../../api/client';
+import type { PrintQueueItem, Printer, CalibrationMode, ColourNameReason } from '../../api/client';
 import type { VariantCandidate } from './VariantCandidates';
+import type { MatchedTray, SlotChecksValue } from '../../hooks/useFilamentMatch';
 
 export type { CalibrationMode };
 export type { VariantCandidate };
@@ -222,9 +223,15 @@ export interface FilamentReqsData {
     used_meters: number;
     nozzle_id?: number;
     /** Bambu SKU code from the 3MF (e.g. `GFA01` = Bambu PLA Matte, `P4d64437`
-     *  = user custom). Used to resolve the "original" filament label in
-     *  FilamentOverride against the builtin + cloud user-preset maps. #1718. */
+     *  = user custom). */
     tray_info_idx?: string;
+    /** Display name "{series name} {colour name}" from the shared label resolver, e.g. "Bambu PLA Matte Ivory White". */
+    label?: string;
+    /** The series part of the label, e.g. "Bambu PLA Matte". */
+    series?: string;
+    /** The colour part of the label, e.g. "Ivory White". */
+    colour_name?: string | null;
+    colour_name_reason?: ColourNameReason | null;
   }>;
 }
 
@@ -239,10 +246,15 @@ export interface FilamentMappingProps {
   onManualMappingChange: (mappings: Record<number, number>) => void;
   currencySymbol: string;
   defaultCostPerKg: number;
-  /** Whether the selected filament colour must match exactly. */
-  forceColorMatch?: boolean;
-  /** Updates the job-level colour matching requirement. */
-  onForceColorMatchChange?: (enabled: boolean) => void;
+  /** Which checks a slot has on (a manual pick skips both). */
+  slotChecks: (slotId: number) => SlotChecksValue;
+  onSlotChecksChange: (slotId: number, change: Partial<SlotChecksValue>) => void;
+  /** The tray the backend matcher picks for each slot, null when none passes. */
+  trayBySlot: Map<number, MatchedTray | null>;
+  /** The trays a manual pick may offer for each slot, by the matcher's pin rule: the picker lists exactly these. */
+  eligibleBySlot: Map<number, MatchedTray[]>;
+  /** The backend preview failed; the panel says matching is unavailable. */
+  matchError?: boolean;
 }
 
 /**

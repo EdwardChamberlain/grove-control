@@ -31,7 +31,7 @@ async def _run_with_backup(backup_state, prefer_lowest_setting):
     """Drive ``match_job`` past the gate point and return whether the matcher was
     handed a prefer-lowest ordering."""
     db = MagicMock()
-    slots = [JobSlot(slot_id=1, type="PLA", color="#000000", match_finish=False)]
+    slots = [JobSlot(slot_id=1, type="PLA", color="#000000", match_series=False)]
     loaded = [
         {
             "ams_id": 0,

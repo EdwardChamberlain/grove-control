@@ -75,8 +75,8 @@ def test_printer_without_reported_nozzles_passes(status):
 # ---------------------------------------------------------------------------
 
 PLA_TRAY = {"id": 0, "tray_type": "PLA", "tray_color": "FF0000FF", "tray_info_idx": "GFA00"}
-SLOT = JobSlot(slot_id=1, type="PLA", match_finish=False, match_colour=False)
-PETG_SLOT = JobSlot(slot_id=1, type="PETG", match_finish=False, match_colour=False)
+SLOT = JobSlot(slot_id=1, type="PLA", match_series=False, match_colour=False)
+PETG_SLOT = JobSlot(slot_id=1, type="PETG", match_series=False, match_colour=False)
 NOZZLE = "Nozzle not available: 0.6 mm"
 MATERIAL = "Material not available: PETG"
 

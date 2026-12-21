@@ -27,7 +27,7 @@ from backend.app.services.print_scheduler import (
 
 NOZZLE_HOLD = "Nozzle not available: 0.4 mm"
 # Any PLA tray satisfies this slot, so the material check never interferes with the nozzle.
-SLOT = JobSlot(slot_id=1, type="PLA", match_finish=False, match_colour=False)
+SLOT = JobSlot(slot_id=1, type="PLA", match_series=False, match_colour=False)
 
 
 def _status(*diameters: str, rack=None):
@@ -68,7 +68,6 @@ async def _seed(session_maker, sliced_nozzle, *, waiting_reason=None, target_mod
             archive_id=archive.id,
             position=1,
             status="pending",
-            force_color_match=False,
             waiting_reason=waiting_reason,
         )
         db.add(item)
@@ -358,7 +357,6 @@ async def test_fit_hold_after_heat_soak_is_a_plain_hold_end_to_end(test_engine, 
                 position=1,
                 status="dispatching",
                 chamber_heat_soak=True,
-                force_color_match=False,
                 preheat_owner=scheduler._heat_soak.owner,
             )
         )

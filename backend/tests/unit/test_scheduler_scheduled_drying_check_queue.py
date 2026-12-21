@@ -83,10 +83,6 @@ async def _add_print_item(ctx, *, sliced_for_model="P2S"):
                 position=1,
                 printer_id=1,
                 library_file_id=lib.id,
-                # Keep this feature's queue-pass assertions focused on
-                # scheduled drying rather than the separate safe-default
-                # filament metadata gate.
-                force_color_match=False,
             )
         )
         await db.commit()

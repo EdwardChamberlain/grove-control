@@ -45,7 +45,7 @@ from backend.app.schemas.spool import (
     normalize_extra_colors,
 )
 from backend.app.schemas.spool_usage import SpoolUsageHistoryResponse
-from backend.app.services.filament_label import choose_color_name, load_color_candidates
+from backend.app.services.color_catalog_lookup import choose_color_name, load_color_candidates
 from backend.app.services.location_service import (
     DUPLICATE_LOCATION_NAME,
     assign_location_name,
