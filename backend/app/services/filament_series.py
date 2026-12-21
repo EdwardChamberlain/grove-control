@@ -5,9 +5,9 @@ validation only: matching never reads this. A series is offered only for the mat
 sliced for, since an override cannot change the family (``build_queue_filament_overrides``).
 
 - brand: the first word of the series name; "Bambu" is shown as "Bambu Lab".
-- family: the first all-capitals word after the brand ("PLA" in "Bambu PLA Matte" and in "Overture Matte PLA",
-  "PA6-CF"), without a trailing "+"; else the first word after the brand.
-- short name: the series name without brand and family word ("Matte"), or what is left when the family word
+- family: the printer material the series name stands for (``printer_filament_type``), so a filled or foamed
+  variant is a family of its own ("Bambu PLA Aero" is "PLA-AERO", not "PLA").
+- short name: the series name without brand and material word (the first all-capitals word, else the first) ("Matte"), or what is left when the family word
   carries more than the family ("PLA+"), or the family itself when nothing is left.
 - support materials ("Bambu Support For PLA") are not offered: they are not what a job prints with.
 - colours: rows with a six-digit colour. A row whose first colour is clear (alpha ``00``) is left out,
@@ -21,7 +21,7 @@ from functools import lru_cache
 from typing import Any
 
 from backend.app.utils import filament_data
-from backend.app.utils.filament_types import canonical_filament_type
+from backend.app.utils.filament_types import canonical_filament_type, printer_filament_type
 
 _BRANDS = {"Bambu": "Bambu Lab"}
 _CLEAR_ALPHA = "00"
@@ -52,10 +52,11 @@ def _all_series() -> tuple[dict[str, Any], ...]:
             continue  # a preset with no colour rows (the Generic ones) has nothing to choose
         brand_word, rest = words[0], words[1:]
         word = next((w for w in rest if _MATERIAL_WORD.match(w)), rest[0])
-        family = word.rstrip("+")
+        material_word = word.rstrip("+")
+        family = printer_filament_type(name)
         others = [w for w in rest if w is not word]
-        short = " ".join(others) if others and word == family else " ".join(rest)
-        short = short or family
+        short = " ".join(others) if others and word == material_word else " ".join(rest)
+        short = short or material_word
         out.append(
             {
                 "brand": _BRANDS.get(brand_word, brand_word),

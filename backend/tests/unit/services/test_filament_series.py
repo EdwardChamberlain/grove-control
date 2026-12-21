@@ -47,3 +47,10 @@ def test_support_materials_and_series_without_colours_are_not_offered():
 def test_an_unknown_series_or_material_gives_nothing():
     assert find_series("GFX99") is None
     assert list_series("NOPE") == []
+
+
+def test_a_foamed_variant_is_not_the_plain_material():
+    assert find_series("GFA11")["family"] == "PLA-AERO"
+    assert "GFA11" not in {s["series_id"] for s in list_series("PLA")}
+    assert [s["series_id"] for s in list_series("PLA-AERO")] == ["GFA11"]
+    assert find_series("GFB02")["family"] == "ASA-AERO"

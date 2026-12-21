@@ -311,7 +311,15 @@ export function FilamentPicker({ value, slotType, ariaLabel, loaded, series, ser
       event.stopPropagation();
       closePicker(true);
     } else if (event.key === 'Tab') {
-      setOpen(false);
+      // Tab moves between the popover's own controls; leaving either end closes it.
+      const controls = Array.from(
+        event.currentTarget.querySelectorAll<HTMLElement>('input, button:not([tabindex="-1"])'),
+      );
+      const edge = event.shiftKey ? controls[0] : controls[controls.length - 1];
+      if (document.activeElement === edge) {
+        event.preventDefault();
+        closePicker(true);
+      }
     }
   };
 

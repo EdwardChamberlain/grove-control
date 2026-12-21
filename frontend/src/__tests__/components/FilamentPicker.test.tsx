@@ -262,6 +262,21 @@ describe('FilamentPicker', () => {
   });
 
   describe('custom colour', () => {
+    it('can be reached with Tab, and Tab past it closes the picker', () => {
+      render(<Picker />);
+      open();
+      const custom = screen.getByRole('button', { name: /Custom PLA colour/ });
+
+      search().focus();
+      expect(fireEvent.keyDown(search(), { key: 'Tab' })).toBe(true); // the browser moves the focus on
+      expect(screen.getByRole('listbox')).toBeInTheDocument();
+
+      custom.focus();
+      fireEvent.keyDown(custom, { key: 'Tab' });
+      expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Filament to use for PLA' })).toHaveFocus();
+    });
+
     it('reports the slot material with the hex, and no series', () => {
       render(<Picker />);
       open();
