@@ -44,6 +44,8 @@ export interface PrinterMappingResult {
   loadedFilaments: LoadedFilament[];
   /** The tray the backend matcher picks for each slot, with manual picks applied */
   trayBySlot: Map<number, MatchedTray | null>;
+  /** The trays a manual pick may offer for each slot, by the matcher's pin rule */
+  eligibleBySlot: Map<number, MatchedTray[]>;
   /** Final AMS mapping (considering manual overrides) */
   /** The backend preview failed, so nothing is known about the match */
   matchError: boolean;
@@ -144,6 +146,7 @@ export function useMultiPrinterFilamentMapping(
       isLoading: (statusQueries[index]?.isLoading ?? false) || match.isLoading,
       loadedFilaments: input.loadedFilaments,
       trayBySlot: match.trayBySlot,
+      eligibleBySlot: match.eligibleBySlot,
       matchError: match.isError,
       matchStatus: matchedSlots === reqs.length ? 'full' : 'missing',
       matchedSlots,

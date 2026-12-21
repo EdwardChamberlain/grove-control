@@ -383,6 +383,86 @@ class TestPreviewParity:
         ]
 
 
+class TestPreviewSnapshot:
+    @pytest.mark.asyncio
+    async def test_matches_and_eligible_lists_come_from_one_status_snapshot(self, printer, db_session):
+        first = _status(_tray(0, color=RED), _tray(1, color=GREEN))
+        second = _status(_tray(0, "PETG", color=RED))
+        snapshots = iter([first, second, second, second])
+        printer.status = None
+        requirements = [{"slot_id": 1, "type": "PLA", "color": "#FF0000", "tray_info_idx": "GFA00"}]
+        with (
+            patch.object(svc.printer_manager, "get_status", side_effect=lambda _pid: next(snapshots)) as get_status,
+            patch.object(svc, "job_requirements", return_value=requirements),
+        ):
+            preview = await preview_match(
+                db_session, 1, archive_id=1, library_file_id=None, plate_id=None, slot_settings=[]
+            )
+
+        # The status changed after the first read; the preview used only that first read.
+        assert get_status.call_count == 1
+        assert [m.tray["global_tray_id"] for m in preview] == [0]
+        assert [t["global_tray_id"] for t in preview.eligible[1]] == [0, 1]
+
+    @pytest.mark.asyncio
+    async def test_no_status_means_no_preview(self, printer, db_session):
+        printer.status = None
+        requirements = [{"slot_id": 1, "type": "PLA", "color": "#FF0000", "tray_info_idx": "GFA00"}]
+        with patch.object(svc, "job_requirements", return_value=requirements):
+            assert (
+                await preview_match(db_session, 1, archive_id=1, library_file_id=None, plate_id=None, slot_settings=[])
+                is None
+            )
+
+
+class TestPreviewUnknownSlots:
+    @pytest.mark.asyncio
+    async def test_a_slot_the_file_lacks_is_rejected(self, printer, db_session):
+        printer.status = _status(_tray(0, color=RED))
+        requirements = [{"slot_id": 1, "type": "PLA", "color": "#FF0000", "tray_info_idx": "GFA00"}]
+        with (
+            patch.object(svc, "job_requirements", return_value=requirements),
+            pytest.raises(svc.UnknownSlotsError) as raised,
+        ):
+            await preview_match(
+                db_session,
+                1,
+                archive_id=1,
+                library_file_id=None,
+                plate_id=None,
+                slot_settings=[{"slot_id": 1}, {"slot_id": 4}],
+            )
+        assert raised.value.slot_ids == [4]
+        assert str(raised.value) == "Slot IDs not in the file: 4"
+
+    @pytest.mark.asyncio
+    async def test_the_message_names_the_plate_when_one_is_selected(self, printer, db_session):
+        printer.status = _status(_tray(0, color=RED))
+        requirements = [{"slot_id": 1, "type": "PLA", "color": "#FF0000", "tray_info_idx": "GFA00"}]
+        with (
+            patch.object(svc, "job_requirements", return_value=requirements),
+            pytest.raises(svc.UnknownSlotsError) as raised,
+        ):
+            await preview_match(
+                db_session,
+                1,
+                archive_id=1,
+                library_file_id=None,
+                plate_id=2,
+                slot_settings=[{"slot_id": 3}],
+            )
+        assert str(raised.value) == "Slot IDs not on plate 2: 3"
+
+    @pytest.mark.asyncio
+    async def test_an_unreadable_file_cannot_be_checked_so_nothing_is_rejected(self, printer, db_session):
+        printer.status = _status(_tray(0, color=RED))
+        with patch.object(svc, "job_requirements", return_value=None):
+            preview = await preview_match(
+                db_session, 1, archive_id=1, library_file_id=None, plate_id=None, slot_settings=[{"slot_id": 4}]
+            )
+        assert [m.slot.slot_id for m in preview] == [4]
+
+
 class TestNoSlotsReasons:
     """A job without material information is never valid: the hold text says which kind."""
 
@@ -408,3 +488,64 @@ class TestNoSlotsReasons:
         assert is_fit_reason(NO_FILAMENT_INFO)
         assert is_fit_reason(REQUIREMENTS_UNAVAILABLE)
         assert is_fit_reason(PRINTER_STATUS_UNAVAILABLE)
+
+
+class TestNozzleTelemetryHelpers:
+    """H2 hotend telemetry: which nozzles are mounted and how ids are indexed."""
+
+    def test_missing_entry_is_treated_as_mounted(self):
+        assert svc._nozzle_is_mounted(None) is True
+
+    def test_only_na_serial_with_no_temperature_rating_is_parked(self):
+        assert svc._nozzle_is_mounted({"serial_number": "N/A", "max_temp": 0}) is False
+        assert svc._nozzle_is_mounted({"serial_number": " n/a ", "max_temp": "0"}) is False
+
+    @pytest.mark.parametrize(
+        "entry",
+        [
+            {"serial_number": "ABC123", "max_temp": 0},
+            {"serial_number": "N/A", "max_temp": 300},
+            {"serial_number": "N/A", "max_temp": "unknown"},
+            {"serial_number": None, "max_temp": None},
+        ],
+    )
+    def test_incomplete_or_rated_telemetry_stays_fail_safe(self, entry):
+        assert svc._nozzle_is_mounted(entry) is True
+
+    def test_nozzle_rack_is_indexed_by_integer_id_skipping_junk(self):
+        status = SimpleNamespace(
+            nozzle_rack=["junk", {"id": "x"}, {"id": None}, {"id": "1", "diameter": 0.4}, {"id": 0}]
+        )
+        assert svc._nozzle_info_by_id(status) == {1: {"id": "1", "diameter": 0.4}, 0: {"id": 0}}
+
+    def test_status_without_a_rack_gives_an_empty_index(self):
+        assert svc._nozzle_info_by_id(SimpleNamespace()) == {}
+        assert svc._nozzle_info_by_id(SimpleNamespace(nozzle_rack=None)) == {}
+
+
+class TestSpoolmanModeProbe:
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(("value", "expected"), [("true", True), ("TRUE", True), ("false", False), (None, False)])
+    async def test_reads_the_setting(self, value, expected):
+        async def fake(db, key):
+            assert key == "spoolman_enabled"
+            return value
+
+        with patch("backend.app.api.routes.settings.get_setting", fake):
+            assert await svc._is_spoolman_mode(None) is expected
+
+    @pytest.mark.asyncio
+    async def test_a_failing_lookup_means_not_spoolman(self):
+        async def boom(db, key):
+            raise RuntimeError("db down")
+
+        with patch("backend.app.api.routes.settings.get_setting", boom):
+            assert await svc._is_spoolman_mode(None) is False
+
+
+class TestParseNozzleDiameter:
+    @pytest.mark.parametrize(
+        ("raw", "expected"), [("0.4", 0.4), (0.6, 0.6), (0, None), (-1, None), ("x", None), (None, None)]
+    )
+    def test_only_positive_numbers_count(self, raw, expected):
+        assert svc.parse_nozzle_diameter(raw) == expected

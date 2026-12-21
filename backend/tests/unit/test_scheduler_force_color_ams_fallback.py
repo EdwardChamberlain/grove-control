@@ -8,7 +8,7 @@ so a slot only matches there when its finish check is off.
 Related issue: #1436
 """
 
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, Mock, patch
 
 import pytest
 
@@ -43,7 +43,7 @@ async def _match(status, item):
         patch.object(filament_match_service, "printer_manager") as pm,
         patch.object(filament_match_service, "job_requirements", new=AsyncMock(return_value=None)),
         patch.object(filament_match_service, "_prefer_lowest_enabled", new=AsyncMock(return_value=False)),
-        patch.object(filament_match_service, "fit_reason", new=AsyncMock(return_value="held")),
+        patch.object(filament_match_service, "fit_reason", new=Mock(return_value="held")),
     ):
         pm.get_status.return_value = status
         slots = await job_slots(

@@ -3,8 +3,9 @@
  * and Match Colour checkboxes, manual picks, the L/R nozzle badge, and the
  * Filament Track Switch (FTS) handling (#1162).
  *
- * Which tray a slot gets is decided by the backend matcher; the component is
- * handed the result (`trayBySlot`), so these tests do not match anything.
+ * Which tray a slot gets, and which trays a manual pick may offer, are decided
+ * by the backend matcher; the component is handed both (`trayBySlot` and
+ * `eligibleBySlot`), so these tests do not match or compare anything.
  *
  * The FTS accessory routes any AMS slot to either extruder dynamically. When
  * present (printer status `fila_switch.installed === true`), the per-extruder
@@ -59,6 +60,17 @@ afterEach(() => {
 });
 
 
+const petgTray: MatchedTray = {
+  global_tray_id: 1,
+  label: 'Bambu PETG Basic Lime',
+  series: 'Bambu PETG Basic',
+  colour_name: 'Lime',
+  colour_name_reason: null,
+  color: '#00FF00',
+  tray_info_idx: 'GFG00',
+  extruder_id: null,
+};
+
 type Props = React.ComponentProps<typeof FilamentMapping>;
 
 function renderMapping(overrides: Partial<Props> = {}) {
@@ -72,6 +84,8 @@ function renderMapping(overrides: Partial<Props> = {}) {
     slotChecks: () => ({ series: true, color: true }),
     onSlotChecksChange,
     trayBySlot: new Map(),
+    // What the backend offers for a pin: the PETG tray, not the PLA one also loaded.
+    eligibleBySlot: new Map([[1, [petgTray]]]),
     currencySymbol: '$',
     defaultCostPerKg: 0,
     defaultExpanded: true,
@@ -86,14 +100,6 @@ function useStatus(overrides: Partial<PrinterStatus> = {}) {
     http.get('/api/v1/printers/:id/status', () => HttpResponse.json(createStatus(overrides))),
   );
 }
-
-const petgTray: MatchedTray = {
-  global_tray_id: 1,
-  label: 'PETG Basic Green',
-  color: '#00FF00',
-  tray_info_idx: 'GFG00',
-  extruder_id: null,
-};
 
 afterEach(() => {
   cleanup();
@@ -168,6 +174,16 @@ describe('FilamentMapping — table', () => {
     expect(screen.queryByText(/Match Finish/)).not.toBeInTheDocument();
   });
 
+  it('explains Match Colour on its column and checkbox', async () => {
+    useStatus({ fila_switch: null });
+    renderMapping();
+
+    const tooltip = 'Same colour: the first six hex digits (RRGGBB) must be identical, and transparent filament only matches transparent. Turn off to accept any colour.';
+    const header = await screen.findByRole('columnheader', { name: 'Match Colour' });
+    expect(header).toHaveAttribute('title', tooltip);
+    expect(screen.getByRole('checkbox', { name: 'Match Colour: PETG' })).toHaveAttribute('title', tooltip);
+  });
+
   it('shows a long series and colour name whole, beside the nozzle badge', async () => {
     useStatus({ fila_switch: null });
     renderMapping({
@@ -223,20 +239,56 @@ describe('FilamentMapping — table', () => {
     expect(second.onManualMappingChange).toHaveBeenCalledWith({});
   });
 
-  it('lists loaded trays by the printer label', async () => {
-    useStatus({
-      fila_switch: null,
-      ams: [{
-        id: 0,
-        tray: [
-          { id: 0, tray_type: 'PETG', tray_color: '00FF00', tray_info_idx: 'GFG00', label: 'PETG Basic Green' },
-        ],
-      }],
-    } as Partial<PrinterStatus>);
+  it('lists the eligible trays by the position and the label the backend named', async () => {
+    useStatus({ fila_switch: null });
     renderMapping();
 
     fireEvent.click(await screen.findByRole('combobox'));
-    expect(await screen.findByRole('option', { name: /PETG Basic Green/ })).toBeInTheDocument();
+    expect(await screen.findByRole('option', { name: 'A2: Bambu PETG Basic Lime' })).toBeInTheDocument();
+  });
+
+  it('lists nothing but the eligible trays, whatever else is loaded', async () => {
+    useStatus({ fila_switch: null });
+    renderMapping({ eligibleBySlot: new Map([[1, []]]) });
+
+    // Nothing to pick, so the picker is disabled (as the model-based override picker is) rather than silently empty.
+    const combobox = await screen.findByRole('combobox');
+    expect(combobox).toBeDisabled();
+    expect(Array.from(combobox.querySelectorAll('option')).map((o) => o.textContent)).toEqual(['Use Sliced Filament']);
+  });
+
+  it('keeps a manual pick clearable when the backend later lists no tray', async () => {
+    useStatus({ fila_switch: null });
+    renderMapping({ eligibleBySlot: new Map([[1, []]]), manualMappings: { 1: 1 } });
+
+    expect(await screen.findByRole('combobox')).toBeEnabled();
+  });
+
+  it('keeps a pinned tray as the selected option when the eligible list is cleared', async () => {
+    useStatus({ fila_switch: null });
+    renderMapping({ eligibleBySlot: new Map([[1, []]]), manualMappings: { 1: 1 } });
+
+    const combobox = await screen.findByRole('combobox');
+    const options = Array.from(combobox.querySelectorAll('option'));
+    expect(options.map((o) => o.getAttribute('value'))).toEqual(['', '1']);
+    expect((combobox as HTMLSelectElement).value).toBe('1');
+  });
+
+  it('does not list the pinned tray twice when it is eligible', async () => {
+    useStatus({ fila_switch: null });
+    renderMapping({ manualMappings: { 1: 1 } });
+
+    const combobox = await screen.findByRole('combobox');
+    expect(Array.from(combobox.querySelectorAll('option')).map((o) => o.getAttribute('value'))).toEqual(['', '1']);
+    expect((combobox as HTMLSelectElement).value).toBe('1');
+  });
+
+  it('keeps the pin picker to the eligible list of its own slot', async () => {
+    useStatus({ fila_switch: null });
+    renderMapping({ eligibleBySlot: new Map([[2, [petgTray]]]) });
+
+    fireEvent.click(await screen.findByRole('combobox'));
+    expect(screen.queryByRole('option', { name: /Bambu PETG/ })).not.toBeInTheDocument();
   });
 
   it('prices the tray the matcher chose', async () => {
@@ -354,8 +406,8 @@ describe('FilamentMapping — FTS routing', () => {
     });
     renderMapping();
 
-    // PETG remains available despite the route, while unrelated PLA must not
-    // be offered as an unsafe manual override.
+    // The tray the backend offers stays available despite the route, while the
+    // PLA tray it left out is not offered as an unsafe manual override.
     const combobox = await screen.findByRole('combobox');
     await waitFor(() => expect(combobox).toHaveTextContent(/Use Sliced Filament/));
     fireEvent.click(combobox);
@@ -369,7 +421,7 @@ describe('FilamentMapping — FTS routing', () => {
   });
 
   it('offers cross-extruder slots in the dropdown without FTS (#1722)', async () => {
-    // The dropdown shows every same-material loaded slot regardless of which
+    // The dropdown shows every tray the backend offers regardless of which
     // extruder it is wired to: the user may have loaded the filament on the
     // other side on purpose, and the printer accepts or rejects the mapping.
     useStatus({ fila_switch: null, ams_extruder_map: { '0': 0 } });  // AMS 0 → right nozzle
