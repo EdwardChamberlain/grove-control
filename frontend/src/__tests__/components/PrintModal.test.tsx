@@ -700,6 +700,47 @@ describe('PrintModal', () => {
       expect(sent).not.toHaveProperty('tray_info_idx');
     });
 
+    it.each([
+      ['on', true, true],
+      ['off', false, false],
+    ])('keeps Match Series %s for a stored override without a series when saved', async (_name, stored, sent) => {
+      let capturedBody = null as Record<string, unknown> | null;
+      server.use(
+        http.get('/api/v1/archives/:id/filament-requirements', () => HttpResponse.json({
+          filaments: [{ slot_id: 1, type: 'PLA', color: '#FF0000', tray_info_idx: 'GFA00', used_grams: 10, used_meters: 3 }],
+        })),
+        http.patch('/api/v1/queue/:id', async ({ request }) => {
+          capturedBody = await request.json() as Record<string, unknown>;
+          return HttpResponse.json({ id: 1, status: 'pending' });
+        }),
+      );
+      const user = userEvent.setup();
+
+      render(
+        <PrintModal
+          mode="edit-queue-item"
+          archiveId={1}
+          archiveName="Benchy"
+          queueItem={createMockQueueItem({
+            printer_id: null,
+            target_model: 'A1M',
+            filament_overrides: [{ slot_id: 1, type: 'PLA', color: '#00FF00', force_series_match: stored }],
+          })}
+          onClose={mockOnClose}
+        />,
+      );
+
+      await user.click(await screen.findByRole('button', { name: 'Filament Requirements' }));
+      await screen.findByRole('button', { name: /Filament to use for PLA/i });
+      expect(screen.queryByText('Any series') === null).toBe(stored);
+      await user.click(screen.getByRole('button', { name: /save/i }));
+
+      await waitFor(() => expect(capturedBody).not.toBeNull());
+      expect(capturedBody?.filament_overrides).toEqual([
+        expect.objectContaining({ slot_id: 1, color: '#00FF00', force_series_match: sent }),
+      ]);
+    });
+
     it('keeps the series ID of a stored model override when the job is edited and saved', async () => {
       let capturedBody = null as Record<string, unknown> | null;
       server.use(

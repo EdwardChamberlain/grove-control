@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { api } from '../../api/client';
 import type { AvailableFilament } from '../../api/client';
 import type { SlotChecksValue } from '../../hooks/useFilamentMatch';
-import { chosenFilament } from './chosenFilament';
+import { chosenFilament, selectionLacksSeries } from './chosenFilament';
 import { FilamentPicker } from './FilamentPicker';
 import type { FilamentChoice } from './FilamentPicker';
 import { FilamentSlotsTable } from './FilamentSlotsTable';
@@ -67,8 +67,7 @@ export function FilamentOverride({
 
   const hasNoSeries = (slotId: number) => {
     const req = filaments.find((f) => f.slot_id === slotId);
-    const chosen = req && chosenFilament(req, overrides[slotId]);
-    return !!chosen && !chosen.tray_info_idx;
+    return !!req && selectionLacksSeries(req, overrides[slotId]);
   };
 
   const handleChange = (slotId: number, choice: FilamentChoice | null) => {

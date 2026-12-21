@@ -10,6 +10,8 @@ export interface FilamentChoice {
   type: string;
   color: string;
   tray_info_idx?: string;
+  /** Set on a stored setting that was saved with Match Series off. */
+  storedSeriesOff?: boolean;
 }
 
 interface FilamentPickerProps {
@@ -127,7 +129,10 @@ export function FilamentPicker({ value, slotType, ariaLabel, loaded, series, ser
           out.push({ kind: 'more', count: catalogueHits.length - SEARCH_LIMIT });
         }
       }
-      if (loadedHits.length === 0 && catalogueHits.length === 0) {
+      // A catalogue that is loading or failed has not been searched, so say that, not "no match".
+      if (catalogueStatus.length > 0) {
+        out.push(catalogueHeading, ...catalogueStatus);
+      } else if (loadedHits.length === 0 && catalogueHits.length === 0) {
         out.push({ kind: 'status', text: t('printModal.filamentPickerNoMatch', { query: query.trim() }) });
       }
       return out;

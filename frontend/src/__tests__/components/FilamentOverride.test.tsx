@@ -315,7 +315,7 @@ describe('FilamentOverride', () => {
 
   describe('a selection without a series', () => {
     const open = () => fireEvent.click(screen.getAllByRole('button', { name: /Filament to use for/i })[0]);
-    const view = (override: { type: string; color: string; tray_info_idx?: string }) => {
+    const view = (override: { type: string; color: string; tray_info_idx?: string; storedSeriesOff?: boolean }) => {
       const onSlotChecksChange = vi.fn();
       render(
         <FilamentOverride
@@ -331,7 +331,7 @@ describe('FilamentOverride', () => {
     };
 
     it('shows Any series instead of the Match Series check', () => {
-      view({ type: 'PLA', color: '#123456' });
+      view({ type: 'PLA', color: '#123456', tray_info_idx: '' });
 
       expect(screen.getByText('Any series')).toBeInTheDocument();
       expect(screen.queryByRole('checkbox', { name: /Match Series/i })).not.toBeInTheDocument();
@@ -339,7 +339,7 @@ describe('FilamentOverride', () => {
     });
 
     it('turns Match Series on again when the sliced filament is chosen', () => {
-      const onSlotChecksChange = view({ type: 'PLA', color: '#123456' });
+      const onSlotChecksChange = view({ type: 'PLA', color: '#123456', tray_info_idx: '' });
 
       open();
       fireEvent.click(screen.getByRole('option', { name: 'Use Sliced Filament' }));

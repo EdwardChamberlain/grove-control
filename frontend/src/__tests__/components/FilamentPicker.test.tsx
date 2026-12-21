@@ -290,6 +290,19 @@ describe('FilamentPicker', () => {
   });
 
   describe('the catalogue', () => {
+    it.each([
+      ['loading', { series: undefined }, 'Loading the catalogue…'],
+      ['failed', { series: undefined, seriesError: true }, 'Could not load the filament catalogue.'],
+    ])('does not report no match while the catalogue is %s', (_name, props, message) => {
+      render(<Picker {...props} />);
+      open();
+
+      fireEvent.change(search(), { target: { value: 'matte red' } });
+
+      expect(screen.getByText(message)).toBeInTheDocument();
+      expect(screen.queryByText(/No catalogue match/)).not.toBeInTheDocument();
+    });
+
     it('says it is loading, while loaded filaments stay available', () => {
       render(<Picker series={undefined} />);
       open();
