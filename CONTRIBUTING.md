@@ -72,7 +72,7 @@ Prefer the smallest useful version. New functionality should have a clear user b
 ### Prerequisites
 
 - Python 3.11+
-- Node.js 22+
+- Node.js 22.22+
 - npm
 
 ### Quick setup
