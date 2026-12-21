@@ -27,7 +27,7 @@ from backend.app.services.print_scheduler import (
 
 NOZZLE_HOLD = "Nozzle not available: 0.4 mm"
 # Any PLA tray satisfies this slot, so the material check never interferes with the nozzle.
-SLOT = JobSlot(slot_id=1, type="PLA", match_finish=False, match_colour=False)
+SLOT = JobSlot(slot_id=1, type="PLA", match_series=False, match_colour=False)
 
 
 def _status(*diameters: str, rack=None):

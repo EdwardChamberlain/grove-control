@@ -1,4 +1,5 @@
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator
 
@@ -198,7 +199,12 @@ class AMSTray(BaseModel):
     drying_temp: int | None = None  # RFID-recommended drying temp
     drying_time: int | None = None  # RFID-recommended drying time (hours)
     state: int | None = None  # AMS tray state: 9=empty, 10=spool present not loaded, 11=loaded
-    label: str = ""  # Display name "{family} {finish} {colour}", e.g. "PLA Matte Ivory White"
+    label: str = ""  # Display name "{series name} {colour name}", e.g. "Bambu PLA Matte Ivory White"
+    series: str = ""  # Series name alone, e.g. "Bambu PLA Matte"; "" for an empty tray
+    colour_name: str | None = None  # The series' own name for the colour ("Ivory White"); None when it has none
+    # Why colour_name is None: "generic" (series has no colour names), "unknown_series" (ID not in our
+    # table) or "not_listed" (the series does not list this colour); None when named or no colour
+    colour_name_reason: Literal["generic", "unknown_series", "not_listed"] | None = None
 
 
 class AMSUnit(BaseModel):

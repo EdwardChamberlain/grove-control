@@ -740,14 +740,14 @@ class TestLibraryAddToQueueAPI:
         item = await db_session.get(PrintQueueItem, queue_item_id, populate_existing=True)
         assert item is not None
         assert json.loads(item.filament_overrides) == [
-            {"slot_id": 1, "type": "PETG", "color": "#0000FF", "force_color_match": True, "force_finish_match": True}
+            {"slot_id": 1, "type": "PETG", "color": "#0000FF", "force_color_match": True, "force_series_match": True}
         ]
 
     @pytest.mark.asyncio
     @pytest.mark.integration
     async def test_bulk_queue_rejects_the_removed_job_level_fields(self, async_client: AsyncClient):
         for field, value, replacement in (
-            ("force_color_match", False, "force_finish_match"),
+            ("force_color_match", False, "force_series_match"),
             ("ams_mapping", [5], "pinned_tray_id"),
             ("required_filament_types", ["PLA"], "no longer accepted"),
         ):

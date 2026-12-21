@@ -635,6 +635,7 @@ _QUEUE_INSERT_COLUMN_DEFINITIONS: dict[str, tuple[str, str]] = {
     "gate_acknowledged": ("BOOLEAN DEFAULT 0", "BOOLEAN DEFAULT false"),
     "dispatched_at": ("DATETIME", "TIMESTAMP"),
     "dispatch_subtask_id": ("VARCHAR(32)", "VARCHAR(32)"),
+    "dispatched_ams_mapping": ("TEXT", "TEXT"),
     "started_at": ("DATETIME", "TIMESTAMP"),
     "completed_at": ("DATETIME", "TIMESTAMP"),
     "error_message": ("TEXT", "TEXT"),
@@ -995,7 +996,7 @@ async def _convert_legacy_match_settings(
     """Per-slot settings equivalent to a row's legacy job-level matching, or ``None`` to leave it.
 
     * With ``filament_overrides``: every slot gets explicit ``force_color_match`` (its own flag, else
-      the job-level one) and ``force_finish_match`` (its own flag, else the slot's colour flag), the
+      the job-level one) and ``force_series_match`` (its own flag, else the slot's colour flag), the
       defaulting rule the scheduler used to apply.
     * Without overrides and with the job-level flag on: nothing to write (a missing flag means on).
     * Without overrides and with the flag off: the slots come from the file (``read_requirements``)
@@ -1019,9 +1020,9 @@ async def _convert_legacy_match_settings(
             if not isinstance(override, dict):
                 continue
             colour = override["force_color_match"] if type(override.get("force_color_match")) is bool else job_colour
-            finish = override["force_finish_match"] if type(override.get("force_finish_match")) is bool else colour
+            series = override["force_series_match"] if type(override.get("force_series_match")) is bool else colour
             override["force_color_match"] = colour
-            override["force_finish_match"] = finish
+            override["force_series_match"] = series
         if not job_colour:
             # Overrides are sparse: the slots they leave out followed the job-level switch too.
             listed = {o.get("slot_id") for o in overrides if isinstance(o, dict)}
@@ -1044,7 +1045,7 @@ async def _convert_legacy_match_settings(
             if (
                 not isinstance(override, dict)
                 or override.get("force_color_match")
-                or override.get("force_finish_match")
+                or override.get("force_series_match")
             ):
                 continue
             slot_id = override.get("slot_id")
@@ -1578,6 +1579,10 @@ async def run_migrations(conn):
         await _safe_execute(conn, "ALTER TABLE print_queue ADD COLUMN dispatched_at TIMESTAMP")
 
     await _safe_execute(conn, "ALTER TABLE print_queue ADD COLUMN dispatch_subtask_id VARCHAR(32)")
+
+    # The tray mapping dispatch assigned, kept so usage attribution survives a restart and still
+    # outranks the live MQTT mapping (AMS filament backup rewrites that to the substitute tray).
+    await _safe_execute(conn, "ALTER TABLE print_queue ADD COLUMN dispatched_ams_mapping TEXT")
 
     for column in (
         "chamber_heat_soak",

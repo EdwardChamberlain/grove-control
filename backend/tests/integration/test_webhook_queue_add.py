@@ -68,7 +68,7 @@ async def test_webhook_queue_defaults_both_slot_checks_on(async_client: AsyncCli
     item = await db_session.get(PrintQueueItem, response.json()["id"], populate_existing=True)
     assert item is not None
     assert json.loads(item.filament_overrides) == [
-        {"slot_id": 1, "type": "PLA", "color": "#00FF00", "force_color_match": True, "force_finish_match": True}
+        {"slot_id": 1, "type": "PLA", "color": "#00FF00", "force_color_match": True, "force_series_match": True}
     ]
 
 
@@ -77,7 +77,7 @@ async def test_webhook_queue_defaults_both_slot_checks_on(async_client: AsyncCli
 @pytest.mark.parametrize(
     ("field", "value", "replacement"),
     [
-        ("force_color_match", False, "force_finish_match"),
+        ("force_color_match", False, "force_series_match"),
         ("ams_mapping", [5], "pinned_tray_id"),
         ("required_filament_types", ["PLA"], "no longer accepted"),
     ],
@@ -99,6 +99,24 @@ async def test_webhook_queue_rejects_the_removed_job_level_fields(
 
 @pytest.mark.asyncio
 @pytest.mark.integration
+async def test_webhook_queue_rejects_the_removed_color_name(async_client: AsyncClient, webhook_queue_setup):
+    api_key, printer, archive = webhook_queue_setup
+    response = await async_client.post(
+        "/api/v1/webhook/queue/add",
+        headers={"X-API-Key": api_key},
+        json={
+            "printer_id": printer.id,
+            "archive_id": archive.id,
+            "filament_overrides": [{"slot_id": 1, "type": "PLA", "color": "#00FF00", "color_name": "Green"}],
+        },
+    )
+
+    assert response.status_code == 422
+    assert "`color_name`" in response.json()["detail"][0]["msg"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.integration
 async def test_webhook_queue_accepts_per_slot_opt_out(async_client: AsyncClient, db_session, webhook_queue_setup):
     from backend.app.models.print_queue import PrintQueueItem
 
@@ -115,7 +133,7 @@ async def test_webhook_queue_accepts_per_slot_opt_out(async_client: AsyncClient,
                     "type": "PLA",
                     "color": "#00FF00",
                     "force_color_match": False,
-                    "force_finish_match": False,
+                    "force_series_match": False,
                 }
             ],
         },
@@ -125,7 +143,7 @@ async def test_webhook_queue_accepts_per_slot_opt_out(async_client: AsyncClient,
     item = await db_session.get(PrintQueueItem, response.json()["id"], populate_existing=True)
     assert item is not None
     assert json.loads(item.filament_overrides) == [
-        {"slot_id": 1, "type": "PLA", "color": "#00FF00", "force_color_match": False, "force_finish_match": False}
+        {"slot_id": 1, "type": "PLA", "color": "#00FF00", "force_color_match": False, "force_series_match": False}
     ]
 
 

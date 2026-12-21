@@ -215,8 +215,13 @@ class TestFilamentRequirements:
 
         body = await self._get(async_client, lib)
 
-        # Catalogue hit, no catalogue entry, and no ID at all.
-        assert [f["label"] for f in body["filaments"]] == ["PLA Basic Red", "PETG Basic #00FF00", "ABS #FFFFFF"]
+        # Labels read the shipped data files, never the colour catalogue: the catalogue row above (FF0000
+        # "Red") does not name the colour. Then a colour with no row, and no ID at all.
+        assert [f["label"] for f in body["filaments"]] == [
+            "Bambu PLA Basic #FF0000",
+            "Bambu PETG Basic #00FF00",
+            "ABS #FFFFFF",
+        ]
 
     async def test_single_plate(self, async_client: AsyncClient, make_file):
         lib = await make_file("multi.gcode.3mf", _zip({"Metadata/slice_info.config": SLICE_INFO}))
