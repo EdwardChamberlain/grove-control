@@ -7,6 +7,7 @@ import { api, type AMSTray, type AMSUnit } from '../../api/client';
 import {
   EmptySlotHoverCard,
   FilamentHoverCard,
+  slotActionTileClass,
   type ConfigureSlotConfig,
   type FilamentData,
   type InventoryConfig,
@@ -154,7 +155,7 @@ export function AmsSlotActions({
   onUnload: () => void;
 }) {
   const { t } = useTranslation();
-  const actionClass = 'flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-xs text-white transition-colors hover:bg-bambu-dark-tertiary disabled:cursor-not-allowed disabled:text-bambu-gray/50';
+  const actionClass = slotActionTileClass;
   return (
     <>
       {includeRfid && (

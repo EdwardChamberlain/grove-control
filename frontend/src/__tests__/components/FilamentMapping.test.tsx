@@ -1,10 +1,11 @@
 /**
- * Tests for the FilamentMapping table: its columns, the per-slot Match Finish
+ * Tests for the FilamentMapping table: its columns, the per-slot Match Series
  * and Match Colour checkboxes, manual picks, the L/R nozzle badge, and the
  * Filament Track Switch (FTS) handling (#1162).
  *
- * Which tray a slot gets is decided by the backend matcher; the component is
- * handed the result (`trayBySlot`), so these tests do not match anything.
+ * Which tray a slot gets, and which trays a manual pick may offer, are decided
+ * by the backend matcher; the component is handed both (`trayBySlot` and
+ * `eligibleBySlot`), so these tests do not match or compare anything.
  *
  * The FTS accessory routes any AMS slot to either extruder dynamically. When
  * present (printer status `fila_switch.installed === true`), the per-extruder
@@ -59,6 +60,17 @@ afterEach(() => {
 });
 
 
+const petgTray: MatchedTray = {
+  global_tray_id: 1,
+  label: 'Bambu PETG Basic Lime',
+  series: 'Bambu PETG Basic',
+  colour_name: 'Lime',
+  colour_name_reason: null,
+  color: '#00FF00',
+  tray_info_idx: 'GFG00',
+  extruder_id: null,
+};
+
 type Props = React.ComponentProps<typeof FilamentMapping>;
 
 function renderMapping(overrides: Partial<Props> = {}) {
@@ -69,9 +81,11 @@ function renderMapping(overrides: Partial<Props> = {}) {
     filamentReqs: mockFilamentReqs,
     manualMappings: {},
     onManualMappingChange,
-    slotChecks: () => ({ finish: true, color: true }),
+    slotChecks: () => ({ series: true, color: true }),
     onSlotChecksChange,
     trayBySlot: new Map(),
+    // What the backend offers for a pin: the PETG tray, not the PLA one also loaded.
+    eligibleBySlot: new Map([[1, [petgTray]]]),
     currencySymbol: '$',
     defaultCostPerKg: 0,
     defaultExpanded: true,
@@ -86,14 +100,6 @@ function useStatus(overrides: Partial<PrinterStatus> = {}) {
     http.get('/api/v1/printers/:id/status', () => HttpResponse.json(createStatus(overrides))),
   );
 }
-
-const petgTray: MatchedTray = {
-  global_tray_id: 1,
-  label: 'PETG Basic Green',
-  color: '#00FF00',
-  tray_info_idx: 'GFG00',
-  extruder_id: null,
-};
 
 afterEach(() => {
   cleanup();
@@ -115,7 +121,7 @@ describe('FilamentMapping — table', () => {
     expect(headers.map((h) => h.textContent)).toEqual([
       'Sliced Filament',
       'Filament to use',
-      'Match Finish',
+      'Match Series',
       'Match Colour',
     ]);
     // Two checkboxes per slot, none for "all"; no reset button, no status text.
@@ -137,8 +143,8 @@ describe('FilamentMapping — table', () => {
     });
 
     const cell = (await screen.findByText(/PETG Basic Green/)).closest('td')!;
-    expect(cell).toHaveTextContent('PETG Basic Green (25g)');
-    expect(cell).toHaveTextContent('GFG00 · #00FF00');
+    expect(cell).toHaveTextContent('PETG Basic Green');
+    expect(cell).toHaveTextContent('GFG00 · #00FF00 · 25g');
     expect(screen.getByRole('combobox')).toHaveTextContent('Use Sliced Filament');
   });
 
@@ -146,15 +152,52 @@ describe('FilamentMapping — table', () => {
     useStatus({ fila_switch: null });
     const { onSlotChecksChange } = renderMapping();
 
-    const finish = await screen.findByRole('checkbox', { name: 'Match Finish: PETG' });
+    const series = await screen.findByRole('checkbox', { name: 'Match Series: PETG' });
     const colour = screen.getByRole('checkbox', { name: 'Match Colour: PETG' });
-    expect(finish).toBeChecked();
+    expect(series).toBeChecked();
     expect(colour).toBeChecked();
 
-    fireEvent.click(finish);
-    expect(onSlotChecksChange).toHaveBeenCalledWith(1, { finish: false });
+    fireEvent.click(series);
+    expect(onSlotChecksChange).toHaveBeenCalledWith(1, { series: false });
     fireEvent.click(colour);
     expect(onSlotChecksChange).toHaveBeenCalledWith(1, { color: false });
+  });
+
+  it('names the column Match Series and explains it with an example', async () => {
+    useStatus({ fila_switch: null });
+    renderMapping();
+
+    const tooltip = 'Same series, such as Bambu PLA Matte. Turn off to accept another brand of the same material.';
+    const header = await screen.findByRole('columnheader', { name: 'Match Series' });
+    expect(header).toHaveAttribute('title', tooltip);
+    expect(screen.getByRole('checkbox', { name: 'Match Series: PETG' })).toHaveAttribute('title', tooltip);
+    expect(screen.queryByText(/Match Finish/)).not.toBeInTheDocument();
+  });
+
+  it('explains Match Colour on its column and checkbox', async () => {
+    useStatus({ fila_switch: null });
+    renderMapping();
+
+    const tooltip = 'Same colour: the first six hex digits (RRGGBB) must be identical, and transparent filament only matches transparent. Turn off to accept any colour.';
+    const header = await screen.findByRole('columnheader', { name: 'Match Colour' });
+    expect(header).toHaveAttribute('title', tooltip);
+    expect(screen.getByRole('checkbox', { name: 'Match Colour: PETG' })).toHaveAttribute('title', tooltip);
+  });
+
+  it('shows a long series and colour name whole, beside the nozzle badge', async () => {
+    useStatus({ fila_switch: null });
+    renderMapping({
+      filamentReqs: {
+        ...mockFilamentReqs,
+        filaments: [{
+          slot_id: 1, type: 'PLA', color: '#FFFFFF', used_grams: 25, used_meters: 8, nozzle_id: 1,
+          tray_info_idx: 'GFL05', label: 'Overture Matte PLA Ivory White Deluxe Edition',
+        }],
+      },
+    });
+
+    const cell = (await screen.findByText(/Overture Matte PLA Ivory White Deluxe Edition/)).closest('td')!;
+    expect(cell).toHaveTextContent('Overture Matte PLA Ivory White Deluxe Edition [L]');
   });
 
   it('turns the select blue and greys out both checkboxes for a manually picked tray', async () => {
@@ -164,7 +207,7 @@ describe('FilamentMapping — table', () => {
     const combobox = await screen.findByRole('combobox');
     await waitFor(() => expect(combobox).toHaveTextContent(/Bambu PETG/));
     expect(combobox.className).toMatch(/text-blue-400/);
-    for (const name of ['Match Finish: PETG', 'Match Colour: PETG']) {
+    for (const name of ['Match Series: PETG', 'Match Colour: PETG']) {
       const box = screen.getByRole('checkbox', { name });
       expect(box).toBeDisabled();
       expect(box).not.toBeChecked();
@@ -177,7 +220,7 @@ describe('FilamentMapping — table', () => {
 
     const combobox = await screen.findByRole('combobox');
     expect(combobox.className).not.toMatch(/text-blue-400/);
-    expect(screen.getByRole('checkbox', { name: 'Match Finish: PETG' })).toBeEnabled();
+    expect(screen.getByRole('checkbox', { name: 'Match Series: PETG' })).toBeEnabled();
     expect(screen.getByRole('checkbox', { name: 'Match Colour: PETG' })).toBeEnabled();
   });
 
@@ -196,20 +239,56 @@ describe('FilamentMapping — table', () => {
     expect(second.onManualMappingChange).toHaveBeenCalledWith({});
   });
 
-  it('lists loaded trays by the printer label', async () => {
-    useStatus({
-      fila_switch: null,
-      ams: [{
-        id: 0,
-        tray: [
-          { id: 0, tray_type: 'PETG', tray_color: '00FF00', tray_info_idx: 'GFG00', label: 'PETG Basic Green' },
-        ],
-      }],
-    } as Partial<PrinterStatus>);
+  it('lists the eligible trays by the position and the label the backend named', async () => {
+    useStatus({ fila_switch: null });
     renderMapping();
 
     fireEvent.click(await screen.findByRole('combobox'));
-    expect(await screen.findByRole('option', { name: /PETG Basic Green/ })).toBeInTheDocument();
+    expect(await screen.findByRole('option', { name: 'A2: Bambu PETG Basic Lime' })).toBeInTheDocument();
+  });
+
+  it('lists nothing but the eligible trays, whatever else is loaded', async () => {
+    useStatus({ fila_switch: null });
+    renderMapping({ eligibleBySlot: new Map([[1, []]]) });
+
+    // Nothing to pick, so the picker is disabled (as the model-based override picker is) rather than silently empty.
+    const combobox = await screen.findByRole('combobox');
+    expect(combobox).toBeDisabled();
+    expect(Array.from(combobox.querySelectorAll('option')).map((o) => o.textContent)).toEqual(['Use Sliced Filament']);
+  });
+
+  it('keeps a manual pick clearable when the backend later lists no tray', async () => {
+    useStatus({ fila_switch: null });
+    renderMapping({ eligibleBySlot: new Map([[1, []]]), manualMappings: { 1: 1 } });
+
+    expect(await screen.findByRole('combobox')).toBeEnabled();
+  });
+
+  it('keeps a pinned tray as the selected option when the eligible list is cleared', async () => {
+    useStatus({ fila_switch: null });
+    renderMapping({ eligibleBySlot: new Map([[1, []]]), manualMappings: { 1: 1 } });
+
+    const combobox = await screen.findByRole('combobox');
+    const options = Array.from(combobox.querySelectorAll('option'));
+    expect(options.map((o) => o.getAttribute('value'))).toEqual(['', '1']);
+    expect((combobox as HTMLSelectElement).value).toBe('1');
+  });
+
+  it('does not list the pinned tray twice when it is eligible', async () => {
+    useStatus({ fila_switch: null });
+    renderMapping({ manualMappings: { 1: 1 } });
+
+    const combobox = await screen.findByRole('combobox');
+    expect(Array.from(combobox.querySelectorAll('option')).map((o) => o.getAttribute('value'))).toEqual(['', '1']);
+    expect((combobox as HTMLSelectElement).value).toBe('1');
+  });
+
+  it('keeps the pin picker to the eligible list of its own slot', async () => {
+    useStatus({ fila_switch: null });
+    renderMapping({ eligibleBySlot: new Map([[2, [petgTray]]]) });
+
+    fireEvent.click(await screen.findByRole('combobox'));
+    expect(screen.queryByRole('option', { name: /Bambu PETG/ })).not.toBeInTheDocument();
   });
 
   it('prices the tray the matcher chose', async () => {
@@ -246,6 +325,33 @@ describe('FilamentMapping — matching unavailable', () => {
     await screen.findByRole('combobox');
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
   });
+  it('puts the weight on the small line after the series ID and colour, without brackets', async () => {
+    useStatus({ fila_switch: null });
+    renderMapping({
+      filamentReqs: {
+        filaments: [{
+          slot_id: 1, type: 'PLA', color: '#BB3D43', used_grams: 36.5, used_meters: 12,
+          tray_info_idx: 'GFA01', label: 'Bambu PLA Matte Red',
+        }],
+      },
+    });
+
+    const line = await screen.findByText('GFA01 · #BB3D43 · 36.5g');
+    expect(line.textContent).not.toMatch(/[()]/);
+    expect(screen.getByText('Bambu PLA Matte Red').textContent).not.toMatch(/36\.5|\(/);
+  });
+
+  it('shows just the weight on the small line when there is no series ID or colour', async () => {
+    useStatus({ fila_switch: null });
+    renderMapping({
+      filamentReqs: {
+        filaments: [{ slot_id: 1, type: 'PLA', color: '', used_grams: 7, used_meters: 2, label: 'Generic PLA' }],
+      },
+    });
+
+    expect(await screen.findByText('7g')).toBeInTheDocument();
+  });
+
 });
 
 describe('FilamentMapping — nozzle badge', () => {
@@ -256,12 +362,12 @@ describe('FilamentMapping — nozzle badge', () => {
     }],
   });
 
-  it('shows [L] after the name and before the grams for the left nozzle', async () => {
+  it('shows [L] after the name for the left nozzle', async () => {
     useStatus({ fila_switch: null, ams_extruder_map: { '0': 1 } });
     renderMapping({ filamentReqs: dualReqs(1) });
 
     const cell = (await screen.findByText(/PETG Basic Green/)).closest('td')!;
-    expect(cell).toHaveTextContent('PETG Basic Green [L] (12g)');
+    expect(cell).toHaveTextContent('PETG Basic Green [L]');
   });
 
   it('shows [R] for the right nozzle', async () => {
@@ -269,7 +375,7 @@ describe('FilamentMapping — nozzle badge', () => {
     renderMapping({ filamentReqs: dualReqs(0) });
 
     const cell = (await screen.findByText(/PETG Basic Green/)).closest('td')!;
-    expect(cell).toHaveTextContent('PETG Basic Green [R] (12g)');
+    expect(cell).toHaveTextContent('PETG Basic Green [R]');
   });
 
   it('shows no badge on a single-nozzle job', async () => {
@@ -277,7 +383,7 @@ describe('FilamentMapping — nozzle badge', () => {
     renderMapping({ filamentReqs: dualReqs() });
 
     const cell = (await screen.findByText(/PETG Basic Green/)).closest('td')!;
-    expect(cell).toHaveTextContent('PETG Basic Green (12g)');
+    expect(cell).toHaveTextContent('PETG Basic Green');
     expect(cell).not.toHaveTextContent(/\[[LR]\]/);
   });
 
@@ -288,7 +394,7 @@ describe('FilamentMapping — nozzle badge', () => {
     renderMapping({ filamentReqs: dualReqs(1) });
 
     const cell = (await screen.findByText(/PETG Basic Green/)).closest('td')!;
-    expect(cell).toHaveTextContent('PETG Basic Green (12g)');
+    expect(cell).toHaveTextContent('PETG Basic Green');
     expect(cell).not.toHaveTextContent(/\[[LR]\]/);
   });
 });
@@ -300,8 +406,8 @@ describe('FilamentMapping — FTS routing', () => {
     });
     renderMapping();
 
-    // PETG remains available despite the route, while unrelated PLA must not
-    // be offered as an unsafe manual override.
+    // The tray the backend offers stays available despite the route, while the
+    // PLA tray it left out is not offered as an unsafe manual override.
     const combobox = await screen.findByRole('combobox');
     await waitFor(() => expect(combobox).toHaveTextContent(/Use Sliced Filament/));
     fireEvent.click(combobox);
@@ -315,7 +421,7 @@ describe('FilamentMapping — FTS routing', () => {
   });
 
   it('offers cross-extruder slots in the dropdown without FTS (#1722)', async () => {
-    // The dropdown shows every same-material loaded slot regardless of which
+    // The dropdown shows every tray the backend offers regardless of which
     // extruder it is wired to: the user may have loaded the filament on the
     // other side on purpose, and the printer accepts or rejects the mapping.
     useStatus({ fila_switch: null, ams_extruder_map: { '0': 0 } });  // AMS 0 → right nozzle

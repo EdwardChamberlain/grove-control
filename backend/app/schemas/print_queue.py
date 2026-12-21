@@ -19,8 +19,13 @@ UTCDatetime = Annotated[datetime | None, PlainSerializer(serialize_utc_datetime)
 # is rejected (422) instead of being silently ignored, so a script that relied on it finds out.
 REMOVED_MATCH_FIELDS: dict[str, str] = {
     "ams_mapping": "set `pinned_tray_id` on the slot in `filament_overrides` instead",
-    "force_color_match": ("set `force_color_match` and `force_finish_match` per slot in `filament_overrides` instead"),
+    "force_color_match": ("set `force_color_match` and `force_series_match` per slot in `filament_overrides` instead"),
     "required_filament_types": "it is no longer accepted: the types come from the file's sliced filaments",
+}
+
+# Fields removed from each entry of `filament_overrides`, with the message that names the replacement.
+REMOVED_OVERRIDE_FIELDS: dict[str, str] = {
+    "color_name": "colours are named from the sliced file and the shared series lookup, so a name is not sent per slot",
 }
 
 
@@ -49,10 +54,21 @@ class FilamentOverride(BaseModel):
     malformed client request escape as an unhandled 500.
     """
 
+    @model_validator(mode="before")
+    @classmethod
+    def _reject_removed_override_fields(cls, data: Any) -> Any:
+        if isinstance(data, dict):
+            found = [name for name in REMOVED_OVERRIDE_FIELDS if name in data]
+            if found:
+                raise ValueError(
+                    "Removed `filament_overrides` field(s): "
+                    + "; ".join(f"`{name}` ({REMOVED_OVERRIDE_FIELDS[name]})" for name in found)
+                )
+        return data
+
     slot_id: int = Field(gt=0)
     type: str = Field(min_length=1)
     color: str = Field(min_length=1)
-    color_name: str | None = None
     # Kept deliberately untyped at the HTTP boundary so the queue service can
     # preserve its established 400 response for invalid values (rather than
     # coercing ``0``/``"false"`` to bool).  ``build_queue_filament_overrides``
@@ -60,7 +76,7 @@ class FilamentOverride(BaseModel):
     force_color_match: Any = None
     # Same policy as ``force_color_match``. When absent it defaults to on,
     # independently of the colour flag.
-    force_finish_match: Any = None
+    force_series_match: Any = None
     # A tray picked by hand (global tray ID). Always honoured when present; validated as a strict
     # integer by ``build_queue_filament_overrides``.
     pinned_tray_id: Any = None
@@ -71,7 +87,7 @@ class FilamentMatchSlot(BaseModel):
 
     slot_id: int = Field(gt=0)
     force_color_match: bool = True
-    force_finish_match: bool = True
+    force_series_match: bool = True
     # Global tray ID picked by hand; always honoured, same material family only. Strict like the
     # queue writes: a string, a bool or a negative number is a 422, not a silently different pick.
     pinned_tray_id: StrictInt | None = Field(default=None, ge=0)
@@ -95,7 +111,10 @@ class FilamentMatchRequest(BaseModel):
 
 class FilamentMatchTray(BaseModel):
     global_tray_id: int
-    label: str
+    label: str  # "{series} {colour name}", from services/filament_label.label_fields
+    series: str = ""
+    colour_name: str | None = None  # the series' own name for the colour; None when it has none
+    colour_name_reason: Literal["generic", "unknown_series", "not_listed"] | None = None
     color: str  # #RRGGBB, or #RRGGBBAA when the printer reports an alpha byte
     tray_info_idx: str
     extruder_id: int | None = None
@@ -104,6 +123,9 @@ class FilamentMatchTray(BaseModel):
 class FilamentMatchSlotResult(BaseModel):
     slot_id: int
     tray: FilamentMatchTray | None = None  # None when no tray passes the slot's checks
+    # The trays a manual pin may offer for this slot, from the matcher's pin rule: the slot's material
+    # family. The tray picker lists exactly these.
+    eligible_trays: list[FilamentMatchTray] = []
 
 
 class FilamentMatchResponse(BaseModel):
@@ -153,7 +175,7 @@ class QueueVariantCreate(RejectRemovedMatchFields):
     target_model: str | None = None
     plate_id: int | None = None
     nozzle_mapping: list[int] | None = None
-    filament_overrides: list[dict] | None = None
+    filament_overrides: list[FilamentOverride] | None = None
 
 
 class PrintQueueItemCreate(RejectRemovedMatchFields):

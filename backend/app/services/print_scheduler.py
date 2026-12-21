@@ -1436,7 +1436,7 @@ class PrintScheduler:
             # so say "Busy" rather than naming a filament that is already loaded somewhere.
             reasons.append(f"{BUSY_PREFIX} {', '.join(printers_busy)}")
         elif missing_slots:
-            reasons.append(await fit_reason(db, list(missing_slots.values())))
+            reasons.append(fit_reason(list(missing_slots.values())))
         if printers_offline:
             reasons.append(f"Offline: {', '.join(printers_offline)}")
 
@@ -1598,6 +1598,7 @@ class PrintScheduler:
             item.status = "pending"
             item.dispatched_at = None
             item.dispatch_subtask_id = None
+            item.dispatched_ams_mapping = None
             item.started_at = None
             item.completed_at = None
             item.error_message = None
@@ -2857,6 +2858,9 @@ class PrintScheduler:
         # Keep the same bounded numeric submission id in the row and MQTT
         # command so a terminal event remains attributable after restart.
         dispatch_subtask_id = str(int(time.time() * 1000) % 2_147_483_647 or 1)
+        # Stored with the claim so usage attribution can still rank the dispatched mapping
+        # above the live MQTT one after a restart.
+        dispatched_mapping_json = json.dumps(ams_mapping) if ams_mapping else None
         now_utc = datetime.now(timezone.utc)
         claim_timestamp = item.dispatching_at
         if heat_soak_complete or claim_timestamp is None:
@@ -2866,6 +2870,7 @@ class PrintScheduler:
             item.status = "dispatching"
             item.dispatched_at = now_utc
             item.dispatch_subtask_id = dispatch_subtask_id
+            item.dispatched_ams_mapping = dispatched_mapping_json
             item.started_at = None
             item.error_message = None
             try:
@@ -2889,6 +2894,7 @@ class PrintScheduler:
                         status="dispatching",
                         dispatched_at=now_utc,
                         dispatch_subtask_id=dispatch_subtask_id,
+                        dispatched_ams_mapping=dispatched_mapping_json,
                         started_at=None,
                         error_message=None,
                     )
@@ -3067,6 +3073,7 @@ class PrintScheduler:
             item.status = "failed"
             item.dispatched_at = None
             item.dispatch_subtask_id = None
+            item.dispatched_ams_mapping = None
             item.started_at = None
             item.error_message = "Failed to send print command to printer"
             item.completed_at = datetime.now(timezone.utc)

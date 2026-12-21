@@ -59,7 +59,7 @@ async def _find(scheduler, db, model="X1C", exclude=(), **kwargs):
 
 RED = "FF0000FF"
 BLUE = "0000FFFF"
-RED_PLA = JobSlot(slot_id=1, type="PLA", color="#FF0000", match_finish=False)
+RED_PLA = JobSlot(slot_id=1, type="PLA", color="#FF0000", match_series=False)
 
 
 class TestFindIdlePrinter:
@@ -118,14 +118,14 @@ class TestFindIdlePrinter:
         both = await printer_factory(name="Both")
         fleet.add(pla_only.id, trays=[("PLA", RED)])
         fleet.add(both.id, trays=[("PLA", RED)], external=[("PETG", BLUE)])
-        slots = [RED_PLA, JobSlot(slot_id=2, type="PETG", color="#0000FF", match_finish=False)]
+        slots = [RED_PLA, JobSlot(slot_id=2, type="PETG", color="#0000FF", match_series=False)]
 
         assert await _find(scheduler, db_session, job_slots=slots) == (both.id, None)
 
     async def test_missing_material_reason(self, scheduler, fleet, db_session, printer_factory):
         printer = await printer_factory(name="P1")
         fleet.add(printer.id, trays=[("PLA", RED)])
-        slots = [RED_PLA, JobSlot(slot_id=2, type="PETG", color="#0000FF", match_finish=False)]
+        slots = [RED_PLA, JobSlot(slot_id=2, type="PETG", color="#0000FF", match_series=False)]
 
         assert await _find(scheduler, db_session, job_slots=slots) == (
             None,
@@ -163,7 +163,7 @@ class TestFindIdlePrinter:
         petg = await printer_factory(name="PETG")
         fleet.add(petg.id, trays=[("PETG", RED)])
         slot = JobSlot(
-            slot_id=1, type="PLA", tray_info_idx="GFA01", color="#FF0000", match_finish=False, match_colour=False
+            slot_id=1, type="PLA", tray_info_idx="GFA01", color="#FF0000", match_series=False, match_colour=False
         )
 
         _, reason = await _find(scheduler, db_session, job_slots=[slot])
@@ -174,8 +174,8 @@ class TestFindIdlePrinter:
         printer = await printer_factory(name="P1")
         fleet.add(printer.id, trays=[("PLA", RED)])
         slots = [
-            JobSlot(slot_id=2, type="PETG", color="#0000FF", match_finish=False),
-            JobSlot(slot_id=1, type="PLA", color="#00FF00", match_finish=False),
+            JobSlot(slot_id=2, type="PETG", color="#0000FF", match_series=False),
+            JobSlot(slot_id=1, type="PLA", color="#00FF00", match_series=False),
         ]
 
         _, reason = await _find(scheduler, db_session, job_slots=slots)
@@ -186,8 +186,8 @@ class TestFindIdlePrinter:
         printer = await printer_factory(name="H2D")
         fleet.add(printer.id, trays=[("PLA", RED)])
         slots = [
-            JobSlot(slot_id=1, type="PETG", color="#0000FF", nozzle_id=1, match_finish=False, match_colour=False),
-            JobSlot(slot_id=2, type="TPU", color="#0000FF", nozzle_id=0, match_finish=False, match_colour=False),
+            JobSlot(slot_id=1, type="PETG", color="#0000FF", nozzle_id=1, match_series=False, match_colour=False),
+            JobSlot(slot_id=2, type="TPU", color="#0000FF", nozzle_id=0, match_series=False, match_colour=False),
         ]
 
         _, reason = await _find(scheduler, db_session, job_slots=slots)
@@ -198,7 +198,7 @@ class TestFindIdlePrinter:
         printer = await printer_factory(name="H2C")
         fleet.add(printer.id, trays=[("PLA", RED)])
         fleet.printers[printer.id]["status"].fila_switch = SimpleNamespace(installed=True)
-        slot = JobSlot(slot_id=1, type="PETG", color="#0000FF", nozzle_id=1, match_finish=False, match_colour=False)
+        slot = JobSlot(slot_id=1, type="PETG", color="#0000FF", nozzle_id=1, match_series=False, match_colour=False)
 
         _, reason = await _find(scheduler, db_session, job_slots=[slot])
 
@@ -230,7 +230,7 @@ class TestFindIdlePrinter:
     async def test_a_clear_tray_does_not_match_a_colour(self, scheduler, fleet, db_session, printer_factory):
         printer = await printer_factory(name="P1")
         fleet.add(printer.id, trays=[("PLA", "00000000")])
-        black = JobSlot(slot_id=1, type="PLA", color="#000000", match_finish=False)
+        black = JobSlot(slot_id=1, type="PLA", color="#000000", match_series=False)
 
         assert (await _find(scheduler, db_session, job_slots=[black]))[0] is None
 
@@ -239,7 +239,7 @@ class TestFindIdlePrinter:
         two = await printer_factory(name="Two trays")
         fleet.add(one.id, trays=[("PLA", RED)])
         fleet.add(two.id, trays=[("PLA", RED), ("PLA", RED)])
-        slots = [RED_PLA, JobSlot(slot_id=2, type="PLA", color="#FF0000", match_finish=False)]
+        slots = [RED_PLA, JobSlot(slot_id=2, type="PLA", color="#FF0000", match_series=False)]
 
         assert await _find(scheduler, db_session, job_slots=slots) == (two.id, None)
 

@@ -5,7 +5,7 @@ import type { SlotChecksValue } from '../../hooks/useFilamentMatch';
 import type { FilamentReqsData } from './types';
 
 const checkboxClasses =
-  'w-3.5 h-3.5 rounded border-bambu-gray/30 bg-bambu-dark-secondary text-bambu-green focus:ring-bambu-green focus:ring-offset-0 disabled:opacity-40 disabled:cursor-not-allowed';
+  'accent-bambu-green w-4 h-4 rounded cursor-pointer focus-visible:ring-2 focus-visible:ring-bambu-green focus-visible:ring-offset-0 disabled:opacity-40 disabled:cursor-not-allowed';
 
 type Req = FilamentReqsData['filaments'][number];
 
@@ -23,7 +23,7 @@ interface FilamentSlotsTableProps {
 
 /**
  * One row per sliced filament: its name, the optional "Filament to use" choice,
- * and the per-slot Match Finish and Match Colour checkboxes. Every panel of the
+ * and the per-slot Match Series and Match Colour checkboxes. Every panel of the
  * print dialog shows its slots through this table.
  */
 export function FilamentSlotsTable({
@@ -41,8 +41,20 @@ export function FilamentSlotsTable({
         <tr className="text-left text-bambu-gray">
           <th scope="col" className="font-normal pr-2">{t('printModal.slicedFilamentColumn')}</th>
           {renderChoice && <th scope="col" className="font-normal pr-2">{t('printModal.filamentToUseColumn')}</th>}
-          <th scope="col" className="font-normal px-2 text-center">{t('printModal.matchFinishColumn')}</th>
-          <th scope="col" className="font-normal pl-2 text-center">{t('printModal.matchColourColumn')}</th>
+          <th
+            scope="col"
+            className="font-normal px-2 text-center"
+            title={t('printModal.matchSeriesTooltip')}
+          >
+            {t('printModal.matchSeriesColumn')}
+          </th>
+          <th
+            scope="col"
+            className="font-normal pl-2 text-center"
+            title={t('printModal.matchColourTooltip')}
+          >
+            {t('printModal.matchColourColumn')}
+          </th>
         </tr>
       </thead>
       <tbody>
@@ -54,7 +66,7 @@ export function FilamentSlotsTable({
           // L/R only where a nozzle is required: dual-nozzle jobs, and not with
           // a filament switcher (the nozzle is not a constraint then).
           const showNozzle = req.nozzle_id != null && !hideNozzleBadge;
-          const sliced = [req.tray_info_idx, req.color].filter(Boolean).join(' · ');
+          const sliced = [req.tray_info_idx, req.color, `${req.used_grams}g`].filter(Boolean).join(' · ');
           return (
             <tr key={slotId || idx}>
               <td className="pr-2 align-middle">
@@ -71,10 +83,9 @@ export function FilamentSlotsTable({
                         >
                           [{req.nozzle_id === 1 ? t('printModal.leftNozzle') : t('printModal.rightNozzle')}]
                         </span>
-                      )}{' '}
-                      <span className="text-bambu-gray">({req.used_grams}g)</span>
+                      )}
                     </div>
-                    {sliced && <div className="text-[10px] text-bambu-gray">{sliced}</div>}
+                    <div className="text-[10px] text-bambu-gray">{sliced}</div>
                   </div>
                 </div>
               </td>
@@ -82,10 +93,11 @@ export function FilamentSlotsTable({
               <td className="px-2 text-center align-middle">
                 <input
                   type="checkbox"
-                  checked={!pinned && checks.finish}
+                  checked={!pinned && checks.series}
                   disabled={pinned}
-                  onChange={(event) => onSlotChecksChange(slotId, { finish: event.target.checked })}
-                  aria-label={`${t('printModal.matchFinishColumn')}: ${name}`}
+                  onChange={(event) => onSlotChecksChange(slotId, { series: event.target.checked })}
+                  aria-label={`${t('printModal.matchSeriesColumn')}: ${name}`}
+                  title={t('printModal.matchSeriesTooltip')}
                   className={checkboxClasses}
                 />
               </td>
@@ -96,6 +108,7 @@ export function FilamentSlotsTable({
                   disabled={pinned}
                   onChange={(event) => onSlotChecksChange(slotId, { color: event.target.checked })}
                   aria-label={`${t('printModal.matchColourColumn')}: ${name}`}
+                  title={t('printModal.matchColourTooltip')}
                   className={checkboxClasses}
                 />
               </td>

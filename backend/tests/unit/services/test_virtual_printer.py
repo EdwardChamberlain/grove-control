@@ -1054,7 +1054,7 @@ class TestVirtualPrinterInstance:
         filament fields, so the scheduler fell through to model-only matching
         and dispatched onto whatever printer was free regardless of loaded
         colour. The VP's ``queue_force_color_match`` is the creation-time default
-        of both per-slot checks (Match Colour and Match Finish); the slots always carry the
+        of both per-slot checks (Match Colour and Match Series); the slots always carry the
         requirements, so dispatch can never cross material families."""
         from backend.app.services.virtual_printer.manager import VirtualPrinterInstance
 
@@ -1118,8 +1118,8 @@ class TestVirtualPrinterInstance:
         # Setting off keeps the material/colour metadata (no zero-use ABS) but switches the
         # per-slot checks off.
         assert json.loads(queue_item.filament_overrides) == [
-            {"slot_id": 1, "type": "PLA", "color": "#FFFFFF", "force_color_match": False, "force_finish_match": False},
-            {"slot_id": 2, "type": "PETG", "color": "#000000", "force_color_match": False, "force_finish_match": False},
+            {"slot_id": 1, "type": "PLA", "color": "#FFFFFF", "force_color_match": False, "force_series_match": False},
+            {"slot_id": 2, "type": "PETG", "color": "#000000", "force_color_match": False, "force_series_match": False},
         ]
 
     @pytest.mark.asyncio
@@ -1187,8 +1187,8 @@ class TestVirtualPrinterInstance:
         assert queue_item.filament_overrides is not None
         overrides = json.loads(queue_item.filament_overrides)
         assert overrides == [
-            {"slot_id": 1, "type": "PLA", "color": "#FFFFFF", "force_color_match": True, "force_finish_match": True},
-            {"slot_id": 2, "type": "PLA", "color": "#FF00FF", "force_color_match": True, "force_finish_match": True},
+            {"slot_id": 1, "type": "PLA", "color": "#FFFFFF", "force_color_match": True, "force_series_match": True},
+            {"slot_id": 2, "type": "PLA", "color": "#FF00FF", "force_color_match": True, "force_series_match": True},
         ]
 
     @pytest.mark.asyncio
