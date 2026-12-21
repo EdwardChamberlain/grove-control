@@ -561,8 +561,9 @@ async def job_slots(
     """The job's slots: the 3MF's own filaments, with the per-slot settings applied.
 
     An override replaces a slot's type and colour, and its series ID when it names one (a catalogue
-    choice); without one the slot keeps the 3MF's series. The nozzle always comes from the 3MF. Without a readable 3MF the persisted overrides alone describe the slots, and a job with
-    neither has no slots; callers hold such a job with ``REQUIREMENTS_UNAVAILABLE``.
+    choice); without one the slot keeps the 3MF's series. The nozzle always comes from the 3MF. Without a
+    readable 3MF the persisted overrides alone describe the slots, and a job with neither has no
+    slots; callers hold such a job with ``REQUIREMENTS_UNAVAILABLE``.
     """
     requirements = await job_requirements(
         db,
