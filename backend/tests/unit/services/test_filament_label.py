@@ -1,256 +1,269 @@
-"""Filament label resolver: one name for a printer tray and a 3MF slot."""
+"""Filament label resolver: one name for a printer tray and a 3MF slot, from the shipped data files."""
 
 import pytest
 
-from backend.app.core.catalog_defaults import DEFAULT_COLOR_CATALOG
-from backend.app.models.color_catalog import ColorCatalogEntry
 from backend.app.services.filament_label import (
-    ColorCandidate,
-    LabelLookups,
     add_labels_to_requirements,
-    load_label_lookups,
+    colour_name_reason,
+    label_fields,
+    normalize_hex,
+    resolve_color,
+    resolve_colour_name,
     resolve_label,
-    visible_finish,
+    series_name,
 )
-from backend.app.utils.filament_types import canonical_filament_type, printer_filament_type
-from backend.app.utils.preset_names import BUILTIN_FILAMENT_NAMES, FILAMENT_FINISH
-
-_COLORS = {
-    "ffffff": [
-        ColorCandidate("Jade White", "Bambu Lab", "PLA Basic", True),
-        ColorCandidate("Ivory White", "Bambu Lab", "PLA Matte", True),
-        ColorCandidate("White", "Bambu Lab", "PLA Silk", True),
-    ],
-    "f4a925": [ColorCandidate("Gold", "Bambu Lab", "PLA Silk", True)],
-}
-_LOOKUPS = LabelLookups(colors=_COLORS)
+from backend.app.utils import filament_data
+from backend.app.utils.preset_names import BUILTIN_FILAMENT_NAMES
 
 
 @pytest.mark.parametrize(
     ("family", "idx", "color", "expected"),
     [
         # Same filament from a tray (RRGGBBAA) and a 3MF slot (#RRGGBB) reads the same.
-        ("PLA", "GFA01", "FFFFFFFF", "PLA Matte Ivory White"),
-        ("PLA", "GFA01", "#FFFFFF", "PLA Matte Ivory White"),
-        ("PLA", "GFA00", "FFFFFFFF", "PLA Basic Jade White"),
-        ("PLA", "GFA05", "#FFFFFF", "PLA Silk White"),
-        # Family is trimmed and upper-cased.
-        (" pla ", "GFA05", "#FFFFFF", "PLA Silk White"),
-        # Unknown ID shows the ID; empty ID leaves the finish out. Colour is never guessed
-        # from another material or finish: no exact catalogue row means the hex.
+        ("PLA", "GFA01", "FFFFFFFF", "Bambu PLA Matte Ivory White"),
+        ("PLA", "GFA01", "#FFFFFF", "Bambu PLA Matte Ivory White"),
+        ("PLA", "GFA00", "FFFFFFFF", "Bambu PLA Basic Jade White"),
+        ("PLA", "GFA05", "#FFFFFF", "Bambu PLA Silk White"),
+        # The series name comes from the ID alone, whatever material the printer reports.
+        (" pla ", "GFA05", "#FFFFFF", "Bambu PLA Silk White"),
+        ("PETG", "GFA05", "#FFFFFF", "Bambu PLA Silk White"),
+        ("", "GFA05", "#FFFFFF", "Bambu PLA Silk White"),
+        # Unknown or custom ID: the material and the raw ID, then the hex. Never a name.
         ("PLA", "P1234", "#FFFFFF", "PLA P1234 #FFFFFF"),
-        ("PETG", "GFG99", "#FFFFFF", "PETG #FFFFFF"),
-        ("PLA", "GFA11", "#000000", "PLA Aero #000000"),
         ("PLA", "GFA99", "#FFFFFF", "PLA GFA99 #FFFFFF"),
+        (" pla ", "P1234", "#FFFFFF", "PLA P1234 #FFFFFF"),
+        ("", "P1234", "#FFFFFF", "P1234 #FFFFFF"),
+        # Empty ID: the material alone, plus the colour as a hex (no series to look a name up by).
         ("PLA", "", "#FFFFFF", "PLA #FFFFFF"),
         ("PLA", None, "#FFFFFF", "PLA #FFFFFF"),
-        # Alpha 00 is clear, whatever the RGB.
-        ("PETG", "GFG00", "FFFFFF00", "PETG Basic Clear"),
-        ("PETG", "GFG00", "00000000", "PETG Basic Clear"),
-        # No catalogue entry: the hex. 3MF Bambu Gold differs from the catalogue's.
-        ("PLA", "GFA05", "#E5B03D", "PLA Silk #E5B03D"),
-        ("PLA", "GFA05", "E5B03DFF", "PLA Silk #E5B03D"),
-        ("PLA", "GFA05", "#F4A925", "PLA Silk Gold"),
+        ("PLA", "  ", "#FFFFFF", "PLA #FFFFFF"),
+        ("PLA", "", "", "PLA"),
+        # Generic series name no colours: the series name and the hex.
+        ("PETG", "GFG99", "#FFFFFF", "Generic PETG #FFFFFF"),
+        ("PLA", "GFL99", "#000000", "Generic PLA #000000"),
+        ("PLA", "GFL99", "000000FF", "Generic PLA #000000"),
+        # A known series with no row at that hex: the hex.
+        ("PLA", "GFA11", "#123456", "Bambu PLA Aero #123456"),
+        ("PLA", "GFA11", "#000000", "Bambu PLA Aero Black"),
+        # Third-party series keep their own rows (ported into the corrections file).
+        ("PLA", "GFL05", "#E1E4DD", "Overture Matte PLA White"),
+        ("PLA", "GFL03", "#373838", "eSUN PLA+ Black"),
+        # Alpha 00 with no row of its own is clear, whatever the RGB, for known, unknown and empty IDs.
+        ("PETG", "GFG00", "FFFFFF00", "Bambu PETG Basic Clear"),
+        ("PETG", "GFG00", "00000000", "Bambu PETG Basic Clear"),
+        ("PLA", "GFL99", "00000000", "Generic PLA Clear"),
+        ("PLA", "P1234", "00000000", "PLA P1234 Clear"),
+        ("PLA", "", "00000000", "PLA Clear"),
+        # Silk Gold is E5B03D; the Silk+ gold (F4A925) is a different series' colour.
+        ("PLA", "GFA05", "#E5B03D", "Bambu PLA Silk Gold"),
+        ("PLA", "GFA05", "E5B03DFF", "Bambu PLA Silk Gold"),
+        ("PLA", "GFA05", "#F4A925", "Bambu PLA Silk #F4A925"),
+        ("PLA", "GFA06", "#F4A925", "Bambu PLA Silk+ Gold"),
         # Hex must be exactly 6 digits (or 8 with alpha); anything else is no colour.
-        ("PLA", "GFA01", "#GGGGGG", "PLA Matte"),
-        ("PLA", "GFA01", "FFFFFF0", "PLA Matte"),
-        ("PLA", "GFA01", "zzzzzz", "PLA Matte"),
-        # No colour given.
-        ("PLA", "GFA01", "", "PLA Matte"),
-        # PA-CF, PA12-CF and PAHT-CF are one family.
-        ("PA12-CF", "GFN03", "#F4A925", "PA-CF #F4A925"),
-        ("PAHT-CF", "GFN04", "#F4A925", "PA-CF PAHT #F4A925"),
-        ("PA-CF", "GFN98", "#F4A925", "PA-CF Generic #F4A925"),
+        ("PLA", "GFA01", "#GGGGGG", "Bambu PLA Matte"),
+        ("PLA", "GFA01", "FFFFFF0", "Bambu PLA Matte"),
+        ("PLA", "GFA01", "zzzzzz", "Bambu PLA Matte"),
+        ("PLA", "GFA01", "", "Bambu PLA Matte"),
         # Nothing loaded.
         ("", "", "00000000", ""),
         (None, None, None, ""),
     ],
 )
 def test_resolve_label(family, idx, color, expected):
-    assert resolve_label(family, idx, color, _LOOKUPS) == expected
+    assert resolve_label(family, idx, color) == expected
 
 
-# Awkward finishes: the readable text chosen for presets whose name does not reduce to one word.
-@pytest.mark.parametrize(
-    ("family", "idx", "expected"),
-    [
-        ("TPU", "GFU02", "TPU for AMS #000000"),
-        ("TPU", "GFU98", "TPU Generic for AMS #000000"),
-        ("TPU", "GFU01", "TPU 95A #000000"),
-        ("PLA", "GFS02", "PLA Support for PLA #000000"),
-        ("PE", "GFP99", "PE #000000"),
-        ("PAHT-CF", "GFN04", "PA-CF PAHT #000000"),
-        ("PA12-CF", "GFL52", "PA-CF PA12 #000000"),
-        ("PLA", "GFL95", "PLA High Speed #000000"),
-        ("PLA", "GFA06", "PLA Silk+ #000000"),
-        ("PLA", "P4d64437", "PLA P4d64437 #000000"),
-    ],
-)
-def test_awkward_labels(family, idx, expected):
-    assert resolve_label(family, idx, "#000000", _LOOKUPS) == expected
+def test_normalize_hex():
+    assert normalize_hex("#AbCdEf") == ("abcdef", None)
+    assert normalize_hex("abcdef80") == ("abcdef", "80")
+    assert normalize_hex("nope") == ("", None)
+    assert normalize_hex(None) == ("", None)
 
 
-def test_every_builtin_id_has_a_finish_and_no_stray_entries():
-    assert set(FILAMENT_FINISH) == set(BUILTIN_FILAMENT_NAMES)
+def test_series_name_for_known_unknown_and_empty_ids():
+    assert series_name("PLA", "GFA01") == "Bambu PLA Matte"
+    assert series_name("PA12-CF", "XYZ") == "PA-CF XYZ"  # material is the canonical family
+    assert series_name("pla ", "") == "PLA"
+    assert series_name("", "") == ""
 
 
-# Families a printer might report as tray_type. The type a printer reports is not proven
-# anywhere in the repo (only PCTG for GFG97 has indirect support, from the slot-type mapping
-# in ConfigureAmsSlotModal.tsx), so every ID counts under its full type and, for a filled
-# or foamed variant, under its base type too ("PLA-CF" and "PLA"). "*" is any family: the
-# Support presets, whose type could be PLA-S, PLA, PETG, ABS, PA and so on.
-_FAMILY_OVERRIDES = {
-    "GFL53": {"PA612-CF", "PA-CF", "PA"},
-    "GFG97": {"PCTG", "PETG"},
-    **dict.fromkeys(("GFS00", "GFS01", "GFS02", "GFS03", "GFS05", "GFS06"), {"*"}),
-}
+def test_the_family_the_printer_reports_never_changes_a_known_series():
+    for idx, name in BUILTIN_FILAMENT_NAMES.items():
+        for family in ("PLA", "PLA-CF", "PA-CF", "PAHT-CF", "TPU", ""):
+            assert series_name(family, idx) == name
 
 
-def _families(idx: str) -> set[str]:
-    if idx in _FAMILY_OVERRIDES:
-        return _FAMILY_OVERRIDES[idx]
-    family = canonical_filament_type(printer_filament_type(BUILTIN_FILAMENT_NAMES[idx]))
-    return {family, family.split("-")[0]}
+def test_the_same_hex_is_named_by_the_series_it_is_in():
+    assert resolve_label("PLA", "GFA00", "FFFFFFFF") == "Bambu PLA Basic Jade White"
+    assert resolve_label("PLA", "GFA01", "FFFFFFFF") == "Bambu PLA Matte Ivory White"
+    assert resolve_label("PLA", "GFA05", "FFFFFFFF") == "Bambu PLA Silk White"
+    assert resolve_label("PLA", "GFL05", "FFFFFFFF") != resolve_label("PLA", "GFL04", "FFFFFFFF")
 
 
-def _all_families() -> set[str]:
-    known = {f for idx in BUILTIN_FILAMENT_NAMES for f in _families(idx)}
-    return (known | {"PLA-S"}) - {"*"}
+def test_a_tray_and_a_slot_of_the_same_filament_read_the_same_whatever_the_alpha():
+    # PETG Translucent rows carry odd alphas; the tray's 8 digits and the 3MF's 6 name it alike.
+    rows = [r for r in filament_data.table().colours["GFG01"] if r["type"] == "single"]
+    assert rows
+    for row in rows:
+        rgba = row["rgba"][0]
+        assert resolve_label("PETG", "GFG01", rgba) == f"Bambu PETG Translucent {row['name']}"
+        if rgba.endswith("00"):
+            continue  # a clear-only colour names only itself, not the 6-digit or opaque reading
+        assert resolve_label("PETG", "GFG01", rgba) == resolve_label("PETG", "GFG01", f"#{rgba[:6]}")
+    assert resolve_label("PETG", "GFG01", "8E8E8E80") == resolve_label("PETG", "GFG01", "#8E8E8E")
+    assert resolve_label("PETG", "GFG01", "8E8E8E80").endswith("Translucent Gray")
 
 
-def test_no_two_builtin_ids_read_the_same_whatever_type_is_reported():
-    """Compares what the user reads (the finish left after dropping family words)."""
-    everywhere = _all_families()
-    ids = list(BUILTIN_FILAMENT_NAMES)
-    for i, a in enumerate(ids):
-        for b in ids[i + 1 :]:
-            fa = everywhere if "*" in _families(a) else _families(a)
-            fb = everywhere if "*" in _families(b) else _families(b)
-            for family in fa & fb:
-                va = visible_finish(family, FILAMENT_FINISH[a]).lower()
-                vb = visible_finish(family, FILAMENT_FINISH[b]).lower()
-                assert va != vb, f"{a} and {b} read the same as {family}: {va!r}"
-
-
-def test_unproven_ids_have_a_finish_of_their_own():
-    for idx in _FAMILY_OVERRIDES:
-        assert FILAMENT_FINISH[idx], idx
-
-
-def test_finish_has_no_stray_whitespace_or_trailing_connector():
-    for idx, finish in FILAMENT_FINISH.items():
-        assert finish == finish.strip(), idx
-        if finish:
-            assert finish.split()[-1].lower() not in {"for", "and", "with"}, (idx, finish)
-            # "for AMS" is the one finish that reads right starting with a connector.
-            if finish.split()[0].lower() in {"for", "and", "with"}:
-                assert idx == "GFU02", (idx, finish)
-
-
-# One literal label per ID with a finish, written by hand (family as a printer reports it
-# or, for the unproven ones, a plausible type). Black hex has no catalogue row.
-_EXPECTED = [
-    ("PLA", "GFA00", "PLA Basic"), ("PLA", "GFA01", "PLA Matte"), ("PLA", "GFA02", "PLA Metal"),
-    ("PLA", "GFA05", "PLA Silk"), ("PLA", "GFA06", "PLA Silk+"), ("PLA", "GFA07", "PLA Marble"),
-    ("PLA", "GFA08", "PLA Sparkle"), ("PLA", "GFA09", "PLA Tough"), ("PLA", "GFA11", "PLA Aero"),
-    ("PLA", "GFA12", "PLA Glow"), ("PLA", "GFA13", "PLA Dynamic"), ("PLA", "GFA15", "PLA Galaxy"),
-    ("PLA", "GFA16", "PLA Wood"),
-    ("PLA", "GFL00", "PLA PolyLite"), ("PLA", "GFL01", "PLA PolyTerra"), ("PLA", "GFL03", "PLA eSUN+"),
-    ("PLA", "GFL04", "PLA Overture"), ("PLA", "GFL05", "PLA Overture Matte"),
-    ("PLA", "GFL95", "PLA High Speed"), ("PLA", "GFL96", "PLA Generic Silk"),
-    ("PLA-CF", "GFL98", "PLA-CF Generic"),
-    ("PLA-CF", "GFA50", "PLA-CF"), ("ASA-CF", "GFB51", "ASA-CF"), ("PETG-CF", "GFG50", "PETG-CF"),
-    ("PA6-CF", "GFL50", "PA6-CF Fiberon CF"), ("PA6-GF", "GFL51", "PA6-GF Fiberon GF"),
-    ("PA-CF", "GFN03", "PA-CF"), ("PA6-CF", "GFN05", "PA6-CF PA6 CF"), ("PA6-GF", "GFN08", "PA6-GF PA6 GF"),
-    ("PPA-CF", "GFN06", "PPA-CF"), ("PPA-GF", "GFN96", "PPA-GF"),
-    ("PP-GF", "GFP95", "PP-GF"), ("PP-CF", "GFP96", "PP-CF"), ("PE-CF", "GFP98", "PE-CF"),
-    ("PPS-CF", "GFT02", "PPS-CF"),
-    ("ABS", "GFB99", "ABS Generic"), ("ASA", "GFB98", "ASA Generic"),
-    ("ABS", "GFB60", "ABS PolyLite"), ("ASA", "GFB61", "ASA PolyLite"),
-    ("ASA-AERO", "GFB02", "ASA-AERO"), ("ABS-GF", "GFB50", "ABS-GF"),
-    ("PC", "GFC01", "PC FR"), ("PC", "GFC99", "PC Generic"),
-    ("PETG", "GFG00", "PETG Basic"), ("PETG", "GFG01", "PETG Translucent"), ("PETG", "GFG02", "PETG HF"),
-    ("PETG", "GFG60", "PETG PolyLite"), ("PETG", "GFG96", "PETG Generic HF"),
-    ("PETG-CF", "GFG98", "PETG-CF Generic CF"), ("PCTG", "GFG97", "PCTG Generic"),
-    ("PETG", "GFL06", "PETG ESD"), ("PETG", "GFL55", "PETG rCF"),
-    ("PET-CF", "GFL54", "PET-CF Fiberon"), ("PA612-CF", "GFL53", "PA612-CF"),
-    ("PA12-CF", "GFL52", "PA-CF PA12"), ("PAHT-CF", "GFN04", "PA-CF PAHT"), ("PA-CF", "GFN98", "PA-CF Generic"),
-    ("PPA-CF", "GFN97", "PPA-CF Generic"), ("PPS-CF", "GFT98", "PPS-CF Generic"), ("PVA", "GFS99", "PVA Generic"),
-    ("PLA", "GFS00", "PLA Support W"), ("PLA", "GFS01", "PLA Support G"),
-    ("PLA", "GFS02", "PLA Support for PLA"), ("PA", "GFS03", "PA Support for PA/PET"),
-    ("PLA", "GFS05", "PLA Support for PLA/PETG"), ("ABS", "GFS06", "ABS Support for ABS"),
-    ("TPU", "GFU00", "TPU 95A HF"), ("TPU", "GFU01", "TPU 95A"), ("TPU", "GFU02", "TPU for AMS"),
-    ("TPU", "GFU98", "TPU Generic for AMS"),
-]  # fmt: skip
-
-
-@pytest.mark.parametrize(("family", "idx", "expected"), _EXPECTED)
-def test_expected_label_for_every_ID_with_a_finish(family, idx, expected):
-    assert resolve_label(family, idx, "#000000", _LOOKUPS) == f"{expected} #000000"
-
-
-def test_expected_table_covers_every_nonempty_finish():
-    covered = {idx for _, idx, _ in _EXPECTED}
-    assert {i for i, f in FILAMENT_FINISH.items() if f} <= covered
-
-
-def test_bambu_rows_win_over_other_manufacturers_for_the_same_material_and_hex():
-    real = next(c for c in DEFAULT_COLOR_CATALOG if c[0] == "Bambu Lab" and c[3] == "PLA Matte")
-    _, bambu_name, hex_color, material = real
-    key = hex_color.lstrip("#").lower()
-    rival = ColorCandidate("Rival Name", "Other Brand", material, True)
-    bambu = ColorCandidate(bambu_name, "Bambu Lab", material, False)
-    for order in ([rival, bambu], [bambu, rival]):
-        lookups = LabelLookups(colors={key: order})
-        assert resolve_label("PLA", "GFA01", hex_color, lookups) == f"PLA Matte {bambu_name}"
-    # Third-party IDs have no Bambu rows to prefer: any manufacturer's exact row is used.
-    lookups = LabelLookups(colors={key: [ColorCandidate("Rival Name", "Other Brand", "PLA PolyLite", True)]})
-    assert resolve_label("PLA", "GFL00", hex_color, lookups) == "PLA PolyLite Rival Name"
-
-
-@pytest.mark.asyncio
-async def test_colour_lookup_and_same_label_for_tray_and_slot(db_session):
-    for manufacturer, name, hex_color, material in DEFAULT_COLOR_CATALOG:
-        db_session.add(
-            ColorCatalogEntry(
-                manufacturer=manufacturer, color_name=name, hex_color=hex_color, material=material, is_default=True
-            )
-        )
-    await db_session.commit()
-
-    lookups = await load_label_lookups(db_session, ["#FFFFFF", "FFFFFFFF", None])
-    tray = resolve_label("PLA", "GFA01", "FFFFFFFF", lookups)
-    slot = resolve_label("PLA", "GFA01", "#FFFFFF", lookups)
-    assert tray == slot == "PLA Matte Ivory White"
-
+def test_a_label_needs_no_database():
+    # resolve_label and add_labels_to_requirements are plain functions of their arguments.
     reqs = [{"slot_id": 1, "type": "PLA", "color": "#FFFFFF", "tray_info_idx": "GFA00"}]
-    await add_labels_to_requirements(db_session, reqs)
-    assert reqs[0]["label"] == "PLA Basic Jade White"
+    assert add_labels_to_requirements(reqs) is None
+    assert reqs[0]["label"] == "Bambu PLA Basic Jade White"
+    assert resolve_color("#00000000", "GFS05") == "Nature"
 
 
-# Real Bambu Lab catalogue colours for the filled variants: the finish "CF" is part of the
-# family "PLA-CF", so it must not stand between the family and the catalogue row.
+def test_builtin_series_names_are_unique_and_clean():
+    names = list(BUILTIN_FILAMENT_NAMES.values())
+    seen: dict[str, str] = {}
+    for idx, name in BUILTIN_FILAMENT_NAMES.items():
+        assert name == " ".join(name.split()), idx  # no stray or doubled whitespace
+        assert len(name.split()) >= 2, idx  # "{brand} {product}"
+        key = name.lower()
+        assert key not in seen, f"{idx} and {seen[key]} are both called {name!r}"
+        seen[key] = idx
+    assert len(seen) == len(names)
+
+
+def _possible_labels(idx: str) -> set[str]:
+    """Every label a built-in ID can render: with each colour name of the series, with a hex and bare."""
+    name = BUILTIN_FILAMENT_NAMES[idx]
+    colours = {"#000000", "#FFFFFF", "Clear", ""}
+    colours |= {row["name"] for row in filament_data.table().colours.get(idx, [])}
+    return {f"{name} {colour}".strip() for colour in colours}
+
+
+def test_two_different_ids_never_render_the_same_label():
+    seen: dict[str, str] = {}
+    for idx in BUILTIN_FILAMENT_NAMES:
+        for label in _possible_labels(idx):
+            assert label.lower() not in seen or seen[label.lower()] == idx, (
+                f"{idx} and {seen[label.lower()]} both render {label!r}"
+            )
+            seen[label.lower()] = idx
+    # Custom IDs read as the material and their own ID, so they cannot meet a built-in name either.
+    assert resolve_label("PLA", "GFA01X", "#000000") != resolve_label("PLA", "GFA01", "#000000")
+
+
+# Real Bambu Lab colours of the filled variants, named from the Bambu colour file.
 @pytest.mark.parametrize(
     ("family", "idx", "hex_color", "expected"),
     [
-        ("PLA-CF", "GFA50", "#951E23", "PLA-CF Burgundy Red"),
-        ("PLA-CF", "GFA50", "951E23FF", "PLA-CF Burgundy Red"),
-        ("PETG-CF", "GFG50", "#16B08E", "PETG-CF Malachite Green"),
-        ("PETG-CF", "GFG50", "16B08EFF", "PETG-CF Malachite Green"),
-        ("PETG-CF", "GFG50", "#000000", "PETG-CF Black"),
-        # The family the printer reports leads: "PLA" + "CF" keeps the finish and finds no row.
-        ("PLA", "GFA50", "#951E23", "PLA CF #951E23"),
-        # No catalogue rows for ASA-CF, so the hex shows.
-        ("ASA-CF", "GFB51", "#000000", "ASA-CF #000000"),
-        # The catalogue calls this material PAHT-CF, which the canonical family PA-CF plus
-        # the finish PAHT cannot reach, so the hex shows.
-        ("PAHT-CF", "GFN04", "#1A1A1A", "PA-CF PAHT #1A1A1A"),
+        ("PLA-CF", "GFA50", "#000000", "Bambu PLA-CF Black"),
+        ("PLA-CF", "GFA50", "000000FF", "Bambu PLA-CF Black"),
+        ("PETG-CF", "GFG50", "#000000", "Bambu PETG-CF Black"),
+        # Whatever family is reported, the ID decides: "PLA" does not hide the CF row.
+        ("PLA", "GFA50", "#000000", "Bambu PLA-CF Black"),
+        # The family collapses to PA-CF but the series does not.
+        ("PAHT-CF", "GFN04", "#000000", "Bambu PAHT-CF Black"),
+        ("PA-CF", "GFN04", "000000FF", "Bambu PAHT-CF Black"),
+        ("PA-CF", "GFN04", "#1A1A1A", "Bambu PAHT-CF #1A1A1A"),
+        ("ASA-CF", "GFB51", "#000000", "Bambu ASA-CF Black"),
+        # A series with no rows in the file: no name at this hex for it.
+        ("PA-CF", "GFN03", "#1A1A1A", "Bambu PA-CF #1A1A1A"),
     ],
 )
 def test_real_bambu_colours_for_filled_variants(family, idx, hex_color, expected):
-    from collections import defaultdict
+    assert resolve_label(family, idx, hex_color) == expected
 
-    colors: dict[str, list[ColorCandidate]] = defaultdict(list)
-    for manufacturer, name, hex_value, material in DEFAULT_COLOR_CATALOG:
-        colors[hex_value.lstrip("#").lower()].append(ColorCandidate(name, manufacturer, material, True))
-    assert resolve_label(family, idx, hex_color, LabelLookups(colors=colors)) == expected
+
+def test_a_clear_only_row_names_only_the_clear_colour():
+    # GFG01 has "Clear" at 00000000 and no other row for 000000: opaque black is not "Clear".
+    assert resolve_label("PETG", "GFG01", "00000000") == "Bambu PETG Translucent Clear"
+    assert resolve_label("PETG", "GFG01", "000000FF") == "Bambu PETG Translucent #000000"
+    assert resolve_label("PETG", "GFG01", "#000000") == "Bambu PETG Translucent #000000"
+    assert resolve_label("PETG", "GFG01", "00000080") == "Bambu PETG Translucent #000000"
+
+
+def test_the_decided_collision_behaviour_is_unchanged():
+    # GFS05 and GFC00 each have an opaque and an alpha-00 row for 000000; alpha chooses, 6 digits stay a hex.
+    assert resolve_label("PLA", "GFS05", "00000000") == "Bambu Support For PLA/PETG Nature"
+    assert resolve_label("PLA", "GFS05", "000000FF") == "Bambu Support For PLA/PETG Black"
+    assert resolve_label("PLA", "GFS05", "#000000") == "Bambu Support For PLA/PETG #000000"
+    assert resolve_label("PLA", "GFC00", "00000000") == "Bambu PC Transparent"
+    assert resolve_label("PLA", "GFC00", "000000FF") == "Bambu PC Black"
+    assert resolve_label("PLA", "GFC00", "#000000") == "Bambu PC #000000"
+
+
+@pytest.mark.parametrize(
+    ("idx", "color", "name", "reason"),
+    [
+        ("GFA01", "FFFFFFFF", "Ivory White", None),
+        ("GFA00", "FFFFFFFF", "Jade White", None),
+        ("GFA01", "FFFFFF00", "Clear", None),
+        ("GFA00", "123456FF", None, "not_listed"),
+        ("GFL99", "123456FF", None, "generic"),
+        ("GFX99", "123456FF", None, "unknown_series"),
+        ("", "123456FF", None, "unknown_series"),
+        ("GFA01", "", None, None),
+        ("GFX99", "", None, "unknown_series"),
+        ("GFX99", None, None, "unknown_series"),
+        ("", "", None, None),
+        ("GFL99", "", None, None),
+    ],
+)
+def test_colour_name_and_reason(idx, color, name, reason):
+    assert resolve_colour_name(color, idx) == name
+    assert colour_name_reason(color, idx) == reason
+
+
+@pytest.mark.parametrize(
+    ("family", "idx", "color", "series", "colour_name", "reason"),
+    [
+        # The same white is named by its series: Matte and Basic differ.
+        ("PLA", "GFA01", "#FFFFFF", "Bambu PLA Matte", "Ivory White", None),
+        ("PLA", "GFA00", "FFFFFFFF", "Bambu PLA Basic", "Jade White", None),
+        # A generic series has no colour rows: no name, and the reason says why (the label shows the hex).
+        ("PETG", "GFG99", "#FFFFFF", "Generic PETG", None, "generic"),
+        # An unknown ID reads as material and ID, with no name.
+        ("PLA", "P1234", "#FFFFFF", "PLA P1234", None, "unknown_series"),
+        # A known series that does not list the colour.
+        ("PLA", "GFA00", "#123456", "Bambu PLA Basic", None, "not_listed"),
+        # Clear is its own colour.
+        ("PETG", "GFG00", "FFFFFF00", "Bambu PETG Basic", "Clear", None),
+        # Nothing loaded: no series and no colour name. No colour: a series and no name, and no reason.
+        ("", "", "", "", None, None),
+        ("", "", "FFFFFFFF", "", None, None),
+        ("PLA", "GFA01", "", "Bambu PLA Matte", None, None),
+        # An unlisted ID is reported as unknown even with no colour (job slots, matches and available filaments).
+        ("PLA", "P1234", "", "PLA P1234", None, "unknown_series"),
+    ],
+)
+def test_label_fields_split_the_label_into_series_and_colour_name(family, idx, color, series, colour_name, reason):
+    assert label_fields(family, idx, color) == {
+        "label": resolve_label(family, idx, color),
+        "series": series,
+        "colour_name": colour_name,
+        "colour_name_reason": reason,
+    }
+
+
+def test_requirements_carry_label_series_and_colour_name():
+    filaments = [
+        {"slot_id": 1, "type": "PLA", "color": "#FFFFFF", "tray_info_idx": "GFA01"},
+        {"slot_id": 2, "type": "PLA", "color": "#FFFFFF", "tray_info_idx": "GFA00"},
+        {"slot_id": 3, "type": "PETG", "color": "#123456"},
+        {"slot_id": 4, "type": "PLA", "color": "", "tray_info_idx": "P1234"},
+    ]
+    add_labels_to_requirements(filaments)
+    assert [(f["series"], f["colour_name"], f["colour_name_reason"]) for f in filaments] == [
+        ("Bambu PLA Matte", "Ivory White", None),
+        ("Bambu PLA Basic", "Jade White", None),
+        ("PETG", None, "unknown_series"),
+        ("PLA P1234", None, "unknown_series"),
+    ]
+    assert [f["label"] for f in filaments] == [
+        "Bambu PLA Matte Ivory White",
+        "Bambu PLA Basic Jade White",
+        "PETG #123456",
+        "PLA P1234",
+    ]

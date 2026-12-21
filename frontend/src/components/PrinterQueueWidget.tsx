@@ -1,30 +1,22 @@
-import { useQuery } from '@tanstack/react-query';
 import { Clock, Calendar, ChevronRight } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { api } from '../api/client';
+import type { PrinterStatus } from '../api/client';
+import { usePrinterQueue } from '../hooks/usePrinterQueue';
 import { formatRelativeTime } from '../utils/date';
-import { filterCompatibleQueueItems } from '../utils/printer';
 import { queueItemDisplayName } from '../utils/queueItemName';
 
 interface PrinterQueueWidgetProps {
   printerId: number;
   printerModel?: string | null;
-  loadedFilamentTypes?: Set<string>;
-  loadedFilaments?: Set<string>;  // "TYPE:rrggbb" pairs for filament override color matching
+  status?: PrinterStatus;
   variant?: 'card' | 'panelExtension';
 }
 
-export function PrinterQueueWidget({ printerId, printerModel, loadedFilamentTypes, loadedFilaments, variant = 'card' }: PrinterQueueWidgetProps) {
+export function PrinterQueueWidget({ printerId, printerModel, status, variant = 'card' }: PrinterQueueWidgetProps) {
   const { t } = useTranslation();
-  const { data: queue } = useQuery({
-    queryKey: ['queue', printerId, 'pending', printerModel],
-    queryFn: () => api.getQueue(printerId, 'pending', printerModel || undefined),
-    refetchInterval: 30000,
-  });
-
-  // Filter queue to items this printer can actually print (filament type + color check)
-  const compatibleQueue = queue ? filterCompatibleQueueItems(queue, loadedFilamentTypes, loadedFilaments) : undefined;
+  // The backend returns only the jobs this printer can take, in queue order.
+  const { data: compatibleQueue } = usePrinterQueue(printerId, printerModel, status);
   const totalPending = compatibleQueue?.length || 0;
 
   if (totalPending === 0) {

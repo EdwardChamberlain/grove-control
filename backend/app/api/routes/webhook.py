@@ -15,6 +15,7 @@ from backend.app.models.api_key import APIKey
 from backend.app.models.archive import PrintArchive
 from backend.app.models.print_queue import PrintQueueItem
 from backend.app.models.printer import Printer
+from backend.app.schemas.print_queue import FilamentOverride, RejectRemovedMatchFields
 from backend.app.services.filament_requirements import (
     build_queue_filament_overrides,
     extract_filament_requirements,
@@ -27,15 +28,14 @@ router = APIRouter(prefix="/webhook", tags=["webhook"])
 
 
 # Request schemas
-class QueueAddRequest(BaseModel):
+class QueueAddRequest(RejectRemovedMatchFields):
     archive_id: int
     printer_id: int
     project_id: int | None = None
     scheduled_time: str | None = None  # ISO format datetime
     require_previous_success: bool = False
     auto_off_after: bool = False
-    filament_overrides: list[dict] | None = None
-    force_color_match: bool = True
+    filament_overrides: list[FilamentOverride] | None = None
 
 
 class QueueAddResponse(BaseModel):
@@ -126,8 +126,9 @@ async def webhook_add_to_queue(
     try:
         overrides = build_queue_filament_overrides(
             requirements,
-            data.filament_overrides,
-            force_color_match=data.force_color_match,
+            [override.model_dump(exclude_unset=True) for override in data.filament_overrides]
+            if data.filament_overrides
+            else None,
         )
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
@@ -142,7 +143,6 @@ async def webhook_add_to_queue(
         require_previous_success=data.require_previous_success,
         auto_off_after=data.auto_off_after,
         filament_overrides=json.dumps(overrides) if overrides else None,
-        force_color_match=data.force_color_match,
     )
     db.add(queue_item)
     await db.commit()

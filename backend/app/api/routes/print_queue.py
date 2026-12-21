@@ -2,11 +2,9 @@
 
 import json
 import logging
-import zipfile
 from datetime import datetime, timezone
 from pathlib import Path
 
-import defusedxml.ElementTree as ET
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import and_, func, inspect, or_, select, update
 from sqlalchemy.exc import SQLAlchemyError
@@ -26,6 +24,10 @@ from backend.app.models.printer import Printer
 from backend.app.models.project import Project
 from backend.app.models.user import User
 from backend.app.schemas.print_queue import (
+    FilamentMatchRequest,
+    FilamentMatchResponse,
+    FilamentMatchSlotResult,
+    FilamentMatchTray,
     PrintQueueBulkUpdate,
     PrintQueueBulkUpdateResponse,
     PrintQueueItemCreate,
@@ -38,6 +40,8 @@ from backend.app.schemas.print_queue import (
 )
 from backend.app.services.chamber_heat_soak import abort_heat_soak, lock_queue_item, skip_heat_soak
 from backend.app.services.filament_deficit import compute_deficit_for_queue_item
+from backend.app.services.filament_match_service import assign_trays, check_fit, job_slots, sliced_nozzle_diameter
+from backend.app.services.filament_matcher import build_ams_mapping
 from backend.app.services.filament_requirements import (
     build_queue_filament_overrides,
     extract_filament_requirements,
@@ -76,67 +80,6 @@ def _variant_summaries(item: PrintQueueItem) -> list[QueueVariantSummary]:
         )
         for v in item.variants
     ]
-
-
-def _extract_filament_types_from_3mf(file_path: Path, plate_id: int | None = None) -> list[str]:
-    """Extract unique filament types from a 3MF file.
-
-    Args:
-        file_path: Path to the 3MF file
-        plate_id: Optional plate index to filter for (for multi-plate files)
-
-    Returns:
-        List of unique filament types (e.g., ["PLA", "PETG"])
-    """
-    types: set[str] = set()
-
-    try:
-        with zipfile.ZipFile(file_path, "r") as zf:
-            if "Metadata/slice_info.config" not in zf.namelist():
-                return []
-
-            content = zf.read("Metadata/slice_info.config").decode()
-            root = ET.fromstring(content)
-
-            if plate_id is not None:
-                # Find the plate element with matching index
-                for plate_elem in root.findall(".//plate"):
-                    plate_index = None
-                    for meta in plate_elem.findall("metadata"):
-                        if meta.get("key") == "index":
-                            try:
-                                plate_index = int(meta.get("value", "0"))
-                            except ValueError:
-                                pass  # Skip plate with unparseable index
-                            break
-
-                    if plate_index == plate_id:
-                        for filament_elem in plate_elem.findall("filament"):
-                            filament_type = filament_elem.get("type", "")
-                            used_g = filament_elem.get("used_g", "0")
-                            try:
-                                used_grams = float(used_g)
-                            except (ValueError, TypeError):
-                                used_grams = 0
-                            if used_grams > 0 and filament_type:
-                                types.add(filament_type)
-                        break
-            else:
-                # No plate_id specified - extract all filaments with used_g > 0
-                for filament_elem in root.findall(".//filament"):
-                    filament_type = filament_elem.get("type", "")
-                    used_g = filament_elem.get("used_g", "0")
-                    try:
-                        used_grams = float(used_g)
-                    except (ValueError, TypeError):
-                        used_grams = 0
-                    if used_grams > 0 and filament_type:
-                        types.add(filament_type)
-
-    except Exception as e:
-        logger.warning("Failed to extract filament types from %s: %s", file_path, e)
-
-    return sorted(types)
 
 
 # Local alias kept so existing call sites stay compact; the implementation lives
@@ -211,22 +154,6 @@ async def _resolve_source_path(db: AsyncSession, item: PrintQueueItem) -> Path |
 
 def _enrich_response(item: PrintQueueItem) -> PrintQueueItemResponse:
     """Add nested archive/printer/library_file info to response."""
-    # Parse ams_mapping from JSON string BEFORE model_validate
-    ams_mapping_parsed = None
-    if item.ams_mapping:
-        try:
-            ams_mapping_parsed = json.loads(item.ams_mapping)
-        except json.JSONDecodeError:
-            ams_mapping_parsed = None
-
-    # Parse required_filament_types from JSON string
-    required_filament_types_parsed = None
-    if item.required_filament_types:
-        try:
-            required_filament_types_parsed = json.loads(item.required_filament_types)
-        except json.JSONDecodeError:
-            required_filament_types_parsed = None
-
     # Parse filament_overrides from JSON string
     filament_overrides_parsed = None
     if item.filament_overrides:
@@ -253,15 +180,12 @@ def _enrich_response(item: PrintQueueItem) -> PrintQueueItemResponse:
         except json.JSONDecodeError:
             nozzles_info_parsed = None
 
-    # Create response with parsed ams_mapping
     item_dict = {
         "id": item.id,
         "printer_id": item.printer_id,
         "target_model": item.target_model,
         "target_location": item.target_location,
-        "required_filament_types": required_filament_types_parsed,
         "filament_overrides": filament_overrides_parsed,
-        "force_color_match": bool(item.force_color_match),
         "waiting_reason": item.waiting_reason,
         "waiting_needs_action": waiting_reason_needs_action(item.waiting_reason),
         "archive_id": item.archive_id,
@@ -278,7 +202,6 @@ def _enrich_response(item: PrintQueueItem) -> PrintQueueItemResponse:
         "preheat_started_at": item.preheat_started_at,
         "filament_short": bool(item.filament_short),
         "skip_filament_check": bool(item.skip_filament_check),
-        "ams_mapping": ams_mapping_parsed,
         "plate_id": item.plate_id,
         "bed_levelling": item.bed_levelling,
         "flow_cali": item.flow_cali,
@@ -389,6 +312,10 @@ async def list_queue(
     target_model: str | None = Query(
         None, description="Filter by target model (also includes model-based items when combined with printer_id)"
     ),
+    compatible: bool = Query(
+        False,
+        description="With a printer_id: keep only the items that printer can take now, by the same fit check as dispatch",
+    ),
     db: AsyncSession = Depends(get_db),
     auth_result: tuple[User | None, bool] = Depends(
         require_ownership_permission(
@@ -397,7 +324,17 @@ async def list_queue(
         )
     ),
 ):
-    """List all queue items, optionally filtered by printer or status."""
+    """List all queue items, optionally filtered by printer or status.
+
+    ``compatible`` narrows the result to the jobs the printer could run with what is loaded now:
+    ``check_fit`` (nozzle, then every slot has a tray), the one fit check dispatch uses.
+    """
+    if compatible and (printer_id is None or printer_id < 0):
+        raise HTTPException(400, "compatible needs a printer_id")
+    if compatible:
+        printer_model = (await db.execute(select(Printer.model).where(Printer.id == printer_id))).first()
+        if printer_model is None:
+            raise HTTPException(404, "Printer not found")
     user, can_read_all = auth_result
     query = (
         select(PrintQueueItem)
@@ -431,13 +368,20 @@ async def list_queue(
 
             if effective_model:
                 # Include both printer-specific items AND model-based (unassigned) items
+                model_based = func.lower(PrintQueueItem.target_model) == effective_model.lower()
+                if compatible and printer_model[0]:
+                    # A cross-model item (#671) carries its first candidate's model, but the
+                    # scheduler walks every candidate, so any candidate for this model counts.
+                    model_based = or_(
+                        model_based,
+                        PrintQueueItem.variants.any(
+                            func.lower(PrintQueueVariant.target_model) == printer_model[0].lower()
+                        ),
+                    )
                 query = query.where(
                     or_(
                         PrintQueueItem.printer_id == printer_id,
-                        and_(
-                            PrintQueueItem.printer_id.is_(None),
-                            func.lower(PrintQueueItem.target_model) == effective_model.lower(),
-                        ),
+                        and_(PrintQueueItem.printer_id.is_(None), model_based),
                     )
                 )
             else:
@@ -449,7 +393,42 @@ async def list_queue(
 
     result = await db.execute(query)
     items = result.scalars().all()
+    if compatible:
+        items = [item for item in items if await _fits_printer(db, printer_id, printer_model[0], item)]
     return [_enrich_response(item) for item in items]
+
+
+async def _fits_printer(db: AsyncSession, printer_id: int, printer_model: str | None, item: PrintQueueItem) -> bool:
+    """Whether dispatch's fit check passes for this item on this printer's live trays.
+
+    A cross-model item (#671) has no file of its own: the scheduler walks its candidates, so it
+    fits when a candidate sliced for this printer's model does. The rows are already loaded by the
+    list query, so nothing is looked up again.
+    """
+    if item.variants:
+        sources = [
+            (None, v.library_file, v.plate_id, v.filament_overrides)
+            for v in item.variants
+            if v.library_file is not None
+            and v.library_file.deleted_at is None
+            and printer_model
+            and (v.target_model or "").lower() == printer_model.lower()
+        ]
+    else:
+        sources = [(item.archive, item.library_file, item.plate_id, item.filament_overrides)]
+    for archive, library_file, plate_id, overrides in sources:
+        slots = await job_slots(
+            db,
+            archive_id=archive.id if archive else None,
+            library_file_id=library_file.id if library_file else None,
+            plate_id=plate_id,
+            filament_overrides=overrides,
+            archive=archive,
+            library_file=library_file,
+        )
+        if await check_fit(db, printer_id, slots, sliced_nozzle_diameter(archive, library_file)) is None:
+            return True
+    return False
 
 
 async def _resolve_queue_variants(
@@ -558,36 +537,41 @@ def _variant_values(
     lib_path = Path(library_file.file_path)
     file_path = lib_path if lib_path.is_absolute() else settings.base_dir / library_file.file_path
 
-    required_types = None
     filament_overrides_json = None
     print_time = (library_file.file_metadata or {}).get("print_time_seconds")
 
     if file_path.exists():
-        types = _extract_filament_types_from_3mf(file_path, spec.plate_id)
-        if types:
-            required_types = json.dumps(types)
         if spec.plate_id:
             plate_time = _extract_print_time_from_3mf(file_path, spec.plate_id)
             if plate_time is not None:
                 print_time = plate_time
         if spec.filament_overrides:
-            plate_overrides = overrides_for_plate(spec.filament_overrides, file_path, spec.plate_id)
-            if plate_overrides:
-                filament_overrides_json = json.dumps(plate_overrides)
-                override_types = sorted({o["type"] for o in plate_overrides if "type" in o})
-                if override_types:
-                    existing = set(json.loads(required_types)) if required_types else set()
-                    required_types = json.dumps(sorted(existing | set(override_types)))
+            # Same path as a single-file create: narrow to the plate, keep unknown slots so they are
+            # rejected, then validate and normalise.
+            requirements = extract_filament_requirements(file_path, spec.plate_id)
+            try:
+                resolved_overrides = build_queue_filament_overrides(
+                    requirements,
+                    overrides_for_plate(
+                        [override.model_dump(exclude_unset=True) for override in spec.filament_overrides],
+                        file_path,
+                        spec.plate_id,
+                        plate_requirements=requirements,
+                        keep_unknown=True,
+                    ),
+                )
+            except ValueError as e:
+                raise HTTPException(400, f"{library_file.filename}: {e}") from e
+            if resolved_overrides:
+                filament_overrides_json = json.dumps(resolved_overrides)
 
     return {
         "position": position,
         "library_file_id": library_file.id,
         "target_model": model,
         "plate_id": spec.plate_id,
-        "ams_mapping": json.dumps(spec.ams_mapping) if spec.ams_mapping else None,
         "nozzle_mapping": json.dumps(spec.nozzle_mapping) if spec.nozzle_mapping else None,
         "filament_overrides": filament_overrides_json,
-        "required_filament_types": required_types,
         "print_time_seconds": print_time,
     }
 
@@ -754,14 +738,6 @@ async def add_to_queue(
 
     requirements = extract_filament_requirements(file_path, data.plate_id) if file_path and file_path.exists() else []
 
-    # Extract filament types for model-based assignment (used by scheduler for validation)
-    required_filament_types = None
-    if target_model_norm:
-        filament_types = sorted({requirement["type"] for requirement in requirements if requirement.get("type")})
-        if filament_types:
-            required_filament_types = json.dumps(filament_types)
-            logger.info("Extracted filament types for model-based queue: %s", filament_types)
-
     try:
         resolved_overrides = build_queue_filament_overrides(
             requirements,
@@ -774,23 +750,10 @@ async def add_to_queue(
                 plate_requirements=requirements,
                 keep_unknown=True,
             ),
-            force_color_match=data.force_color_match,
         )
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
     filament_overrides_json = json.dumps(resolved_overrides) if resolved_overrides else None
-
-    # Model-based assignment additionally uses override types while selecting
-    # a compatible printer.
-    if resolved_overrides and target_model_norm:
-        # Update required_filament_types from overrides so scheduler validates against overridden types
-        override_types = sorted({o["type"] for o in resolved_overrides if "type" in o})
-        if override_types:
-            # Merge with existing types (overrides may only cover some slots)
-            existing_types = set(json.loads(required_filament_types)) if required_filament_types else set()
-            # Replace types for overridden slots, keep others
-            all_types = existing_types | set(override_types)
-            required_filament_types = json.dumps(sorted(all_types))
 
     # Validate quantity
     quantity = max(1, data.quantity)
@@ -876,16 +839,13 @@ async def add_to_queue(
         if not project_result.scalar_one_or_none():
             raise HTTPException(status_code=404, detail="Project not found")
 
-    ams_mapping_json = json.dumps(data.ams_mapping) if data.ams_mapping else None
     items = []
     for i in range(quantity):
         item = PrintQueueItem(
             printer_id=data.printer_id,
             target_model=target_model_norm,
             target_location=data.target_location,
-            required_filament_types=required_filament_types,
             filament_overrides=filament_overrides_json,
-            force_color_match=data.force_color_match,
             archive_id=data.archive_id,
             library_file_id=data.library_file_id,
             scheduled_time=data.scheduled_time,
@@ -897,7 +857,6 @@ async def add_to_queue(
             heat_soak_temperature=data.heat_soak_temperature,
             heat_soak_minutes=data.heat_soak_minutes,
             skip_filament_check=data.skip_filament_check,
-            ams_mapping=ams_mapping_json,
             plate_id=data.plate_id,
             bed_levelling=data.bed_levelling,
             flow_cali=data.flow_cali,
@@ -1196,10 +1155,6 @@ async def update_queue_item(
     if update_data.get("skip_filament_check"):
         update_data["filament_short"] = False
 
-    # Serialize ams_mapping to JSON for TEXT column storage
-    if "ams_mapping" in update_data:
-        update_data["ams_mapping"] = json.dumps(update_data["ams_mapping"]) if update_data["ams_mapping"] else None
-
     async def _queue_source_path() -> Path | None:
         if item.archive_id:
             archive_result = await db.execute(select(PrintArchive).where(PrintArchive.id == item.archive_id))
@@ -1234,7 +1189,6 @@ async def update_queue_item(
                 plate_requirements=requirements,
                 keep_unknown=True,
             ),
-            force_color_match=update_data.get("force_color_match", item.force_color_match),
         )
 
     # A plate change points at a different sliced filament set. If the client
@@ -1245,23 +1199,19 @@ async def update_queue_item(
             resolved_overrides = await _resolved_filament_overrides(None)
         except ValueError as e:
             raise HTTPException(status_code=400, detail=str(e)) from e
-        update_data["filament_overrides"] = json.dumps(resolved_overrides) if resolved_overrides else None
-
-    # A queue-level toggle is an explicit all-slot preference. Keep the
-    # persisted per-slot flags in sync even when the client omits the mapping
-    # payload (for example a direct PATCH from an API client).
-    if "force_color_match" in update_data and "filament_overrides" not in update_data and item.filament_overrides:
+        # Keep the user's per-slot match switches (by slot_id). Pins are tray-specific and so are
+        # not carried to the new plate.
         try:
-            current_overrides = json.loads(item.filament_overrides)
-        except (json.JSONDecodeError, TypeError) as e:
-            raise HTTPException(status_code=400, detail="Existing filament metadata is invalid") from e
-        if not isinstance(current_overrides, list):
-            raise HTTPException(status_code=400, detail="Existing filament metadata is invalid")
-        update_data["filament_overrides"] = [
-            {**override, "force_color_match": update_data["force_color_match"]}
-            for override in current_overrides
-            if isinstance(override, dict)
-        ]
+            previous = json.loads(item.filament_overrides) if item.filament_overrides else []
+        except (json.JSONDecodeError, TypeError):
+            previous = []
+        previous_by_slot = {o.get("slot_id"): o for o in previous if isinstance(o, dict)}
+        for override in resolved_overrides:
+            old = previous_by_slot.get(override["slot_id"], {})
+            for flag in ("force_color_match", "force_series_match"):
+                if type(old.get(flag)) is bool:
+                    override[flag] = old[flag]
+        update_data["filament_overrides"] = json.dumps(resolved_overrides) if resolved_overrides else None
 
     # Serialize filament_overrides to JSON for TEXT column storage
     if "filament_overrides" in update_data:
@@ -1278,7 +1228,7 @@ async def update_queue_item(
             update_data["filament_overrides"] = None
 
     # Serialize H2C rack-swap nozzle pick (#1780) to JSON for TEXT column
-    # storage; same Text-as-opaque-blob convention as ams_mapping above.
+    # storage; same Text-as-opaque-blob convention as filament_overrides above.
     if "nozzle_mapping" in update_data:
         update_data["nozzle_mapping"] = (
             json.dumps(update_data["nozzle_mapping"]) if update_data["nozzle_mapping"] else None
@@ -1436,6 +1386,86 @@ async def reorder_queue(
     await db.commit()
     logger.info("Reordered %s queue items", len(data.items))
     return {"message": f"Reordered {len(data.items)} items"}
+
+
+@router.post("/filament-match", response_model=FilamentMatchResponse)
+async def preview_filament_match(
+    data: FilamentMatchRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: User | None = RequirePermissionIfAuthEnabled(Permission.QUEUE_CREATE),
+    api_key_owner: User | None = Depends(resolve_api_key_owner),
+):
+    """Preview which loaded tray each filament slot of a file would use on a printer.
+
+    Runs the same assignment function dispatch uses, on the printer's live trays, so the print
+    dialog shows what dispatch would do. Nothing is stored.
+    """
+    from backend.app.services.filament_label import label_fields
+    from backend.app.services.filament_match_service import UnknownSlotsError, preview_match
+
+    actor = current_user or api_key_owner
+    if data.archive_id is not None:
+        archive = (
+            await db.execute(select(PrintArchive).where(PrintArchive.id == data.archive_id))
+        ).scalar_one_or_none()
+        # 404 for an archive the caller may not read, as when queueing it.
+        if not archive or (
+            actor is not None
+            and not actor.has_permission(Permission.ARCHIVES_READ_ALL.value)
+            and archive.created_by_id != actor.id
+        ):
+            raise HTTPException(404, "Archive not found")
+    else:
+        library_file = (
+            await db.execute(LibraryFile.active().where(LibraryFile.id == data.library_file_id))
+        ).scalar_one_or_none()
+        if not library_file:
+            raise HTTPException(404, "Library file not found")
+        _assert_can_queue_library_file(library_file, actor)
+
+    if not (await db.execute(select(Printer.id).where(Printer.id == data.printer_id))).scalar_one_or_none():
+        raise HTTPException(404, "Printer not found")
+
+    try:
+        matches = await preview_match(
+            db,
+            data.printer_id,
+            archive_id=data.archive_id,
+            library_file_id=data.library_file_id,
+            plate_id=data.plate_id,
+            slot_settings=[
+                {
+                    "slot_id": s.slot_id,
+                    "force_color_match": s.force_color_match,
+                    "force_series_match": s.force_series_match,
+                    "pinned_tray_id": s.pinned_tray_id,
+                }
+                for s in data.slots
+            ],
+        )
+    except UnknownSlotsError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    if matches is None:
+        raise HTTPException(409, "Printer status is not available")
+
+    def _tray(tray: dict) -> FilamentMatchTray:
+        return FilamentMatchTray(
+            global_tray_id=tray["global_tray_id"],
+            **label_fields(tray["type"], tray["tray_info_idx"], tray["color"]),
+            color=tray["color"],
+            tray_info_idx=tray["tray_info_idx"] or "",
+            extruder_id=tray["extruder_id"],
+        )
+
+    results = [
+        FilamentMatchSlotResult(
+            slot_id=m.slot.slot_id,
+            tray=_tray(m.tray) if m.tray is not None else None,
+            eligible_trays=[_tray(t) for t in matches.eligible.get(m.slot.slot_id, [])],
+        )
+        for m in matches
+    ]
+    return FilamentMatchResponse(slots=results, ams_mapping=build_ams_mapping(matches))
 
 
 @router.post("/printer/{printer_id}/resume")
@@ -1732,7 +1762,19 @@ async def start_queue_item(
     # spool swap between scheduler flagging and the user clicking ▶ clears
     # the block automatically.
     if not skip_filament_check:
-        deficit = await compute_deficit_for_queue_item(db, item)
+        # The deficit follows the trays the matcher would pick right now, the same ones dispatch
+        # assigns, so it is computed against the live mapping rather than the stored column.
+        mapping = None
+        if item.printer_id is not None:
+            slots = await job_slots(
+                db,
+                archive_id=item.archive_id,
+                library_file_id=item.library_file_id,
+                plate_id=item.plate_id,
+                filament_overrides=item.filament_overrides,
+            )
+            mapping, _reason = await assign_trays(db, item.printer_id, slots)
+        deficit = await compute_deficit_for_queue_item(db, item, mapping=mapping or [])
         if deficit:
             raise HTTPException(
                 status_code=409,

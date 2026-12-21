@@ -1,6 +1,6 @@
 """Tests for GET /printers/{id}/inventory-remain (#1766).
 
-The endpoint exposes the same `_build_inventory_remain_overrides` map the
+The endpoint exposes the same `build_inventory_remain_overrides` map the
 dispatcher uses so PrintModal's client-side "Prefer Lowest Remaining Filament"
 sort agrees with what gets dispatched — closes the gap where Spoolman-mode
 users couldn't see inventory grams from the frontend.
@@ -45,14 +45,14 @@ class TestGetInventoryRemain:
                 return_value=state,
             ),
             patch(
-                "backend.app.services.print_scheduler.PrintScheduler._build_loaded_filaments",
+                "backend.app.services.filament_match_service.build_loaded_trays",
                 return_value=[
                     {"ams_id": 0, "tray_id": 0, "global_tray_id": 0, "is_external": False},
                     {"ams_id": 0, "tray_id": 3, "global_tray_id": 3, "is_external": False},
                 ],
             ),
             patch(
-                "backend.app.services.print_scheduler.PrintScheduler._build_inventory_remain_overrides",
+                "backend.app.services.filament_match_service.build_inventory_remain_overrides",
                 new=AsyncMock(return_value={0: 950.0, 3: 50.0}),
             ),
         ):
@@ -71,13 +71,13 @@ class TestGetInventoryRemain:
                 return_value=state,
             ),
             patch(
-                "backend.app.services.print_scheduler.PrintScheduler._build_loaded_filaments",
+                "backend.app.services.filament_match_service.build_loaded_trays",
                 return_value=[
                     {"ams_id": 0, "tray_id": 0, "global_tray_id": 0, "is_external": False},
                 ],
             ),
             patch(
-                "backend.app.services.print_scheduler.PrintScheduler._build_inventory_remain_overrides",
+                "backend.app.services.filament_match_service.build_inventory_remain_overrides",
                 new=AsyncMock(return_value={}),
             ),
         ):
