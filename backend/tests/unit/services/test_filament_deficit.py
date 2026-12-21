@@ -31,13 +31,15 @@ from backend.app.services.filament_deficit import (
 
 
 def _write_3mf(file_path: Path, filaments: list[dict]) -> None:
-    """Minimal 3MF that ``extract_filament_requirements`` can parse (flat shape)."""
+    """Minimal 3MF that ``extract_filament_requirements`` can parse (plate-wrapped, like a current slicer writes)."""
     body = "".join(
         f'<filament id="{f["id"]}" type="{f["type"]}" color="{f["color"]}" '
         f'used_g="{f["used_g"]}" tray_info_idx="{f.get("tray_info_idx", "")}"/>'
         for f in filaments
     )
-    config = f'<?xml version="1.0" encoding="utf-8"?><config>{body}</config>'
+    config = (
+        f'<?xml version="1.0" encoding="utf-8"?><config><plate><metadata key="index" value="1"/>{body}</plate></config>'
+    )
     with zipfile.ZipFile(file_path, "w") as zf:
         zf.writestr("Metadata/slice_info.config", config)
 

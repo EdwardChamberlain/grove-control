@@ -9,6 +9,8 @@ import json
 import math
 import zipfile
 
+import pytest
+
 from backend.app.utils.threemf_tools import (
     extract_bed_type_from_3mf,
     extract_embedded_presets_from_3mf,
@@ -274,7 +276,9 @@ class TestExtractFilamentUsageFrom3mf:
         """Test extracting a single filament."""
         xml_content = """<?xml version="1.0" encoding="UTF-8"?>
         <config>
-            <filament id="1" used_g="50.5" type="PLA" color="#FF0000"/>
+            <plate>
+                <filament id="1" used_g="50.5" type="PLA" color="#FF0000"/>
+            </plate>
         </config>
         """
         mock_3mf = create_mock_3mf(xml_content)
@@ -293,9 +297,11 @@ class TestExtractFilamentUsageFrom3mf:
         """Test extracting multiple filaments."""
         xml_content = """<?xml version="1.0" encoding="UTF-8"?>
         <config>
-            <filament id="1" used_g="50.5" type="PLA" color="#FF0000"/>
-            <filament id="2" used_g="30.2" type="PETG" color="#00FF00"/>
-            <filament id="3" used_g="10.0" type="ABS" color="#0000FF"/>
+            <plate>
+                <filament id="1" used_g="50.5" type="PLA" color="#FF0000"/>
+                <filament id="2" used_g="30.2" type="PETG" color="#00FF00"/>
+                <filament id="3" used_g="10.0" type="ABS" color="#0000FF"/>
+            </plate>
         </config>
         """
         mock_3mf = create_mock_3mf(xml_content)
@@ -364,12 +370,27 @@ class TestExtractFilamentUsageFrom3mf:
 
         assert result == []
 
+    @pytest.mark.parametrize("plate_id", [None, 1])
+    def test_plate_less_slice_info_yields_nothing(self, tmp_path, plate_id):
+        """<filament> directly under the root (not written by a current slicer) is not parsed."""
+        xml_content = """<?xml version="1.0" encoding="UTF-8"?>
+        <config>
+            <filament id="1" used_g="50.5" type="PLA" color="#FF0000"/>
+        </config>
+        """
+        file_path = tmp_path / "test.3mf"
+        file_path.write_bytes(create_mock_3mf(xml_content).read())
+
+        assert extract_filament_usage_from_3mf(file_path, plate_id=plate_id) == []
+
     def test_filament_without_id_is_skipped(self, tmp_path):
         """Test that filament without id is skipped."""
         xml_content = """<?xml version="1.0" encoding="UTF-8"?>
         <config>
-            <filament used_g="50.5" type="PLA" color="#FF0000"/>
-            <filament id="2" used_g="30.0" type="PETG" color="#00FF00"/>
+            <plate>
+                <filament used_g="50.5" type="PLA" color="#FF0000"/>
+                <filament id="2" used_g="30.0" type="PETG" color="#00FF00"/>
+            </plate>
         </config>
         """
         mock_3mf = create_mock_3mf(xml_content)
@@ -385,8 +406,10 @@ class TestExtractFilamentUsageFrom3mf:
         """Test that filament with invalid used_g is skipped."""
         xml_content = """<?xml version="1.0" encoding="UTF-8"?>
         <config>
-            <filament id="1" used_g="invalid" type="PLA" color="#FF0000"/>
-            <filament id="2" used_g="30.0" type="PETG" color="#00FF00"/>
+            <plate>
+                <filament id="1" used_g="invalid" type="PLA" color="#FF0000"/>
+                <filament id="2" used_g="30.0" type="PETG" color="#00FF00"/>
+            </plate>
         </config>
         """
         mock_3mf = create_mock_3mf(xml_content)
@@ -402,7 +425,9 @@ class TestExtractFilamentUsageFrom3mf:
         """Test that missing type and color default to empty string."""
         xml_content = """<?xml version="1.0" encoding="UTF-8"?>
         <config>
-            <filament id="1" used_g="50.5"/>
+            <plate>
+                <filament id="1" used_g="50.5"/>
+            </plate>
         </config>
         """
         mock_3mf = create_mock_3mf(xml_content)

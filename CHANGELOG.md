@@ -14,6 +14,10 @@
 - Navigation: the Maintenance item shows a numbered badge counting the overdue and due-soon tasks across printers, as
   the Maintenance page's status view counts them (#462). It hides when nothing needs attention and updates as task
   status changes.
+- Breaking: 3MF files whose `Metadata/slice_info.config` has no `<plate>` wrappers (written by old slicers) are no
+  longer read (#473). Grove treats them as having no filament data, so a queued print from one is held with "Filament
+  requirements unavailable: no filament information in file", and archive and library filament lists show none.
+  Re-slice the file with a current Bambu Studio or OrcaSlicer, which wrap every plate.
 - Filament usage: a queue print now stores the tray mapping dispatch assigned on its queue item (new nullable
   `dispatched_ams_mapping` column), so usage is still charged to the dispatched spool, not an AMS filament backup
   substitute, after Grove restarts mid-print. It ranks above the live printer mapping, as before the matching rework

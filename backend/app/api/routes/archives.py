@@ -3220,7 +3220,7 @@ async def get_archive_capabilities(
                     slice_content = zf.read("Metadata/slice_info.config").decode("utf-8")
                     root = ET.fromstring(slice_content)
 
-                    filaments = root.findall(".//filament")
+                    filaments = root.findall("./plate/filament")
                     filament_map: dict[int, str] = {}
                     for f in filaments:
                         fid = f.get("id")
@@ -3914,7 +3914,7 @@ async def get_filament_requirements(
                 else:
                     # No plate_id specified - extract all filaments with used_g > 0
                     # This is the legacy behavior for single-plate files
-                    for filament_elem in root.findall(".//filament"):
+                    for filament_elem in root.findall("./plate/filament"):
                         filament_id = filament_elem.get("id")
                         filament_type = filament_elem.get("type", "")
                         filament_color = filament_elem.get("color", "")
