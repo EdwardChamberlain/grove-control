@@ -33,6 +33,32 @@ def create_mock_3mf(slice_info_content: str) -> io.BytesIO:
     return buffer
 
 
+class TestPlateLessSliceInfo:
+    """A slice_info.config with <filament> directly under the root is not parsed (#473)."""
+
+    FLAT = """<?xml version="1.0" encoding="UTF-8"?>
+    <config>
+        <filament id="1" used_g="50.5" type="PETG" color="#FF0000"/>
+    </config>
+    """
+
+    def test_filament_properties_ignore_flat_filaments(self, tmp_path):
+        from backend.app.utils.threemf_tools import extract_filament_properties_from_3mf
+
+        file_path = tmp_path / "flat.3mf"
+        file_path.write_bytes(create_mock_3mf(self.FLAT).read())
+        assert extract_filament_properties_from_3mf(file_path) == {}
+
+    def test_archive_parser_reads_no_filament_from_flat_file(self, tmp_path):
+        from backend.app.services.archive import ThreeMFParser
+
+        file_path = tmp_path / "flat.3mf"
+        file_path.write_bytes(create_mock_3mf(self.FLAT).read())
+        metadata = ThreeMFParser(str(file_path)).parse()
+        assert "filament_type" not in metadata
+        assert "filament_color" not in metadata
+
+
 class TestParseGcodeLayerFilamentUsage:
     """Tests for parse_gcode_layer_filament_usage()."""
 
