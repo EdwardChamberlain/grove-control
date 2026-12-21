@@ -663,6 +663,37 @@ describe('PrintModal', () => {
       expect((capturedBody?.filament_overrides as Array<Record<string, unknown>>)[0]).not.toHaveProperty('color_name');
     });
 
+    it('takes a custom colour without submitting the dialog, then sends it on Print', async () => {
+      const bodies: Array<Record<string, unknown>> = [];
+      server.use(
+        http.get('/api/v1/archives/:id/filament-requirements', () => HttpResponse.json({
+          filaments: [{ slot_id: 1, type: 'PLA', color: '#FF0000', used_grams: 10, used_meters: 3 }],
+        })),
+        http.post('/api/v1/queue/', async ({ request }) => {
+          bodies.push(await request.json() as Record<string, unknown>);
+          return HttpResponse.json({ id: 1, status: 'pending' });
+        }),
+      );
+      const user = userEvent.setup();
+
+      render(<PrintModal mode="create" archiveId={1} archiveName="Benchy" onClose={mockOnClose} />);
+
+      await user.click(await screen.findByRole('button', { name: 'Any A1M' }));
+      await user.click(await screen.findByRole('button', { name: 'Filament Requirements' }));
+      await user.click(await screen.findByRole('button', { name: /Filament to use for PLA/i }));
+      await user.click(screen.getByRole('button', { name: /Custom PLA colour/ }));
+      await user.type(screen.getByLabelText('Colour (hex)'), 'c0392b');
+      await user.click(screen.getByRole('button', { name: 'Use custom' }));
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect(bodies).toEqual([]);
+
+      await user.click(screen.getByRole('button', { name: /^print$/i }));
+      await waitFor(() => expect(bodies).toHaveLength(1));
+      expect(bodies[0].filament_overrides).toEqual([
+        expect.objectContaining({ slot_id: 1, type: 'PLA', color: '#C0392B' }),
+      ]);
+    });
+
     it('keeps the series ID of a stored model override when the job is edited and saved', async () => {
       let capturedBody = null as Record<string, unknown> | null;
       server.use(

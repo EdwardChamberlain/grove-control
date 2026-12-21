@@ -5,6 +5,7 @@
  * list; a custom hex colour is always available. It displays what the backend sent and reports a choice.
  */
 
+import userEvent from '@testing-library/user-event';
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { screen, fireEvent, cleanup, within } from '@testing-library/react';
 import { render } from '../utils';
@@ -248,6 +249,23 @@ describe('FilamentPicker', () => {
 
       const active = search().getAttribute('aria-activedescendant');
       expect(document.getElementById(active!)).toHaveTextContent('eSUN');
+    });
+
+    it('keeps the focus in the search when a row is clicked, so Escape still closes only the picker', async () => {
+      const user = userEvent.setup();
+      const onWindowKeyDown = vi.fn();
+      window.addEventListener('keydown', onWindowKeyDown);
+      render(<Picker />);
+      open();
+      search().focus();
+
+      await user.click(screen.getByRole('option', { name: 'Bambu Lab' }));
+      expect(search()).toHaveFocus();
+      await user.keyboard('{Escape}');
+
+      expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+      expect(onWindowKeyDown).not.toHaveBeenCalled();
+      window.removeEventListener('keydown', onWindowKeyDown);
     });
 
     it('closes with Escape and gives the focus back to the button', () => {

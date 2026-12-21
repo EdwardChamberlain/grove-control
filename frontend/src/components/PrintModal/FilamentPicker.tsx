@@ -226,6 +226,8 @@ export function FilamentPicker({ value, slotType, ariaLabel, loaded, series, ser
 
   const submitCustom = (event: FormEvent) => {
     event.preventDefault();
+    // The portal keeps React's tree: without this the Print dialog's own form is submitted too.
+    event.stopPropagation();
     const match = HEX.exec(hex.trim());
     if (!match) {
       setHexInvalid(true);
@@ -471,6 +473,10 @@ export function FilamentPicker({ value, slotType, ariaLabel, loaded, series, ser
             ref={popoverRef}
             style={{ position: 'fixed', ...position }}
             onKeyDown={onPopoverKeyDown}
+            // A click must not take focus from the popover's inputs, or Escape reaches the dialog behind.
+            onMouseDown={(event) => {
+              if (!(event.target instanceof HTMLInputElement)) event.preventDefault();
+            }}
             className="z-[100] flex flex-col overflow-hidden rounded-lg border border-bambu-dark-tertiary bg-bambu-dark shadow-xl"
           >
             <div className="flex items-center gap-1.5 border-b border-bambu-dark-tertiary p-2">
@@ -498,7 +504,7 @@ export function FilamentPicker({ value, slotType, ariaLabel, loaded, series, ser
               <button
                 type="button"
                 aria-expanded={custom}
-                onClick={() => setCustom((current) => !current)}
+                onClick={() => { setCustom((current) => !current); searchRef.current?.focus(); }}
                 className="w-full text-left text-xs text-bambu-gray-light hover:text-white focus-visible:text-white focus-visible:outline-none"
               >
                 {custom ? '▾' : '▸'} {t('printModal.filamentPickerCustom', { type: slotType })}
