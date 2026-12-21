@@ -7,6 +7,14 @@ import pytest
 from httpx import AsyncClient
 
 
+@pytest.fixture(autouse=True)
+def idle_update_status(monkeypatch):
+    """Each test starts with no update running: ``apply_update`` refuses while the module global says one is."""
+    from backend.app.api.routes import updates
+
+    monkeypatch.setattr(updates, "_update_status", {"status": "idle", "progress": 0, "message": "", "error": None})
+
+
 class TestUpdatesAPI:
     @pytest.mark.asyncio
     async def test_get_version(self, async_client: AsyncClient):
