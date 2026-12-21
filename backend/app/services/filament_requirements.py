@@ -9,7 +9,7 @@ model-only matching and dispatch onto whatever printer happened to be free
 regardless of loaded colour).
 
 The shape returned here matches the `filament_overrides` JSON shape the
-scheduler validates against, minus the `force_color_match` / `force_finish_match` flags, which
+scheduler validates against, minus the `force_color_match` / `force_series_match` flags, which
 `build_queue_filament_overrides` adds.
 """
 
@@ -121,7 +121,7 @@ def build_queue_filament_overrides(
 ) -> list[dict]:
     """Merge source requirements with client overrides for queue persistence.
 
-    Both ``force_color_match`` and ``force_finish_match`` are persisted for every slot. A slot the
+    Both ``force_color_match`` and ``force_series_match`` are persisted for every slot. A slot the
     client does not set takes ``default_match`` for both flags (on, unless the caller is a virtual
     printer whose ``queue_force_color_match`` setting is off); a value the client sets always wins.
     """
@@ -164,24 +164,22 @@ def build_queue_filament_overrides(
         provided_force_color_match = provided.get("force_color_match", default_match)
         if type(provided_force_color_match) is not bool:
             raise ValueError(f"Filament slot {slot_id} force_color_match must be a boolean")
-        provided_force_finish_match = provided.get("force_finish_match", default_match)
-        if type(provided_force_finish_match) is not bool:
-            raise ValueError(f"Filament slot {slot_id} force_finish_match must be a boolean")
+        provided_force_series_match = provided.get("force_series_match", default_match)
+        if type(provided_force_series_match) is not bool:
+            raise ValueError(f"Filament slot {slot_id} force_series_match must be a boolean")
 
         entry = {
             "slot_id": slot_id,
             "type": filament_type,
             "color": color,
             "force_color_match": provided_force_color_match,
-            "force_finish_match": provided_force_finish_match,
+            "force_series_match": provided_force_series_match,
         }
         pinned_tray_id = provided.get("pinned_tray_id")
         if pinned_tray_id is not None:
             if type(pinned_tray_id) is not int or pinned_tray_id < 0:
                 raise ValueError(f"Filament slot {slot_id} pinned_tray_id must be a non-negative integer")
             entry["pinned_tray_id"] = pinned_tray_id
-        if provided.get("color_name"):
-            entry["color_name"] = provided["color_name"]
         resolved.append(entry)
 
     return resolved

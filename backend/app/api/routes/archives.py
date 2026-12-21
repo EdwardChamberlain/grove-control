@@ -3978,7 +3978,7 @@ async def get_filament_requirements(
     except Exception as e:
         logger.warning("Failed to parse filament requirements from archive %s: %s", archive_id, e)
 
-    await add_labels_to_requirements(db, filaments)
+    add_labels_to_requirements(filaments)
 
     return {
         "archive_id": archive_id,

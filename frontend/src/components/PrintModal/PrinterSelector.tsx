@@ -14,7 +14,6 @@ import { Spinner } from '../Spinner';
 import { effectiveState, isPlateClearTracked } from '../../utils/printerStatus';
 import { api, type PrinterStatus } from '../../api/client';
 import { isGcodeCompatible } from '../../utils/printer';
-import { filterFilamentsByNozzle, canonicalFilamentType } from '../../utils/amsHelpers';
 import type { PrinterSelectorProps, AssignmentMode } from './types';
 import type { PrinterMappingResult, PerPrinterConfig } from '../../hooks/useMultiPrinterFilamentMapping';
 import type { FilamentRequirement } from '../../hooks/useFilamentMapping';
@@ -101,7 +100,21 @@ function InlineMappingEditor({
     const loaded = trayId === undefined
       ? undefined
       : printerResult.loadedFilaments.find((f) => f.globalTrayId === trayId);
-    return { req, loaded, isManual: manualTrayId !== undefined };
+    const eligible = printerResult.eligibleBySlot.get(slotId) ?? [];
+    const options = eligible.map((tray) => {
+      const position = printerResult.loadedFilaments.find((f) => f.globalTrayId === tray.global_tray_id)?.label;
+      return { value: String(tray.global_tray_id), label: position ? `${position}: ${tray.label}` : tray.label };
+    });
+    // The pinned tray is always an option, so clearing the eligible list (new plate, error) does not make the
+    // select revert to "Use Sliced Filament" while the pin is still held.
+    if (manualTrayId !== undefined && !eligible.some((tray) => tray.global_tray_id === manualTrayId)) {
+      const pinned = printerResult.loadedFilaments.find((f) => f.globalTrayId === manualTrayId);
+      options.unshift({
+        value: String(manualTrayId),
+        label: pinned ? `${pinned.label}: ${pinned.trayLabel || pinned.type}` : `#${manualTrayId}`,
+      });
+    }
+    return { req, loaded, isManual: manualTrayId !== undefined, options };
   });
 
   return (
@@ -119,7 +132,7 @@ function InlineMappingEditor({
         </button>
       </div>
 
-      {slotAssignments.map(({ req, loaded, isManual }, idx) => (
+      {slotAssignments.map(({ req, loaded, isManual, options }, idx) => (
         <FilamentProfileRow
           key={req.slot_id || idx}
           requiredColor={req.color}
@@ -128,14 +141,9 @@ function InlineMappingEditor({
           requiredTitle={`${req.label || req.type} - ${req.color}`}
           value={loaded ? String(loaded.globalTrayId) : ''}
           emptyLabel={t('printModal.selectFilamentSlot')}
-          options={filterFilamentsByNozzle(printerResult.loadedFilaments, req.nozzle_id)
-            .filter((filament) =>
-              canonicalFilamentType(filament.type) === canonicalFilamentType(req.type)
-            )
-            .map((filament) => ({
-              value: String(filament.globalTrayId),
-              label: `${filament.label}: ${filament.trayLabel || filament.traySubBrands || filament.type}`,
-            }))}
+          options={options}
+          // Nothing to pick: the backend offers no tray for this slot (a manual pick can still be cleared).
+          disabled={options.length === 0}
           onChange={(value) => handleSlotChange(req.slot_id || 0, value)}
           isManual={isManual}
           selectTitle={isManual ? t('printModal.manuallySelected') : t('printModal.automaticallyMatched')}
@@ -563,7 +571,7 @@ export function PrinterSelector({
                       type="checkbox"
                       checked={hasOverride}
                       onChange={(e) => handleOverrideToggle(printer.id, e.target.checked, e as unknown as React.MouseEvent)}
-                      className="w-3.5 h-3.5 rounded border-bambu-gray/30 bg-bambu-dark-secondary text-bambu-green focus:ring-bambu-green focus:ring-offset-0"
+                      className="accent-bambu-green w-4 h-4 rounded cursor-pointer focus-visible:ring-2 focus-visible:ring-bambu-green focus-visible:ring-offset-0"
                     />
                     <span className="text-xs text-bambu-gray">{t('printModal.customPrinterMapping')}</span>
                   </label>

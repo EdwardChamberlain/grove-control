@@ -18,7 +18,6 @@ import {
   type SlotChecksValue,
 } from '../../hooks/useFilamentMatch';
 import { loadedTraysKey, useMultiPrinterFilamentMapping, type PerPrinterConfig } from '../../hooks/useMultiPrinterFilamentMapping';
-import { getColorName } from '../../utils/colors';
 import { getCurrencySymbol } from '../../utils/currency';
 import { getBedTypeInfo } from '../../utils/bedType';
 import { isGcodeCompatible } from '../../utils/printer';
@@ -76,13 +75,13 @@ function queueErrorOutcome(error: unknown): PrintModalResult['outcome'] {
 
 /**
  * Per-slot checks of a queue item being edited. Each flag is stored on its
- * own and a missing one means on, so finish and colour are independent.
+ * own and a missing one means on, so series and colour are independent.
  */
 function initialSlotChecks(item: PrintQueueItem | undefined): Record<number, SlotChecksValue> {
   const checks: Record<number, SlotChecksValue> = {};
   for (const override of item?.filament_overrides ?? []) {
     checks[override.slot_id] = {
-      finish: override.force_finish_match !== false,
+      series: override.force_series_match !== false,
       color: override.force_color_match !== false,
     };
   }
@@ -227,7 +226,7 @@ export function PrintModal({
     return DEFAULT_SCHEDULE_OPTIONS;
   });
 
-  // Per-slot Match Finish / Match Colour of the item being edited; a slot with
+  // Per-slot Match Series / Match Colour of the item being edited; a slot with
   // no entry has both on.
   const [slotChecksBySlot, setSlotChecksBySlot] = useState<Record<number, SlotChecksValue>>(
     () => initialSlotChecks(editingItem),
@@ -285,7 +284,7 @@ export function PrintModal({
   // Per-slot checks; a slot with no entry has both on. There is no job-level
   // switch: the table is where every slot is chosen on purpose.
   const slotChecks = (slotId: number): SlotChecksValue =>
-    slotChecksBySlot[slotId] ?? { finish: true, color: true };
+    slotChecksBySlot[slotId] ?? { series: true, color: true };
   const handleSlotChecksChange = (slotId: number, change: Partial<SlotChecksValue>) => {
     setSlotChecksBySlot((current) => ({ ...current, [slotId]: { ...slotChecks(slotId), ...change } }));
   };
@@ -466,11 +465,17 @@ export function PrintModal({
   // Combine filament requirements from either source
   const effectiveFilamentReqs = isLibraryFile ? libraryFilamentReqs : archiveFilamentReqs;
 
+  // The job's slots, so the backend can say which available filament each slot may be offered.
+  const availableFilamentSlots = useMemo(
+    () => (effectiveFilamentReqs?.filaments ?? []).map((f) => ({ slot_id: f.slot_id, type: f.type, nozzle_id: f.nozzle_id })),
+    [effectiveFilamentReqs],
+  );
+
   // Fetch available filaments for model-based assignment (for filament override UI)
   const { data: availableFilaments } = useQuery({
-    queryKey: ['available-filaments', targetModel, targetLocation],
-    queryFn: () => api.getAvailableFilaments(targetModel!, targetLocation ?? undefined),
-    enabled: assignmentMode === 'model' && !!targetModel,
+    queryKey: ['available-filaments', targetModel, targetLocation, availableFilamentSlots],
+    queryFn: () => api.getAvailableFilaments(targetModel!, targetLocation ?? undefined, availableFilamentSlots),
+    enabled: assignmentMode === 'model' && !!targetModel && availableFilamentSlots.length > 0,
   });
 
   // A cross-model job (#671) has no single target model, so the query above is
@@ -486,21 +491,29 @@ export function PrintModal({
   const candidateFilamentQueries = useQueries({
     queries: isCrossModel
       ? candidateModels.map((model) => ({
-          queryKey: ['available-filaments', model, targetLocation],
-          queryFn: () => api.getAvailableFilaments(model, targetLocation ?? undefined),
+          enabled: availableFilamentSlots.length > 0,
+          queryKey: ['available-filaments', model, targetLocation, availableFilamentSlots],
+          queryFn: () => api.getAvailableFilaments(model, targetLocation ?? undefined, availableFilamentSlots),
         }))
       : [],
   });
   const crossModelFilaments = useMemo(() => {
-    const seen = new Set<string>();
+    const seen = new Map<string, NonNullable<typeof availableFilaments>[number]>();
     const merged: NonNullable<typeof availableFilaments> = [];
     for (const query of candidateFilamentQueries) {
       for (const filament of query.data ?? []) {
-        // Same type+colour loaded on two models is one choice, not two.
+        // Same type+colour+series loaded on two models is one choice, not two. The job can land on any
+        // candidate, so a filament is offered for a slot when it is eligible for it on any model (union).
         const key = `${filament.type}|${filament.color}|${filament.tray_info_idx}`;
-        if (!seen.has(key)) {
-          seen.add(key);
-          merged.push(filament);
+        const existing = seen.get(key);
+        if (!existing) {
+          const copy = { ...filament, eligible_slot_ids: [...filament.eligible_slot_ids] };
+          seen.set(key, copy);
+          merged.push(copy);
+        } else {
+          for (const slotId of filament.eligible_slot_ids) {
+            if (!existing.eligible_slot_ids.includes(slotId)) existing.eligible_slot_ids.push(slotId);
+          }
         }
       }
     }
@@ -866,16 +879,15 @@ export function PrintModal({
         slot_id: number;
         type: string;
         color: string;
-        color_name: string;
         force_color_match: boolean;
-        force_finish_match: boolean;
+        force_series_match: boolean;
         pinned_tray_id?: number;
       }> = [];
       // A tray picked by hand is a per-slot pin; a model-based job has no printer to pick on.
       const pinnedTrays: Record<number, number> = assignmentMode === 'printer' ? manualMappings : {};
       const checksFor = (slotId: number) => ({
         force_color_match: slotChecks(slotId).color,
-        force_finish_match: slotChecks(slotId).finish,
+        force_series_match: slotChecks(slotId).series,
         pinned_tray_id: pinnedTrays[slotId],
       });
 
@@ -888,13 +900,13 @@ export function PrintModal({
 
           // Include every known slot so the job-level policy is explicit and
           // survives clients or API versions with different defaults.
-          entries.push({ slot_id: req.slot_id, type: effectiveType, color: effectiveColor, color_name: getColorName(effectiveColor), ...checksFor(req.slot_id) });
+          entries.push({ slot_id: req.slot_id, type: effectiveType, color: effectiveColor, ...checksFor(req.slot_id) });
         }
       } else {
         // Fallback: no filament requirements data — only include explicit user overrides
         for (const [slotId, { type, color }] of Object.entries(filamentOverrides)) {
           const id = parseInt(slotId, 10);
-          entries.push({ slot_id: id, type, color, color_name: getColorName(color), ...checksFor(id) });
+          entries.push({ slot_id: id, type, color, ...checksFor(id) });
         }
       }
 
@@ -924,7 +936,6 @@ export function PrintModal({
           ...override,
           type: selected.type,
           color: selected.color,
-          color_name: selected.colorName,
           pinned_tray_id: selectedTrayId,
         };
       });
@@ -1551,6 +1562,7 @@ export function PrintModal({
                 slotChecks={slotChecks}
                 onSlotChecksChange={handleSlotChecksChange}
                 trayBySlot={singlePrinterMatch.trayBySlot}
+                eligibleBySlot={singlePrinterMatch.eligibleBySlot}
                 matchError={singlePrinterMatch.isError}
               />
             )}

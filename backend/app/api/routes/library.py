@@ -3249,7 +3249,7 @@ async def get_library_file_filament_requirements(
     except Exception as e:
         logger.warning("Failed to parse filament requirements from library file %s: %s", file_id, e)
 
-    await add_labels_to_requirements(db, filaments)
+    add_labels_to_requirements(filaments)
 
     return {
         "file_id": file_id,

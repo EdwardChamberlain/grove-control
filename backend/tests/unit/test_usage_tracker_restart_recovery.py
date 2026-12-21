@@ -68,9 +68,10 @@ def _make_archive(archive_id=1, plate_id=None, file_path="archives/1/multi_plate
     return archive
 
 
-def _make_queue_item(item_id=629, plate_id=None):
+def _make_queue_item(item_id=629, plate_id=None, dispatched_ams_mapping=None):
     item = MagicMock()
     item.id = item_id
+    item.dispatched_ams_mapping = dispatched_ams_mapping
     item.plate_id = plate_id
     item.status = "printing"
     return item
@@ -420,6 +421,72 @@ class TestMappingPriority:
         assert len(results) == 1
         assert results[0]["spool_id"] == 69
         assert (results[0]["ams_id"], results[0]["tray_id"]) == (0, 2)
+
+    async def _run_queue_case(self, queue_item, live_mapping=(3,), *, archive_id=312, stored_mapping_usable=False):
+        """Complete a print with no in-memory mapping (as after a restart): only the queue row has one."""
+        archive = _make_archive(archive_id=archive_id, plate_id=1)
+        spool_69 = _make_spool(spool_id=69)
+        assign_69 = _make_assignment(spool_id=69, ams_id=0, tray_id=2)
+        spool_70 = _make_spool(spool_id=70)
+        assign_70 = _make_assignment(spool_id=70, ams_id=0, tray_id=3)
+        rows = [archive, queue_item]
+        # Dispatched against AMS0-T2; backup swapped in T3 (what the live field now reports).
+        if stored_mapping_usable:
+            rows += [assign_69, spool_69]
+        else:
+            rows += [assign_70, spool_70]
+        db = _mock_db_sequential(rows)
+
+        printer_manager = MagicMock()
+        printer_manager.get_status.return_value = SimpleNamespace(
+            raw_data={"mapping": list(live_mapping)},
+            progress=100,
+            layer_num=809,
+            tray_now=255,
+            tray_change_log=[],
+            total_layers=809,
+        )
+
+        with (
+            _settings_patch() as mock_settings,
+            _patched_3mf([{"slot_id": 1, "used_g": 1122.44, "type": "ABS", "color": "#808080"}]),
+        ):
+            mock_settings.base_dir = MagicMock()
+            mock_path = MagicMock()
+            mock_path.exists.return_value = True
+            mock_settings.base_dir.__truediv__ = MagicMock(return_value=mock_path)
+
+            return await _track_from_3mf(
+                printer_id=1,
+                archive_id=archive_id,
+                status="completed",
+                print_name="AMS_Rack",
+                handled_trays=set(),
+                printer_manager=printer_manager,
+                db=db,
+                queue_item_id=queue_item.id,
+                plate_id=1,
+            )
+
+    @pytest.mark.asyncio
+    async def test_stored_dispatch_mapping_beats_the_live_mqtt_mapping_after_a_restart(self):
+        """No ams_mapping argument (the in-memory registry died with the process): the mapping
+        stored on the queue item still outranks the backup-rewritten live field."""
+        results = await self._run_queue_case(_make_queue_item(dispatched_ams_mapping="[2]"), stored_mapping_usable=True)
+
+        assert len(results) == 1
+        assert results[0]["spool_id"] == 69
+        assert (results[0]["ams_id"], results[0]["tray_id"]) == (0, 2)
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("stored", [None, "", "not json", "{}", "[]", "[-1, -1]", '["a"]'])
+    async def test_absent_or_unusable_stored_mapping_falls_back_to_the_live_mapping(self, stored):
+        """Rows dispatched before the column existed (or a damaged value) behave as before."""
+        results = await self._run_queue_case(_make_queue_item(dispatched_ams_mapping=stored))
+
+        assert len(results) == 1
+        assert results[0]["spool_id"] == 70
+        assert (results[0]["ams_id"], results[0]["tray_id"]) == (0, 3)
 
     @pytest.mark.asyncio
     async def test_mqtt_mapping_still_used_for_a_direct_print(self):

@@ -103,16 +103,50 @@ async def test_material_miss_is_left_out_and_order_is_kept(async_client, printer
 
 @pytest.mark.asyncio
 @pytest.mark.integration
-async def test_colour_and_finish_rules_come_from_the_slot_settings(async_client, printer, make_item):
+async def test_series_and_colour_rules_come_from_the_slot_settings(async_client, printer, make_item):
     strict = await make_item(PLA_RED)
     relaxed = await make_item(
-        PLA_RED, overrides=[{"slot_id": 1, "force_color_match": False, "force_finish_match": False}]
+        PLA_RED, overrides=[{"slot_id": 1, "force_color_match": False, "force_series_match": False}]
     )
 
     ids = await _ids(async_client, printer, _status([_tray(0, "PLA", "0000FFFF", "GFA01")]))
 
     assert strict.id not in ids
     assert ids == [relaxed.id]
+
+
+@pytest.mark.asyncio
+@pytest.mark.integration
+async def test_the_three_intents_pick_their_jobs(async_client, printer, make_item):
+    """Exact product and colour; any series of this colour; any series any colour."""
+    exact = await make_item(PLA_RED)  # both on (the default)
+    any_series = await make_item(PLA_RED, overrides=[{"slot_id": 1, "force_series_match": False}])
+    anything = await make_item(
+        PLA_RED, overrides=[{"slot_id": 1, "force_series_match": False, "force_color_match": False}]
+    )
+    this_series_any_colour = await make_item(PLA_RED, overrides=[{"slot_id": 1, "force_color_match": False}])
+    other_material = await make_item(
+        PLA_RED.replace('type="PLA"', 'type="PETG"'),
+        overrides=[{"slot_id": 1, "force_series_match": False, "force_color_match": False}],
+    )
+
+    async def fits(*trays):
+        return await _ids(async_client, printer, _status(list(trays)))
+
+    # Same series (GFA00), same colour: every PLA job fits, the PETG one never does.
+    assert await fits(_tray(0, "PLA", "FF0000FF", "GFA00")) == [
+        exact.id,
+        any_series.id,
+        anything.id,
+        this_series_any_colour.id,
+    ]
+    # Another series, same colour: the exact job and the series-only job drop out.
+    assert await fits(_tray(0, "PLA", "FF0000FF", "GFL03")) == [any_series.id, anything.id]
+    # Same series, another colour.
+    assert await fits(_tray(0, "PLA", "0000FFFF", "GFA00")) == [anything.id, this_series_any_colour.id]
+    # Another series and another colour: only the any-any job.
+    assert await fits(_tray(0, "PLA", "0000FFFF", "GFL03")) == [anything.id]
+    assert other_material.id not in await fits(_tray(0, "PLA", "FF0000FF", "GFA00"))
 
 
 @pytest.mark.asyncio

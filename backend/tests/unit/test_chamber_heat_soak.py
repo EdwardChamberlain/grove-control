@@ -107,6 +107,20 @@ async def test_full_timer_starts_when_heating_commands_are_sent(soak):
     assert await soak.service.check(soak.db) == []
 
 
+async def test_staging_a_soak_clears_the_stored_dispatch_mapping(soak):
+    """A retried job is dispatched afresh after the soak, so an earlier attempt's mapping must not survive."""
+    soak.item.dispatched_ams_mapping = "[1]"
+    soak.item.dispatch_subtask_id = "12345"
+    await soak.db.commit()
+
+    assert await soak.service.stage(soak.db, soak.item)
+
+    await soak.db.refresh(soak.item)
+    assert soak.item.status == "preheating"
+    assert soak.item.dispatch_subtask_id is None
+    assert soak.item.dispatched_ams_mapping is None
+
+
 async def test_bed_only_heating_starts_timer(soak):
     soak.printer.model = "P1S"
     await soak.db.commit()
