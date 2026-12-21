@@ -47,7 +47,6 @@ async def test_stop_uses_printed_run_instead_of_newer_cancelled_row(lifecycle, a
             archive_id=archive.id,
             status="printing",
             plate_id=1,
-            ams_mapping="[0]",
             dispatch_subtask_id="printed-run",
             started_at=datetime.now(timezone.utc),
         )
@@ -58,7 +57,6 @@ async def test_stop_uses_printed_run_instead_of_newer_cancelled_row(lifecycle, a
             archive_id=archive.id,
             status="pending",
             plate_id=2,
-            ams_mapping="[1]",
         )
     )
     printed_spool, other_spool = await lifecycle.add(

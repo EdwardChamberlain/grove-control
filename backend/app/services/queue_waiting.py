@@ -23,6 +23,8 @@ STOPPING_DRYING_MESSAGE = "Stopping AMS drying before dispatch"
 DRYING_STOP_FAILED_MESSAGE = "Unable to stop AMS drying; waiting to retry"
 # A cross-model item whose candidate printers are all printing: "Busy: <names>".
 BUSY_PREFIX = "Busy:"
+# Dispatch found no printer status for a moment; the next queue pass clears it.
+PRINTER_STATUS_UNAVAILABLE_MESSAGE = "Printer status unavailable"
 
 # DRYING_STOP_FAILED_MESSAGE contains the "; " that separates the clauses of a
 # cross-model reason, so it is swapped for a token before the reason is split.
@@ -35,6 +37,7 @@ _AUTOMATIC_PREFIXES: tuple[str, ...] = (
     STOPPING_DRYING_MESSAGE,
     _DRYING_STOP_FAILED_TOKEN,
     BUSY_PREFIX,
+    PRINTER_STATUS_UNAVAILABLE_MESSAGE,
 )
 
 

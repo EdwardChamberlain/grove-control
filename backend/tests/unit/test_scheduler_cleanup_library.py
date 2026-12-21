@@ -211,6 +211,7 @@ async def _dispatch_library_item(
         patch("backend.app.services.notification_service.notification_service.on_queue_job_failed", AsyncMock()),
         patch("backend.app.services.mqtt_relay.mqtt_relay.on_queue_job_started", AsyncMock()),
         patch.object(scheduler, "_propagate_owner_to_printer_manager", AsyncMock()),
+        patch("backend.app.services.print_scheduler.assign_trays", AsyncMock(return_value=(None, None))),
         patch.object(scheduler, "_power_off_if_needed", AsyncMock()),
         patch.object(scheduler, "_schedule_dispatch_confirmation", MagicMock()),
     ]

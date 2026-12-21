@@ -4,6 +4,8 @@ from datetime import datetime
 
 from pydantic import BaseModel, Field
 
+from backend.app.schemas.print_queue import RejectRemovedMatchFields
+
 # ============ Folder Schemas ============
 
 
@@ -332,11 +334,10 @@ class BulkDeleteResponse(BaseModel):
 # ============ Queue Operations ============
 
 
-class AddToQueueRequest(BaseModel):
+class AddToQueueRequest(RejectRemovedMatchFields):
     """Schema for adding library files to the print queue."""
 
     file_ids: list[int] = Field(..., min_length=1)
-    force_color_match: bool = True
 
 
 class AddToQueueResult(BaseModel):

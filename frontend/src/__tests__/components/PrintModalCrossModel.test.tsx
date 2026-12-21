@@ -25,11 +25,18 @@ const CANDIDATES = [
  *  The dropdown only ever offers the slot's own material (overriding PLA with
  *  PETG is not a colour choice), so the spool that proves the union works has
  *  to be a PLA the X1C does not have. */
+const basicWhite = {
+  type: 'PLA', color: '#FFFFFF', tray_info_idx: 'GFA00', tray_sub_brands: 'PLA Basic', extruder_id: null,
+  label: 'Bambu PLA Basic Jade White', series: 'Bambu PLA Basic', colour_name: 'Jade White', eligible_slot_ids: [1],
+};
 const BY_MODEL: Record<string, Array<Record<string, unknown>>> = {
-  X1C: [{ type: 'PLA', color: '#FFFFFF', tray_info_idx: 'GFA00', tray_sub_brands: 'PLA Basic', extruder_id: null }],
+  X1C: [basicWhite],
   H2D: [
-    { type: 'PLA', color: '#FFFFFF', tray_info_idx: 'GFA00', tray_sub_brands: 'PLA Basic', extruder_id: null },
-    { type: 'PLA', color: '#00FF00', tray_info_idx: 'GFA01', tray_sub_brands: 'PLA Matte', extruder_id: null },
+    basicWhite,
+    {
+      type: 'PLA', color: '#00FF00', tray_info_idx: 'GFA01', tray_sub_brands: 'PLA Matte', extruder_id: null,
+      label: 'Bambu PLA Matte Grass Green', series: 'Bambu PLA Matte', colour_name: 'Grass Green', eligible_slot_ids: [1],
+    },
   ],
 };
 
@@ -92,16 +99,33 @@ describe('PrintModal cross-model mode', () => {
 
     const filamentRequirements = await screen.findByRole('button', { name: 'Filament Requirements' });
     await userEvent.click(filamentRequirements);
-    const profile = await screen.findByRole('combobox', { name: /filament profile/i });
+    const profile = await screen.findByRole('combobox', { name: /Filament to use for/i });
     await userEvent.click(profile);
 
     // PLA Matte is loaded only on the H2D. It has to be offered anyway: the job
     // can land there, and choosing it simply narrows which candidates match.
     await waitFor(() => {
       const options = screen.getAllByRole('option').map((o) => o.textContent ?? '');
-      expect(options.some((o) => o.includes('PLA Matte'))).toBe(true);
-      expect(options.some((o) => o.includes('PLA Basic'))).toBe(true);
+      expect(options).toContain('Bambu PLA Matte Grass Green');
+      expect(options).toContain('Bambu PLA Basic Jade White');
     });
+  });
+
+  it('offers a filament for a slot when any candidate model makes it eligible', async () => {
+    // The X1C reports the filament as not eligible for the slot, the H2D as eligible: the job can land
+    // on the H2D, so it is offered (the union of the models' lists).
+    server.use(
+      http.get('/api/v1/printers/available-filaments', ({ request }) => {
+        const model = new URL(request.url).searchParams.get('model');
+        return HttpResponse.json([{ ...basicWhite, eligible_slot_ids: model === 'H2D' ? [1] : [] }]);
+      }),
+    );
+    renderCrossModel();
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Filament Requirements' }));
+    const profile = await screen.findByRole('combobox', { name: /Filament to use for/i });
+    await waitFor(() => expect(profile).toBeEnabled());
+    expect(Array.from(profile.querySelectorAll('option')).map((o) => o.textContent)).toContain('Bambu PLA Basic Jade White');
   });
 
   it('shows a queued job its alternatives instead of a printer picker', async () => {
