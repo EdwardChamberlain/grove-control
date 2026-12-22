@@ -10,8 +10,6 @@ export interface FilamentChoice {
   type: string;
   color: string;
   tray_info_idx?: string;
-  /** Set on a stored setting that was saved with Match Series off. */
-  storedSeriesOff?: boolean;
 }
 
 interface FilamentPickerProps {

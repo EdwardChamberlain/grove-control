@@ -4654,7 +4654,6 @@ export default {
     filamentPickerLoadError: 'Could not load the filament catalogue.',
     filamentPickerNoMatch: 'No catalogue match for “{{query}}”.',
     filamentPickerMore: '{{count}} more. Refine your search.',
-    anySeries: 'Any series',
     matchUnavailable: 'Filament matching unavailable',
     overrideWith: 'Override with',
     insufficientFilamentTitle: 'Not enough filament',

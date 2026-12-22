@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { api } from '../../api/client';
 import type { AvailableFilament } from '../../api/client';
 import type { SlotChecksValue } from '../../hooks/useFilamentMatch';
-import { chosenFilament, selectionLacksSeries } from './chosenFilament';
+import { chosenFilament } from './chosenFilament';
 import { FilamentPicker } from './FilamentPicker';
 import type { FilamentChoice } from './FilamentPicker';
 import { FilamentSlotsTable } from './FilamentSlotsTable';
@@ -65,16 +65,7 @@ export function FilamentOverride({
     return null;
   }
 
-  const hasNoSeries = (slotId: number) => {
-    const req = filaments.find((f) => f.slot_id === slotId);
-    return !!req && selectionLacksSeries(req, overrides[slotId]);
-  };
-
   const handleChange = (slotId: number, choice: FilamentChoice | null) => {
-    // "Any series" saves Match Series off; a selection with a series starts with it on again.
-    if (hasNoSeries(slotId) && (choice === null || choice.tray_info_idx)) {
-      onSlotChecksChange(slotId, { series: true });
-    }
     if (choice === null) {
       const next = { ...overrides };
       delete next[slotId];
@@ -97,7 +88,6 @@ export function FilamentOverride({
           reqs={filaments}
           slotChecks={slotChecks}
           onSlotChecksChange={onSlotChecksChange}
-          hasNoSeries={hasNoSeries}
           renderChoice={(req) => {
             // The backend decides which loaded filaments a slot may be offered (the matcher's own rule).
             const compatible = availableFilaments.filter((f) => f.eligible_slot_ids.includes(req.slot_id));

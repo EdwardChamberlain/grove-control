@@ -4398,7 +4398,6 @@ export default {
     filamentPickerLoadError: '필라멘트 카탈로그를 불러올 수 없습니다.',
     filamentPickerNoMatch: '“{{query}}”에 해당하는 카탈로그 항목이 없습니다.',
     filamentPickerMore: '{{count}}개 더 있습니다. 검색을 좁혀 보세요.',
-    anySeries: '모든 시리즈',
     matchUnavailable: '필라멘트 매칭을 사용할 수 없음',
     overrideWith: '재정의',
     insufficientFilamentTitle: '필라멘트 부족',

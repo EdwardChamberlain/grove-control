@@ -1,7 +1,7 @@
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertCircle, AlertTriangle, ChevronDown, ChevronUp, Palette, Pencil, Printer, X } from 'lucide-react';
 import { Spinner } from '../Spinner';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { PrintQueueItem, PrintQueueItemCreate, PrintQueueItemCreateResponse, PrintQueueItemUpdate, SmartPlug, SpoolAssignment } from '../../api/client';
 import { ApiError, api } from '../../api/client';
@@ -25,7 +25,6 @@ import { toDateTimeLocalValue, parseUTCDate } from '../../utils/date';
 import { getGlobalTrayId } from '../../utils/amsHelpers';
 import { FilamentMapping } from './FilamentMapping';
 import { FilamentOverride } from './FilamentOverride';
-import { selectionLacksSeries } from './chosenFilament';
 import type { FilamentChoice } from './FilamentPicker';
 import { FilamentSlotsTable } from './FilamentSlotsTable';
 import { PlateSelector } from './PlateSelector';
@@ -279,8 +278,7 @@ export function PrintModal({
         overrides[o.slot_id] = {
           type: o.type,
           color: o.color,
-          tray_info_idx: o.tray_info_idx ?? undefined,
-          storedSeriesOff: o.force_series_match === false,
+          tray_info_idx: o.tray_info_idx,
         };
       }
       return overrides;
@@ -630,18 +628,6 @@ export function PrintModal({
     }
   }, [isEditing, selectedPrinters, selectedPlate, initialPrinterIds, editingInitialPlateId]);
 
-  // Slots showing "Any series". Dropping their choice also drops the Match Series "off" that came with it.
-  const anySeriesSlots = useRef<number[]>([]);
-  const dropFilamentChoices = useCallback(() => {
-    setFilamentOverrides({});
-    const slotIds = anySeriesSlots.current;
-    setSlotChecksBySlot((current) => {
-      const next = { ...current };
-      for (const slotId of slotIds) next[slotId] = { color: next[slotId]?.color ?? true, series: true };
-      return next;
-    });
-  }, []);
-
   // A tray selected in the single-printer mapping is converted into a
   // type/colour profile override for the queue payload. That profile belongs
   // to the printer whose tray was selected; do not carry it across a direct
@@ -654,11 +640,11 @@ export function PrintModal({
         || previous.some((printerId, index) => printerId !== selectedPrinters[index]));
 
     if (assignmentMode === 'printer' && printerSelectionChanged) {
-      dropFilamentChoices();
+      setFilamentOverrides({});
     }
 
     previousSelectedPrinters.current = [...selectedPrinters];
-  }, [assignmentMode, selectedPrinters, dropFilamentChoices]);
+  }, [assignmentMode, selectedPrinters]);
 
   // Clear filament overrides when target model or plate changes (but not on initial mount for edit mode)
   const [prevTargetModel, setPrevTargetModel] = useState(targetModel);
@@ -669,17 +655,10 @@ export function PrintModal({
       setPrevPlateForOverrides(selectedPlate);
       // Don't clear on initial render in edit mode (values are initialized from queueItem)
       if (!isEditing || prevTargetModel !== null) {
-        dropFilamentChoices();
+        setFilamentOverrides({});
       }
     }
-  }, [targetModel, selectedPlate, prevTargetModel, prevPlateForOverrides, isEditing, dropFilamentChoices]);
-
-  // Declared after the resets above, so they see the slots as they were before the change.
-  useEffect(() => {
-    anySeriesSlots.current = (effectiveFilamentReqs?.filaments ?? [])
-      .filter((req) => selectionLacksSeries(req, filamentOverrides[req.slot_id]))
-      .map((req) => req.slot_id);
-  }, [effectiveFilamentReqs, filamentOverrides]);
+  }, [targetModel, selectedPlate, prevTargetModel, prevPlateForOverrides, isEditing]);
 
   // Auto-expand per-printer mapping when setting is enabled and multiple printers selected
   // Only applies once per printer on initial selection, not when user unchecks
@@ -924,9 +903,6 @@ export function PrintModal({
           const userOverride = filamentOverrides[req.slot_id];
           const effectiveType = userOverride?.type ?? req.type;
           const effectiveColor = userOverride?.color ?? req.color;
-          // A selection without a series accepts any series, never the sliced one.
-          // Only a model-based job chooses a filament here; a printer job picks a tray.
-          const anySeries = assignmentMode === 'model' && selectionLacksSeries(req, userOverride);
 
           // Include every known slot so the job-level policy is explicit and
           // survives clients or API versions with different defaults.
@@ -936,7 +912,6 @@ export function PrintModal({
             color: effectiveColor,
             ...(userOverride?.tray_info_idx ? { tray_info_idx: userOverride.tray_info_idx } : {}),
             ...checksFor(req.slot_id),
-            ...(anySeries ? { force_series_match: false } : {}),
           });
         }
       } else {

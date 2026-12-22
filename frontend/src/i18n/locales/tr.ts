@@ -4598,7 +4598,6 @@ export default {
     filamentPickerLoadError: 'Filament kataloğu yüklenemedi.',
     filamentPickerNoMatch: '“{{query}}” için katalogda eşleşme yok.',
     filamentPickerMore: '{{count}} tane daha. Aramayı daraltın.',
-    anySeries: 'Herhangi bir seri',
     matchUnavailable: 'Filament eşleştirme kullanılamıyor',
     overrideWith: 'Şununla geçersiz kıl',
     insufficientFilamentTitle: 'Yeterli filament yok',

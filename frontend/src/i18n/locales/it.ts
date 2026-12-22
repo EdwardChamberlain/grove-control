@@ -4609,7 +4609,6 @@ export default {
     filamentPickerLoadError: 'Impossibile caricare il catalogo dei filamenti.',
     filamentPickerNoMatch: 'Nessun risultato nel catalogo per «{{query}}».',
     filamentPickerMore: 'Altri {{count}}. Affina la ricerca.',
-    anySeries: 'Qualsiasi serie',
     matchUnavailable: 'Abbinamento filamenti non disponibile',
     overrideWith: 'Sostituisci con',
     insufficientFilamentTitle: 'Filamento insufficiente',

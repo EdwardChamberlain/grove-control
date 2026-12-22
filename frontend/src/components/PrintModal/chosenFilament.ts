@@ -14,16 +14,3 @@ export function chosenFilament(
     entry?.color.toLowerCase() === sliced.color.toLowerCase();
   return isSliced ? undefined : entry;
 }
-
-/**
- * Whether the selection has no series for Match Series to check: a loaded filament that reports none
- * ("" from the picker), or such a choice stored earlier, with the check off. A stored setting with no
- * series and the check on still matches on the sliced file's series, so it keeps its check.
- */
-export function selectionLacksSeries(
-  sliced: { type: string; color: string },
-  entry: FilamentChoice | undefined,
-): boolean {
-  const chosen = chosenFilament(sliced, entry);
-  return !!chosen && !chosen.tray_info_idx && (chosen.tray_info_idx === '' || chosen.storedSeriesOff === true);
-}

@@ -4608,7 +4608,6 @@ export default {
     filamentPickerLoadError: '無法載入耗材目錄。',
     filamentPickerNoMatch: '目錄中沒有符合「{{query}}」的項目。',
     filamentPickerMore: '還有 {{count}} 項。請縮小搜尋範圍。',
-    anySeries: '任意系列',
     matchUnavailable: '耗材比對無法使用',
     overrideWith: '覆蓋為',
     insufficientFilamentTitle: '耗材不足',
