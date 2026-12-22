@@ -285,7 +285,7 @@ describe('PrinterProfilesSection — filament preset', () => {
     expect(screen.getAllByText('inherited')).toHaveLength(presetPickers().length);
 
     fireEvent.click(presetPicker('H2C', '0.4'));
-    fireEvent.click(optionNamed('Bambu PLA Basic @BBL H2C Bambu Cloud'));
+    fireEvent.click(optionNamed(/^Bambu PLA Basic @BBL H2C\s*Bambu Cloud$/));
 
     expect(latest.get(presetKey('H2C', '0.4'))).toEqual({
       code: 'GFSA09',
@@ -432,7 +432,7 @@ describe('PrinterProfilesSection — every nozzle size', () => {
     fireEvent.click(modelRow('X1C'));
 
     fireEvent.click(presetPicker('X1C', '0.6'));
-    fireEvent.click(optionNamed('Bambu PLA Basic @BBL X1C Bambu Cloud'));
+    fireEvent.click(optionNamed(/^Bambu PLA Basic @BBL X1C\s*Bambu Cloud$/));
 
     expect(latest.get(presetKey('X1C', '0.6'))?.code).toBe('GFSA00');
   });
