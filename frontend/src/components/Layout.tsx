@@ -230,7 +230,11 @@ export function Layout() {
   const { data: maintenanceOverview } = useQuery({
     queryKey: ['maintenanceOverview'],
     queryFn: api.getMaintenanceOverview,
-    enabled: !authLoading && (!authEnabled || hasPermission('maintenance:read')),
+    // Not fetched while the Maintenance item is hidden from the sidebar, or the user cannot read it.
+    enabled:
+      !authLoading &&
+      !hiddenSystemItemIds.includes('maintenance') &&
+      (!authEnabled || hasPermission('maintenance:read')),
     staleTime: 60 * 1000,
     refetchInterval: 60 * 1000,
     refetchOnWindowFocus: true,

@@ -221,6 +221,27 @@ describe('Layout', () => {
         });
       });
 
+      it('does not ask for maintenance status while the Maintenance item is hidden', async () => {
+        let requested = false;
+        vi.mocked(localStorage.getItem).mockImplementation((key) => {
+          if (key === SIDEBAR_HIDDEN_SYSTEM_ITEMS_KEY) return JSON.stringify(['maintenance']);
+          return null;
+        });
+        server.use(
+          http.get('/api/v1/maintenance/overview', () => {
+            requested = true;
+            return HttpResponse.json([printerOverview(2, 1)]);
+          }),
+        );
+        render(<Layout />);
+        await waitFor(() => {
+          expect(document.querySelector('aside a[href="/queue"]')).toBeInTheDocument();
+        });
+        await new Promise((resolve) => setTimeout(resolve, 300));
+        expect(document.querySelector('aside a[href="/maintenance"]')).not.toBeInTheDocument();
+        expect(requested).toBe(false);
+      });
+
       it('caps the count at 99+', async () => {
         server.use(http.get('/api/v1/maintenance/overview', () => HttpResponse.json([printerOverview(120, 3)])));
         render(<Layout />);
