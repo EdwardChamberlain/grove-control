@@ -76,8 +76,3 @@ def list_series(material: str | None = None) -> list[dict[str, Any]]:
         return [dict(s) for s in _all_series()]
     wanted = canonical_filament_type(material)
     return [dict(s) for s in _all_series() if canonical_filament_type(s["family"]) == wanted]
-
-
-def find_series(series_id: str) -> dict[str, Any] | None:
-    """One series by its ID, or None when it is not in the catalogue."""
-    return next((dict(s) for s in _all_series() if s["series_id"] == series_id), None)

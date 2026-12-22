@@ -303,6 +303,29 @@ describe('FilamentPicker', () => {
     });
   });
 
+  describe('a clear filament', () => {
+    const black = { ...loadedCharcoal, color: '#000000' };
+    const clear = { ...loadedCharcoal, color: '#00000000', label: 'Bambu PLA Matte Clear' };
+
+    it('is not the same choice as black', () => {
+      render(<Picker loaded={[clear, black]} value={{ type: 'PLA', color: '#000000', tray_info_idx: 'GFA01' }} />);
+      expect(screen.getByRole('button', { name: 'Filament to use for PLA' })).toHaveTextContent(black.label);
+
+      fireEvent.click(screen.getByRole('button', { name: 'Filament to use for PLA' }));
+      fireEvent.change(search(), { target: { value: 'matte' } });
+
+      expect(screen.getByRole('option', { name: /Matte Clear/ })).toHaveAttribute('aria-selected', 'false');
+    });
+
+    it('does not mark the catalogue black as loaded', () => {
+      render(<Picker loaded={[clear]} />);
+      open();
+      for (const name of ['Bambu Lab', 'PLA', 'Matte']) fireEvent.click(screen.getByRole('option', { name }));
+
+      expect(screen.getByRole('option', { name: /Charcoal/ })).not.toHaveTextContent('Loaded now');
+    });
+  });
+
   describe('the catalogue', () => {
     it.each([
       ['loading', { series: undefined }, 'Loading the catalogue…'],

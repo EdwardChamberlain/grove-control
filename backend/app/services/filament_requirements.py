@@ -20,7 +20,8 @@ import xml.etree.ElementTree as ET
 import zipfile
 from pathlib import Path
 
-from backend.app.services.filament_series import find_series
+from backend.app.utils.filament_types import preset_materials, printer_filament_type
+from backend.app.utils.preset_names import BUILTIN_FILAMENT_NAMES
 from backend.app.utils.threemf_tools import extract_nozzle_mapping_from_3mf
 
 logger = logging.getLogger(__name__)
@@ -180,11 +181,13 @@ def build_queue_filament_overrides(
         if series_id is not None:
             if type(series_id) is not str or not series_id.strip():
                 raise ValueError(f"Filament slot {slot_id} tray_info_idx must be a non-empty string")
-            # A catalogue series must be of the slot's material; an ID the catalogue does not list (a custom
-            # or cloud preset loaded on a printer) is kept as it is, since series matching only compares IDs.
-            series = find_series(series_id)
-            if series and canonical_filament_type(series["family"]) != canonical_filament_type(filament_type):
-                raise ValueError(f"Filament slot {slot_id} series {series['series']} is not a {filament_type} series")
+            series_id = series_id.strip()  # the matcher compares stripped IDs
+            # A known preset must be for the slot's material, since series matching compares IDs only. An
+            # ID Grove does not know (a custom or cloud preset loaded on a printer) is kept as it is.
+            name = BUILTIN_FILAMENT_NAMES.get(series_id)
+            materials = {canonical_filament_type(m) for m in preset_materials(name)} if name else set()
+            if materials and canonical_filament_type(printer_filament_type(filament_type)) not in materials:
+                raise ValueError(f"Filament slot {slot_id} series {name} is not a {filament_type} series")
             entry["tray_info_idx"] = series_id
         pinned_tray_id = provided.get("pinned_tray_id")
         if pinned_tray_id is not None:

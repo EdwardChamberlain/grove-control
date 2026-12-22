@@ -40,7 +40,8 @@ type Row =
 const SEARCH_LIMIT = 40;
 const POPOVER_WIDTH = 340;
 
-const rgb = (hex: string) => hex.slice(0, 7).toLowerCase();
+/** Colours compare as the matcher does: by RGB, except that clear (alpha 00) is never an opaque colour. */
+const colourKey = (hex: string) => `${hex.slice(0, 7)}${hex.slice(7, 9) === '00' ? '00' : ''}`.toLowerCase();
 const swatch = (colour: { hex: string; hex2?: string | null }): CSSProperties => ({
   background: colour.hex2
     ? `linear-gradient(135deg, ${colour.hex} 50%, ${colour.hex2} 50%)`
@@ -76,7 +77,7 @@ export function FilamentPicker({ value, slotType, ariaLabel, loaded, series, ser
 
   const labelOf = useCallback(
     (choice: FilamentChoice): string => {
-      const sameColour = (hexValue: string) => rgb(hexValue) === rgb(choice.color);
+      const sameColour = (hexValue: string) => colourKey(hexValue) === colourKey(choice.color);
       const fromLoaded = loaded.find(
         (f) => sameColour(f.color) && (f.tray_info_idx || '') === (choice.tray_info_idx || ''),
       );
@@ -91,7 +92,7 @@ export function FilamentPicker({ value, slotType, ariaLabel, loaded, series, ser
 
   const isChosen = (choice: FilamentChoice) =>
     !!value &&
-    rgb(value.color) === rgb(choice.color) &&
+    colourKey(value.color) === colourKey(choice.color) &&
     (value.tray_info_idx ?? '') === (choice.tray_info_idx ?? '');
 
   const rows = useMemo<Row[]>(() => {
@@ -402,7 +403,7 @@ export function FilamentPicker({ value, slotType, ariaLabel, loaded, series, ser
         const secondary =
           row.kind === 'colour' && row.showPath
             ? `${row.series.brand} › ${row.series.short_name} › ${row.colour.name}`
-            : row.kind === 'colour' && loaded.some((f) => f.tray_info_idx === row.series.series_id && rgb(f.color) === rgb(row.colour.hex))
+            : row.kind === 'colour' && loaded.some((f) => f.tray_info_idx === row.series.series_id && colourKey(f.color) === colourKey(row.colour.hex))
               ? t('printModal.filamentPickerLoadedNow')
               : null;
         return (

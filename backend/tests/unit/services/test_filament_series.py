@@ -1,6 +1,10 @@
 """The filament catalogue behind the queue's "Filament to use" picker."""
 
-from backend.app.services.filament_series import find_series, list_series
+from backend.app.services.filament_series import list_series
+
+
+def find_series(series_id: str):
+    return next((s for s in list_series() if s["series_id"] == series_id), None)
 
 
 def test_a_series_carries_brand_family_names_and_colours():
