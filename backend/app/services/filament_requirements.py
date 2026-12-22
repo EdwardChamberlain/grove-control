@@ -16,11 +16,11 @@ scheduler validates against, minus the `force_color_match` / `force_series_match
 from __future__ import annotations
 
 import logging
+import re
 import xml.etree.ElementTree as ET
 import zipfile
 from pathlib import Path
 
-from backend.app.utils.filament_ids import GENERIC_FILAMENT_IDS
 from backend.app.utils.filament_types import preset_materials, printer_filament_type
 from backend.app.utils.preset_names import BUILTIN_FILAMENT_NAMES
 from backend.app.utils.threemf_tools import extract_nozzle_mapping_from_3mf
@@ -37,6 +37,12 @@ def canonical_filament_type(filament_type: str) -> str:
     """Return the material-family identifier used for safe substitutions."""
     upper = filament_type.strip().upper()
     return _FILAMENT_EQUIV_MAP.get(upper, upper)
+
+
+def _base_polymer(filament_type: str) -> str:
+    """The polymer a type is made of: ``PA6-CF``, ``PA-S`` and ``PA-GF`` are all ``PA``."""
+    canonical = canonical_filament_type(printer_filament_type(filament_type))
+    return re.match(r"[A-Z]*", canonical)[0]
 
 
 def extract_filament_requirements(file_path: Path, plate_id: int | None = None) -> list[dict]:
@@ -183,16 +189,11 @@ def build_queue_filament_overrides(
             if type(series_id) is not str or not series_id.strip():
                 raise ValueError(f"Filament slot {slot_id} tray_info_idx must be a non-empty string")
             series_id = series_id.strip()  # the matcher compares stripped IDs
-            # A known preset must be for the slot's material, since series matching compares IDs only. An
+            # A known preset must be the slot's base polymer, since series matching compares IDs only. An
             # ID Grove does not know (a custom or cloud preset loaded on a printer) is kept as it is.
             name = BUILTIN_FILAMENT_NAMES.get(series_id)
-            materials = {canonical_filament_type(m) for m in preset_materials(name)} if name else set()
-            # A support slot's type may carry the printer's "-S" mark ("PA-S"); its material is what precedes it.
-            material = printer_filament_type(filament_type.upper().removesuffix("-S"))
-            # Grove puts the base material's Generic preset on a filled or foamed tray with no preset of its
-            # own (``PLA-GF`` gets Generic PLA), so that one is for the slot too.
-            generic = GENERIC_FILAMENT_IDS.get(material.split("-")[0]) == series_id
-            if materials and not generic and canonical_filament_type(material) not in materials:
+            materials = {_base_polymer(m) for m in preset_materials(name)} if name else set()
+            if materials and _base_polymer(filament_type) not in materials:
                 raise ValueError(f"Filament slot {slot_id} series {name} is not a {filament_type} series")
             entry["tray_info_idx"] = series_id
         pinned_tray_id = provided.get("pinned_tray_id")

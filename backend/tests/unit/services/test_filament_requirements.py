@@ -316,6 +316,8 @@ class TestBuildQueueFilamentOverrides:
             ("PLA-AERO", "GFL99"),
             ("ABS-GF", "GFB99"),
             ("ASA-CF", "GFB98"),
+            ("PA6-CF", "GFN98"),
+            ("PA6-GF", "GFN99"),
             ("PLA-S", "GFS02"),
             ("PLA", "GFL99"),
             ("PLA", "GFS05"),

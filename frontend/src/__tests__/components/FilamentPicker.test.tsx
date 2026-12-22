@@ -339,6 +339,13 @@ describe('FilamentPicker', () => {
     focus.mockRestore();
   });
 
+  it('has no catalogue heading for a material with no catalogue colours', () => {
+    render(<Picker series={[]} />);
+    open();
+
+    expect(screen.queryByText('Catalogue')).not.toBeInTheDocument();
+  });
+
   describe('in a short window', () => {
     afterEach(() => vi.restoreAllMocks());
 

@@ -144,7 +144,8 @@ export function FilamentPicker({ value, slotType, ariaLabel, loaded, series, ser
       if (loaded.length > 0) {
         out.push(loadedHeading, ...loaded.map((filament): Row => ({ kind: 'loaded', filament })));
       }
-      out.push(catalogueHeading, ...catalogueStatus);
+      // No heading over an empty list: some materials have no catalogue colours.
+      if (catalogueStatus.length > 0 || catalogue.length > 0) out.push(catalogueHeading, ...catalogueStatus);
       for (const brand of [...new Set(catalogue.map((s) => s.brand))]) {
         out.push({ kind: 'branch', text: brand, path: [brand] });
       }
