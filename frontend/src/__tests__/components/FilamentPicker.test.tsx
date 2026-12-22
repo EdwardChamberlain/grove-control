@@ -326,6 +326,19 @@ describe('FilamentPicker', () => {
     });
   });
 
+  it('is never hidden with visibility, which would stop the search taking the focus', () => {
+    // jsdom focuses hidden elements and browsers do not, so this checks the style, not the focus.
+    const seen: string[] = [];
+    const focus = vi.spyOn(HTMLElement.prototype, 'focus').mockImplementation(function (this: HTMLElement) {
+      if (this.getAttribute('role') === 'combobox') seen.push(this.closest<HTMLElement>('[style]')!.style.visibility);
+    });
+    render(<Picker />);
+    open();
+
+    expect(seen).toEqual(['']);
+    focus.mockRestore();
+  });
+
   describe('in a short window', () => {
     afterEach(() => vi.restoreAllMocks());
 

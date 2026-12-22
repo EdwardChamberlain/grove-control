@@ -39,6 +39,8 @@ type Row =
 
 const SEARCH_LIMIT = 40;
 const POPOVER_WIDTH = 340;
+// Unseen until it is measured and placed, but still focusable: a browser will not focus a hidden element.
+const UNPLACED: CSSProperties = { opacity: 0, top: 0, left: 0 };
 
 /** Colours compare as the matcher does: by RGB, except that clear (alpha 00) is never an opaque colour. */
 const colourKey = (hex: string) => `${hex.slice(0, 7)}${hex.slice(7, 9) === '00' ? '00' : ''}`.toLowerCase();
@@ -73,7 +75,7 @@ export function FilamentPicker({ value, slotType, ariaLabel, loaded, series, ser
   const [query, setQuery] = useState('');
   const [path, setPath] = useState<Path>([]);
   const [active, setActive] = useState(0);
-  const [position, setPosition] = useState<CSSProperties>({ visibility: 'hidden' });
+  const [position, setPosition] = useState<CSSProperties>(UNPLACED);
 
   const labelOf = useCallback(
     (choice: FilamentChoice): string => {
