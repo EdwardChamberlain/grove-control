@@ -286,11 +286,17 @@ class TestBuildQueueFilamentOverrides:
 
         assert build_queue_filament_overrides(self.requirements, overrides)[0]["tray_info_idx"] == "PFUS1234"
 
-    @pytest.mark.parametrize("invalid_value", ["", "  ", 5, ["GFA01"]])
-    def test_rejects_a_series_that_is_not_a_non_empty_string(self, invalid_value):
+    @pytest.mark.parametrize("value", ["", "  "])
+    def test_a_chosen_filament_with_no_series_is_persisted_as_one(self, value):
+        overrides = [{"slot_id": 1, "type": "PLA", "color": "#FF0000", "tray_info_idx": value}]
+
+        assert build_queue_filament_overrides(self.requirements, overrides)[0]["tray_info_idx"] == ""
+
+    @pytest.mark.parametrize("invalid_value", [5, ["GFA01"]])
+    def test_rejects_a_series_that_is_not_a_string(self, invalid_value):
         overrides = [{"slot_id": 1, "type": "PLA", "color": "#FF0000", "tray_info_idx": invalid_value}]
 
-        with pytest.raises(ValueError, match="tray_info_idx must be a non-empty string"):
+        with pytest.raises(ValueError, match="tray_info_idx must be a string"):
             build_queue_filament_overrides(self.requirements, overrides)
 
     @pytest.mark.parametrize(

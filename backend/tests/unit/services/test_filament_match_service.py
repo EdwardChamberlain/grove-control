@@ -174,6 +174,19 @@ class TestStoredSlotFlags:
 
         assert [(s.tray_info_idx, s.color) for s in slots] == [("GFA00", "#00FF00")]
 
+    async def test_a_chosen_filament_with_no_series_replaces_the_sliced_series(self, db_session):
+        requirements = [{"slot_id": 1, "type": "PLA", "color": "#FF0000", "tray_info_idx": "GFA00"}]
+        with patch.object(svc, "job_requirements", return_value=requirements):
+            slots = await job_slots(
+                db_session,
+                archive_id=1,
+                library_file_id=None,
+                plate_id=None,
+                filament_overrides='[{"slot_id": 1, "type": "PLA", "color": "#00FF00", "tray_info_idx": ""}]',
+            )
+
+        assert [(s.tray_info_idx, s.match_series) for s in slots] == [("", True)]
+
 
 class TestHoldNamesTheFailingLevel:
     """Series slots read ``Series not available``, material-only slots ``Material not available``."""

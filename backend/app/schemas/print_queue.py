@@ -69,9 +69,9 @@ class FilamentOverride(BaseModel):
     slot_id: int = Field(gt=0)
     type: str = Field(min_length=1)
     color: str = Field(min_length=1)
-    # The series ID (``tray_info_idx``) of the chosen catalogue filament, e.g. ``GFA01`` for Bambu PLA Matte.
-    # Absent when the choice is only a material and colour: the slot then keeps the sliced file's series.
-    tray_info_idx: str | None = Field(default=None, min_length=1)
+    # The series ID (``tray_info_idx``) of the chosen filament, e.g. ``GFA01`` for Bambu PLA Matte; ``""`` for
+    # a loaded filament that reports none, which Match Series cannot match. Omitted keeps the sliced series.
+    tray_info_idx: str | None = None
     # Kept deliberately untyped at the HTTP boundary so the queue service can
     # preserve its established 400 response for invalid values (rather than
     # coercing ``0``/``"false"`` to bool).  ``build_queue_filament_overrides``

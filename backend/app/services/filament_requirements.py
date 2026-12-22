@@ -186,8 +186,8 @@ def build_queue_filament_overrides(
         }
         series_id = provided.get("tray_info_idx")
         if series_id is not None:
-            if type(series_id) is not str or not series_id.strip():
-                raise ValueError(f"Filament slot {slot_id} tray_info_idx must be a non-empty string")
+            if type(series_id) is not str:
+                raise ValueError(f"Filament slot {slot_id} tray_info_idx must be a string")
             series_id = series_id.strip()  # the matcher compares stripped IDs
             # A known preset must be the slot's base polymer, since series matching compares IDs only. An
             # ID Grove does not know (a custom or cloud preset loaded on a printer) is kept as it is.

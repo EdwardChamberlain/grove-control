@@ -4,7 +4,8 @@
 
 - Queue: the "Filament to use" picker now offers the whole filament catalogue, not only what is loaded (#469).
   Open it to choose from Loaded now, then browse Brand > Family > Series > Colour, or type to search every
-  colour (for example "matte red"). Match Series and Match Colour check against the filament you select. The choice keeps the series, so two loaded trays that differ only by series (Matte white and
+  colour (for example "matte red"). Match Series and Match Colour check against the filament you select, so a job for a loaded filament marked
+  "No series" waits while Match Series is ticked; untick it to run the job. The choice keeps the series, so two loaded trays that differ only by series (Matte white and
   Basic white) are now separate options, and a job queued for a colour that is not loaded yet waits for it as
   before. Only series of the slot's material are listed, since an override cannot change the material. API:
   `filament_overrides` entries take an optional `tray_info_idx` (series ID); without one the slot keeps the

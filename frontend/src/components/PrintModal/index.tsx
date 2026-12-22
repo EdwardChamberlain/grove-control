@@ -910,7 +910,7 @@ export function PrintModal({
             slot_id: req.slot_id,
             type: effectiveType,
             color: effectiveColor,
-            ...(userOverride?.tray_info_idx ? { tray_info_idx: userOverride.tray_info_idx } : {}),
+            ...(userOverride?.tray_info_idx != null ? { tray_info_idx: userOverride.tray_info_idx } : {}),
             ...checksFor(req.slot_id),
           });
         }
@@ -918,7 +918,7 @@ export function PrintModal({
         // Fallback: no filament requirements data — only include explicit user overrides
         for (const [slotId, { type, color, tray_info_idx }] of Object.entries(filamentOverrides)) {
           const id = parseInt(slotId, 10);
-          entries.push({ slot_id: id, type, color, ...(tray_info_idx ? { tray_info_idx } : {}), ...checksFor(id) });
+          entries.push({ slot_id: id, type, color, ...(tray_info_idx != null ? { tray_info_idx } : {}), ...checksFor(id) });
         }
       }
 
