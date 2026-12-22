@@ -310,7 +310,15 @@ class TestBuildQueueFilamentOverrides:
 
     @pytest.mark.parametrize(
         ("filament_type", "series_id"),
-        [("PLA", "GFL99"), ("PLA", "GFS05"), ("PETG", "GFS05"), ("PA-CF", "GFN98"), ("PLA", "GFS00")],
+        [
+            ("PA-S", "GFS03"),
+            ("PLA-S", "GFS02"),
+            ("PLA", "GFL99"),
+            ("PLA", "GFS05"),
+            ("PETG", "GFS05"),
+            ("PA-CF", "GFN98"),
+            ("PLA", "GFS00"),
+        ],
     )
     def test_keeps_a_preset_that_is_for_the_slots_material(self, filament_type, series_id):
         overrides = [{"slot_id": 1, "type": filament_type, "color": "#FF0000", "tray_info_idx": f" {series_id} "}]

@@ -329,4 +329,25 @@ describe('FilamentOverride', () => {
     expect(screen.getByRole('checkbox', { name: /Match Colour/i })).toBeChecked();
     expect(screen.getByRole('button', { name: /Filament to use for/i })).toHaveTextContent('Use Sliced Filament');
   });
+
+  it('names a stored choice without a series by the sliced series it is matched on, and ticks it', () => {
+    const green = filament('PLA', '#00FF00', { tray_info_idx: 'GFA00', label: 'Bambu PLA Basic Green' });
+    render(
+      <FilamentOverride
+        filamentReqs={{ filaments: [{ slot_id: 1, type: 'PLA', color: '#FF0000', tray_info_idx: 'GFA00', used_grams: 10, used_meters: 1 }] }}
+        availableFilaments={[green]}
+        overrides={{ 1: { type: 'PLA', color: '#00FF00' } }}
+        onChange={vi.fn()}
+        slotChecks={() => ({ series: true, color: true })}
+        onSlotChecksChange={vi.fn()}
+      />,
+    );
+    const button = screen.getByRole('button', { name: /Filament to use for/i });
+    expect(button).toHaveTextContent('Bambu PLA Basic Green');
+
+    fireEvent.click(button);
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'green' } });
+
+    expect(screen.getByRole('option', { name: 'Bambu PLA Basic Green' })).toHaveAttribute('aria-selected', 'true');
+  });
 });

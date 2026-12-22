@@ -186,7 +186,9 @@ def build_queue_filament_overrides(
             # ID Grove does not know (a custom or cloud preset loaded on a printer) is kept as it is.
             name = BUILTIN_FILAMENT_NAMES.get(series_id)
             materials = {canonical_filament_type(m) for m in preset_materials(name)} if name else set()
-            if materials and canonical_filament_type(printer_filament_type(filament_type)) not in materials:
+            # A support slot's type may carry the printer's "-S" mark ("PA-S"); its material is what precedes it.
+            material = printer_filament_type(filament_type.upper().removesuffix("-S"))
+            if materials and canonical_filament_type(material) not in materials:
                 raise ValueError(f"Filament slot {slot_id} series {name} is not a {filament_type} series")
             entry["tray_info_idx"] = series_id
         pinned_tray_id = provided.get("pinned_tray_id")

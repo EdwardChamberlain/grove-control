@@ -326,6 +326,26 @@ describe('FilamentPicker', () => {
     });
   });
 
+  describe('in a short window', () => {
+    afterEach(() => vi.restoreAllMocks());
+
+    it.each([
+      ['below', 100, { top: '124px', maxHeight: '468px' }],
+      ['below, limited', 280, { top: '304px', maxHeight: '288px' }],
+      ['above, limited', 320, { top: '8px', maxHeight: '308px' }],
+    ])('stays inside the window: %s', (_name, triggerTop, style) => {
+      vi.spyOn(window, 'innerHeight', 'get').mockReturnValue(600);
+      vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(335);
+      vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(
+        { top: triggerTop, bottom: triggerTop + 20, left: 10, right: 210, width: 200, height: 20 } as DOMRect,
+      );
+      render(<Picker />);
+      open();
+
+      expect(screen.getByRole('listbox').parentElement).toHaveStyle(style);
+    });
+  });
+
   describe('the catalogue', () => {
     it.each([
       ['loading', { series: undefined }, 'Loading the catalogue…'],

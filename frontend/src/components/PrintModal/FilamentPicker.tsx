@@ -224,12 +224,20 @@ export function FilamentPicker({ value, slotType, ariaLabel, loaded, series, ser
     if (!open || !triggerRef.current) return;
     const place = () => {
       const trigger = triggerRef.current!.getBoundingClientRect();
-      const height = popoverRef.current?.offsetHeight ?? 0;
+      const popover = popoverRef.current!;
+      popover.style.maxHeight = ''; // measure the full height
+      const height = popover.offsetHeight;
       const width = Math.min(POPOVER_WIDTH, window.innerWidth - 16);
       const left = Math.max(8, Math.min(trigger.left, window.innerWidth - width - 8));
       const below = trigger.bottom + 4;
-      const top = below + height > window.innerHeight - 8 && trigger.top - height - 4 >= 8 ? trigger.top - height - 4 : below;
-      setPosition({ left, top, width });
+      // Below the button unless it does not fit and there is more room above; the list scrolls in what there is.
+      const spaceBelow = window.innerHeight - 8 - below;
+      const spaceAbove = trigger.top - 12;
+      const above = height > spaceBelow && spaceAbove > spaceBelow;
+      const maxHeight = Math.max(0, above ? spaceAbove : spaceBelow);
+      const top = above ? trigger.top - 4 - Math.min(height, maxHeight) : below;
+      popover.style.maxHeight = `${maxHeight}px`;
+      setPosition({ left, top, width, maxHeight });
     };
     place();
     window.addEventListener('resize', place);
@@ -475,7 +483,7 @@ export function FilamentPicker({ value, slotType, ariaLabel, loaded, series, ser
                 className="min-w-0 flex-1 rounded border border-bambu-dark-tertiary bg-bambu-dark-secondary px-2 py-1 text-xs text-white focus:border-bambu-green focus:outline-none"
               />
             </div>
-            <div id={listId} role="listbox" aria-label={ariaLabel} className="max-h-72 overflow-auto py-1">
+            <div id={listId} role="listbox" aria-label={ariaLabel} className="max-h-72 min-h-0 overflow-auto py-1">
               {rows.map(renderRow)}
             </div>
           </div>,

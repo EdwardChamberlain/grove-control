@@ -92,9 +92,13 @@ export function FilamentOverride({
             // The backend decides which loaded filaments a slot may be offered (the matcher's own rule).
             const compatible = availableFilaments.filter((f) => f.eligible_slot_ids.includes(req.slot_id));
             const catalogue = catalogues[slotTypes.indexOf(req.type)];
+            // A stored choice naming no series is matched on the sliced file's series, so show it as that.
+            const chosen = chosenFilament(req, overrides[req.slot_id]);
+            const shown =
+              chosen && chosen.tray_info_idx == null ? { ...chosen, tray_info_idx: req.tray_info_idx || undefined } : chosen;
             return (
               <FilamentPicker
-                value={chosenFilament(req, overrides[req.slot_id])}
+                value={shown}
                 slotType={req.type}
                 ariaLabel={t('printModal.filamentToUseFor', { name: req.label || req.type })}
                 loaded={compatible}
