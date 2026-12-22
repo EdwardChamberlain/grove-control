@@ -646,7 +646,7 @@ describe('PrintModal', () => {
       await user.click(await screen.findByRole('button', { name: 'Any A1M' }));
       await user.click(await screen.findByRole('button', { name: 'Filament Requirements' }));
       await user.click(screen.getByRole('checkbox', { name: /Match Colour: PLA/i }));
-      await user.click(await screen.findByRole('combobox', { name: /Filament to use for PLA/i }));
+      await user.click(await screen.findByRole('button', { name: /Filament to use for PLA/i }));
       await user.click(await screen.findByRole('option', { name: 'Bambu PLA Basic Green' }));
       await user.click(screen.getByRole('button', { name: /^print$/i }));
 
@@ -656,11 +656,83 @@ describe('PrintModal', () => {
       expect(capturedBody).not.toHaveProperty('force_color_match');
       expect(capturedBody?.filament_overrides).toEqual([
         expect.objectContaining({
-          slot_id: 1, type: 'PLA', color: '#00FF00', force_color_match: false, force_series_match: true,
+          slot_id: 1, type: 'PLA', color: '#00FF00', tray_info_idx: '1', force_color_match: false, force_series_match: true,
         }),
       ]);
       // The client names no colour: the queue stores no colour name from it.
       expect((capturedBody?.filament_overrides as Array<Record<string, unknown>>)[0]).not.toHaveProperty('color_name');
+    });
+
+    it('keeps the series ID of a stored model override when the job is edited and saved', async () => {
+      let capturedBody = null as Record<string, unknown> | null;
+      server.use(
+        http.get('/api/v1/archives/:id/filament-requirements', () => HttpResponse.json({
+          filaments: [{ slot_id: 1, type: 'PLA', color: '#FF0000', used_grams: 10, used_meters: 3 }],
+        })),
+        http.patch('/api/v1/queue/:id', async ({ request }) => {
+          capturedBody = await request.json() as Record<string, unknown>;
+          return HttpResponse.json({ id: 1, status: 'pending' });
+        }),
+      );
+      const user = userEvent.setup();
+
+      render(
+        <PrintModal
+          mode="edit-queue-item"
+          archiveId={1}
+          archiveName="Benchy"
+          queueItem={createMockQueueItem({
+            printer_id: null,
+            target_model: 'A1M',
+            filament_overrides: [{ slot_id: 1, type: 'PLA', color: '#00FF00', tray_info_idx: 'GFA01' }],
+          })}
+          onClose={mockOnClose}
+        />,
+      );
+
+      await screen.findByRole('button', { name: 'Filament Requirements' });
+      await user.click(screen.getByRole('button', { name: /save/i }));
+
+      await waitFor(() => expect(capturedBody).not.toBeNull());
+      expect(capturedBody?.filament_overrides).toEqual([
+        expect.objectContaining({ slot_id: 1, color: '#00FF00', tray_info_idx: 'GFA01' }),
+      ]);
+    });
+
+    it('keeps a chosen filament with no series as one when the job is saved again', async () => {
+      let capturedBody = null as Record<string, unknown> | null;
+      server.use(
+        http.get('/api/v1/archives/:id/filament-requirements', () => HttpResponse.json({
+          filaments: [{ slot_id: 1, type: 'PLA', color: '#FF0000', used_grams: 10, used_meters: 3 }],
+        })),
+        http.patch('/api/v1/queue/:id', async ({ request }) => {
+          capturedBody = await request.json() as Record<string, unknown>;
+          return HttpResponse.json({ id: 1, status: 'pending' });
+        }),
+      );
+      const user = userEvent.setup();
+
+      render(
+        <PrintModal
+          mode="edit-queue-item"
+          archiveId={1}
+          archiveName="Benchy"
+          queueItem={createMockQueueItem({
+            printer_id: null,
+            target_model: 'A1M',
+            filament_overrides: [{ slot_id: 1, type: 'PLA', color: '#00FF00', tray_info_idx: '' }],
+          })}
+          onClose={mockOnClose}
+        />,
+      );
+
+      await screen.findByRole('button', { name: 'Filament Requirements' });
+      await user.click(screen.getByRole('button', { name: /save/i }));
+
+      await waitFor(() => expect(capturedBody).not.toBeNull());
+      expect(capturedBody?.filament_overrides).toEqual([
+        expect.objectContaining({ slot_id: 1, color: '#00FF00', tray_info_idx: '' }),
+      ]);
     });
 
     it('keeps the original model filament profile as an exact-match wait requirement', async () => {
@@ -686,7 +758,7 @@ describe('PrintModal', () => {
 
       await user.click(await screen.findByRole('button', { name: 'Any A1M' }));
       await user.click(await screen.findByRole('button', { name: 'Filament Requirements' }));
-      const profile = await screen.findByRole('combobox', { name: /Filament to use for PLA/i });
+      const profile = await screen.findByRole('button', { name: /Filament to use for PLA/i });
       await user.click(profile);
       await user.click(await screen.findByRole('option', { name: 'Bambu PLA Basic Green' }));
       await user.click(profile);

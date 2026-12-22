@@ -99,7 +99,7 @@ describe('PrintModal cross-model mode', () => {
 
     const filamentRequirements = await screen.findByRole('button', { name: 'Filament Requirements' });
     await userEvent.click(filamentRequirements);
-    const profile = await screen.findByRole('combobox', { name: /Filament to use for/i });
+    const profile = await screen.findByRole('button', { name: /Filament to use for/i });
     await userEvent.click(profile);
 
     // PLA Matte is loaded only on the H2D. It has to be offered anyway: the job
@@ -123,9 +123,8 @@ describe('PrintModal cross-model mode', () => {
     renderCrossModel();
 
     await userEvent.click(await screen.findByRole('button', { name: 'Filament Requirements' }));
-    const profile = await screen.findByRole('combobox', { name: /Filament to use for/i });
-    await waitFor(() => expect(profile).toBeEnabled());
-    expect(Array.from(profile.querySelectorAll('option')).map((o) => o.textContent)).toContain('Bambu PLA Basic Jade White');
+    await userEvent.click(await screen.findByRole('button', { name: /Filament to use for/i }));
+    expect(await screen.findByRole('option', { name: 'Bambu PLA Basic Jade White' })).toBeInTheDocument();
   });
 
   it('shows a queued job its alternatives instead of a printer picker', async () => {

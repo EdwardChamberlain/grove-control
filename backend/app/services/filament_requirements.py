@@ -16,10 +16,13 @@ scheduler validates against, minus the `force_color_match` / `force_series_match
 from __future__ import annotations
 
 import logging
+import re
 import xml.etree.ElementTree as ET
 import zipfile
 from pathlib import Path
 
+from backend.app.utils.filament_types import preset_materials, printer_filament_type
+from backend.app.utils.preset_names import BUILTIN_FILAMENT_NAMES
 from backend.app.utils.threemf_tools import extract_nozzle_mapping_from_3mf
 
 logger = logging.getLogger(__name__)
@@ -34,6 +37,12 @@ def canonical_filament_type(filament_type: str) -> str:
     """Return the material-family identifier used for safe substitutions."""
     upper = filament_type.strip().upper()
     return _FILAMENT_EQUIV_MAP.get(upper, upper)
+
+
+def _base_polymer(filament_type: str) -> str:
+    """The polymer a type is made of: ``PA6-CF``, ``PA-S`` and ``PA-GF`` are all ``PA``."""
+    canonical = canonical_filament_type(printer_filament_type(filament_type))
+    return re.match(r"[A-Z]*", canonical)[0]
 
 
 def extract_filament_requirements(file_path: Path, plate_id: int | None = None) -> list[dict]:
@@ -175,6 +184,18 @@ def build_queue_filament_overrides(
             "force_color_match": provided_force_color_match,
             "force_series_match": provided_force_series_match,
         }
+        series_id = provided.get("tray_info_idx")
+        if series_id is not None:
+            if type(series_id) is not str:
+                raise ValueError(f"Filament slot {slot_id} tray_info_idx must be a string")
+            series_id = series_id.strip()  # the matcher compares stripped IDs
+            # A known preset must be the slot's base polymer, since series matching compares IDs only. An
+            # ID Grove does not know (a custom or cloud preset loaded on a printer) is kept as it is.
+            name = BUILTIN_FILAMENT_NAMES.get(series_id)
+            materials = {_base_polymer(m) for m in preset_materials(name)} if name else set()
+            if materials and _base_polymer(filament_type) not in materials:
+                raise ValueError(f"Filament slot {slot_id} series {name} is not a {filament_type} series")
+            entry["tray_info_idx"] = series_id
         pinned_tray_id = provided.get("pinned_tray_id")
         if pinned_tray_id is not None:
             if type(pinned_tray_id) is not int or pinned_tray_id < 0:

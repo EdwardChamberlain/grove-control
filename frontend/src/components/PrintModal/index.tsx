@@ -25,6 +25,7 @@ import { toDateTimeLocalValue, parseUTCDate } from '../../utils/date';
 import { getGlobalTrayId } from '../../utils/amsHelpers';
 import { FilamentMapping } from './FilamentMapping';
 import { FilamentOverride } from './FilamentOverride';
+import type { FilamentChoice } from './FilamentPicker';
 import { FilamentSlotsTable } from './FilamentSlotsTable';
 import { PlateSelector } from './PlateSelector';
 import { PrinterSelector } from './PrinterSelector';
@@ -269,12 +270,16 @@ export function PrintModal({
   // Target location for model-based assignment (optional filter)
   const [targetLocation, setTargetLocation] = useState<string | null>(editingItem?.target_location ?? null);
 
-  // Filament overrides for model-based assignment: slot_id -> {type, color}
-  const [filamentOverrides, setFilamentOverrides] = useState<Record<number, { type: string; color: string }>>(() => {
+  // Filament overrides for model-based assignment: slot_id -> {type, color, series ID when a catalogue filament was chosen}
+  const [filamentOverrides, setFilamentOverrides] = useState<Record<number, FilamentChoice>>(() => {
     if (editingItem?.filament_overrides) {
-      const overrides: Record<number, { type: string; color: string }> = {};
+      const overrides: Record<number, FilamentChoice> = {};
       for (const o of editingItem.filament_overrides) {
-        overrides[o.slot_id] = { type: o.type, color: o.color };
+        overrides[o.slot_id] = {
+          type: o.type,
+          color: o.color,
+          tray_info_idx: o.tray_info_idx,
+        };
       }
       return overrides;
     }
@@ -879,6 +884,7 @@ export function PrintModal({
         slot_id: number;
         type: string;
         color: string;
+        tray_info_idx?: string;
         force_color_match: boolean;
         force_series_match: boolean;
         pinned_tray_id?: number;
@@ -900,13 +906,19 @@ export function PrintModal({
 
           // Include every known slot so the job-level policy is explicit and
           // survives clients or API versions with different defaults.
-          entries.push({ slot_id: req.slot_id, type: effectiveType, color: effectiveColor, ...checksFor(req.slot_id) });
+          entries.push({
+            slot_id: req.slot_id,
+            type: effectiveType,
+            color: effectiveColor,
+            ...(userOverride?.tray_info_idx != null ? { tray_info_idx: userOverride.tray_info_idx } : {}),
+            ...checksFor(req.slot_id),
+          });
         }
       } else {
         // Fallback: no filament requirements data — only include explicit user overrides
-        for (const [slotId, { type, color }] of Object.entries(filamentOverrides)) {
+        for (const [slotId, { type, color, tray_info_idx }] of Object.entries(filamentOverrides)) {
           const id = parseInt(slotId, 10);
-          entries.push({ slot_id: id, type, color, ...checksFor(id) });
+          entries.push({ slot_id: id, type, color, ...(tray_info_idx != null ? { tray_info_idx } : {}), ...checksFor(id) });
         }
       }
 

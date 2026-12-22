@@ -148,6 +148,45 @@ class TestStoredSlotFlags:
 
         assert [(s.match_series, s.match_colour, s.tray_info_idx) for s in slots] == [(False, True, "GFA01")]
 
+    async def test_a_catalogue_override_replaces_the_sliced_series(self, db_session):
+        requirements = [{"slot_id": 1, "type": "PLA", "color": "#FF0000", "tray_info_idx": "GFA00"}]
+        with patch.object(svc, "job_requirements", return_value=requirements):
+            slots = await job_slots(
+                db_session,
+                archive_id=1,
+                library_file_id=None,
+                plate_id=None,
+                filament_overrides='[{"slot_id": 1, "type": "PLA", "color": "#C12E1F", "tray_info_idx": "GFA01"}]',
+            )
+
+        assert [(s.tray_info_idx, s.color) for s in slots] == [("GFA01", "#C12E1F")]
+
+    async def test_an_override_without_a_series_keeps_the_sliced_series(self, db_session):
+        requirements = [{"slot_id": 1, "type": "PLA", "color": "#FF0000", "tray_info_idx": "GFA00"}]
+        with patch.object(svc, "job_requirements", return_value=requirements):
+            slots = await job_slots(
+                db_session,
+                archive_id=1,
+                library_file_id=None,
+                plate_id=None,
+                filament_overrides='[{"slot_id": 1, "type": "PLA", "color": "#00FF00"}]',
+            )
+
+        assert [(s.tray_info_idx, s.color) for s in slots] == [("GFA00", "#00FF00")]
+
+    async def test_a_chosen_filament_with_no_series_replaces_the_sliced_series(self, db_session):
+        requirements = [{"slot_id": 1, "type": "PLA", "color": "#FF0000", "tray_info_idx": "GFA00"}]
+        with patch.object(svc, "job_requirements", return_value=requirements):
+            slots = await job_slots(
+                db_session,
+                archive_id=1,
+                library_file_id=None,
+                plate_id=None,
+                filament_overrides='[{"slot_id": 1, "type": "PLA", "color": "#00FF00", "tray_info_idx": ""}]',
+            )
+
+        assert [(s.tray_info_idx, s.match_series) for s in slots] == [("", True)]
+
 
 class TestHoldNamesTheFailingLevel:
     """Series slots read ``Series not available``, material-only slots ``Material not available``."""
@@ -158,6 +197,14 @@ class TestHoldNamesTheFailingLevel:
 
         assert await check_fit(db_session, 1, [slot]) == "Series not available: Bambu PLA Matte #FF0000"
         assert await assign_trays(db_session, 1, [slot]) == (None, "Series not available: Bambu PLA Matte #FF0000")
+
+    def test_a_catalogue_override_is_named_by_its_series_and_colour(self):
+        slot = JobSlot(slot_id=1, type="PLA", tray_info_idx="GFA01", color="#C12E1F")
+
+        reason = svc.fit_reason([(slot, False)])
+
+        assert reason.startswith(SERIES_UNAVAILABLE_PREFIX)
+        assert "Bambu PLA Matte" in reason
 
     async def test_a_series_slot_with_colour_off_names_only_the_series(self, printer, db_session):
         printer.status = _status(_tray(0, color=RED, idx="GFA00"))

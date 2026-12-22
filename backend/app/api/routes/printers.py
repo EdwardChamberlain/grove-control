@@ -201,6 +201,22 @@ async def list_usb_cameras(
 _ASCII_DIGITS = re.compile(r"[0-9]{1,9}")
 
 
+@router.get("/filament-series")
+async def get_filament_series(
+    type: str = Query(..., min_length=1, description="Material the slot is sliced for, e.g. PLA"),
+    _=RequirePermissionIfAuthEnabled(Permission.QUEUE_CREATE),
+):
+    """The filament catalogue offered for a slot's material: brand, family, series and colours.
+
+    Backs the queue's "Filament to use" picker (brand > family > series > colour). An override cannot change
+    the material family, so only the series of the slot's family are returned. The frontend displays this and
+    compares nothing itself; matching stays in the backend.
+    """
+    from backend.app.services.filament_series import list_series
+
+    return list_series(type.strip())
+
+
 @router.get("/available-filaments")
 async def get_available_filaments(
     model: str = Query(..., description="Target printer model"),

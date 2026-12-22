@@ -273,6 +273,78 @@ class TestBuildQueueFilamentOverrides:
         with pytest.raises(ValueError, match="pinned_tray_id must be a non-negative integer"):
             build_queue_filament_overrides(self.requirements, overrides)
 
+    def test_a_catalogue_series_is_persisted_for_the_slot(self):
+        overrides = [{"slot_id": 1, "type": "PLA", "color": "#C12E1F", "tray_info_idx": "GFA01"}]
+
+        resolved = build_queue_filament_overrides(self.requirements, overrides)
+
+        assert resolved[0]["tray_info_idx"] == "GFA01"
+        assert "tray_info_idx" not in resolved[1]
+
+    def test_a_series_the_catalogue_does_not_list_is_kept(self):
+        overrides = [{"slot_id": 1, "type": "PLA", "color": "#FF0000", "tray_info_idx": "PFUS1234"}]
+
+        assert build_queue_filament_overrides(self.requirements, overrides)[0]["tray_info_idx"] == "PFUS1234"
+
+    @pytest.mark.parametrize("value", ["", "  "])
+    def test_a_chosen_filament_with_no_series_is_persisted_as_one(self, value):
+        overrides = [{"slot_id": 1, "type": "PLA", "color": "#FF0000", "tray_info_idx": value}]
+
+        assert build_queue_filament_overrides(self.requirements, overrides)[0]["tray_info_idx"] == ""
+
+    @pytest.mark.parametrize("invalid_value", [5, ["GFA01"]])
+    def test_rejects_a_series_that_is_not_a_string(self, invalid_value):
+        overrides = [{"slot_id": 1, "type": "PLA", "color": "#FF0000", "tray_info_idx": invalid_value}]
+
+        with pytest.raises(ValueError, match="tray_info_idx must be a string"):
+            build_queue_filament_overrides(self.requirements, overrides)
+
+    @pytest.mark.parametrize(
+        ("filament_type", "series_id"),
+        [
+            ("PLA", "GFG99"),  # a preset the picker does not list
+            ("PLA", "GFG00 "),
+            ("PETG", "GFS02"),  # support for PLA
+            ("PLA", "GFS06"),  # support for ABS
+        ],
+    )
+    def test_rejects_a_known_preset_of_another_material(self, filament_type, series_id):
+        overrides = [{"slot_id": 1, "type": filament_type, "color": "#FF0000", "tray_info_idx": series_id}]
+
+        with pytest.raises(ValueError, match=f"is not a {filament_type} series"):
+            build_queue_filament_overrides([{"slot_id": 1, "type": filament_type, "color": "#FF0000"}], overrides)
+
+    @pytest.mark.parametrize(
+        ("filament_type", "series_id"),
+        [
+            ("PA-S", "GFS03"),
+            ("PLA-GF", "GFL99"),
+            ("PLA-AERO", "GFL99"),
+            ("ABS-GF", "GFB99"),
+            ("ASA-CF", "GFB98"),
+            ("PA6-CF", "GFN98"),
+            ("PA6-GF", "GFN99"),
+            ("PLA-S", "GFS02"),
+            ("PLA", "GFL99"),
+            ("PLA", "GFS05"),
+            ("PETG", "GFS05"),
+            ("PA-CF", "GFN98"),
+            ("PLA", "GFS00"),
+        ],
+    )
+    def test_keeps_a_preset_that_is_for_the_slots_material(self, filament_type, series_id):
+        overrides = [{"slot_id": 1, "type": filament_type, "color": "#FF0000", "tray_info_idx": f" {series_id} "}]
+
+        result = build_queue_filament_overrides([{"slot_id": 1, "type": filament_type, "color": "#FF0000"}], overrides)
+
+        assert result[0]["tray_info_idx"] == series_id
+
+    def test_rejects_a_series_of_another_material(self):
+        overrides = [{"slot_id": 1, "type": "PLA", "color": "#FF0000", "tray_info_idx": "GFG00"}]
+
+        with pytest.raises(ValueError, match="is not a PLA series"):
+            build_queue_filament_overrides(self.requirements, overrides)
+
     def test_rejects_cross_material_override(self):
         overrides = [{"slot_id": 1, "type": "ABS", "color": "#FFFFFF"}]
 

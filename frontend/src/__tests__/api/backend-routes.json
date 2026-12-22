@@ -249,6 +249,7 @@
   "GET /api/v1/printers/",
   "GET /api/v1/printers/available-filaments",
   "GET /api/v1/printers/developer-mode-warnings",
+  "GET /api/v1/printers/filament-series",
   "GET /api/v1/printers/queue-work",
   "GET /api/v1/printers/usb-cameras",
   "GET /api/v1/printers/{printer_id}",

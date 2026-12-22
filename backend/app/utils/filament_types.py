@@ -297,3 +297,19 @@ def is_material_name(value: str | None) -> bool:
     # changing the answer: "PLA-AERO" read as a material name when the table
     # had no row for it, and it still does (#2902).
     return reduced.split("-")[0] in _MATERIAL_NAMES
+
+
+def preset_materials(name: str) -> frozenset[str]:
+    """The materials a slot may be sliced for when it names this preset, as canonical types.
+
+    A preset is the material its name states ("Bambu PLA Aero" is PLA-AERO, "Generic PETG" is PETG). A
+    support preset is for what follows "for" ("Bambu Support For PLA/PETG" is PLA or PETG). Empty when
+    the name states no material that can be placed.
+    """
+    words = name.split()
+    lower = [word.lower() for word in words]
+    if "support" in lower:
+        targets = words[lower.index("for") + 1].split("/") if "for" in lower else []
+        return frozenset(canonical_filament_type(printer_filament_type(target)) for target in targets)
+    material = printer_filament_type(name)
+    return frozenset() if material == name.strip() else frozenset({canonical_filament_type(material)})
