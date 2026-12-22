@@ -4621,6 +4621,7 @@ export default {
     filamentPickerLoadError: 'フィラメントカタログを読み込めませんでした。',
     filamentPickerNoMatch: '「{{query}}」に一致するカタログ項目はありません。',
     filamentPickerMore: '他{{count}}件。検索を絞り込んでください。',
+    filamentPickerNoSeries: 'シリーズなし',
     matchUnavailable: 'フィラメントの照合を利用できません',
     overrideWith: '変更先',
     insufficientFilamentTitle: 'フィラメントが不足しています',

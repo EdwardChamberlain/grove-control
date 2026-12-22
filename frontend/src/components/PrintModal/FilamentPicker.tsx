@@ -411,6 +411,9 @@ export function FilamentPicker({ value, slotType, ariaLabel, loaded, series, ser
             <span className="min-w-0">
               <span className="block truncate text-white">{primary}</span>
               {secondary && <span className="block truncate text-[10px] text-bambu-gray">{secondary}</span>}
+              {row.kind === 'loaded' && !row.filament.tray_info_idx && (
+                <span className="block text-[10px] text-red-400">{t('printModal.filamentPickerNoSeries')}</span>
+              )}
             </span>
             {selected && <Check className="ml-auto h-3 w-3 shrink-0 text-bambu-green" />}
           </div>

@@ -46,13 +46,15 @@ const loadedCharcoal: AvailableFilament = {
 
 const onChange = vi.fn();
 
-function Picker(props: { value?: FilamentChoice; series?: FilamentSeries[]; seriesError?: boolean } = {}) {
+function Picker(
+  props: { value?: FilamentChoice; series?: FilamentSeries[]; seriesError?: boolean; loaded?: AvailableFilament[] } = {},
+) {
   return (
     <FilamentPicker
       value={props.value}
       slotType="PLA"
       ariaLabel="Filament to use for PLA"
-      loaded={[loadedCharcoal]}
+      loaded={props.loaded ?? [loadedCharcoal]}
       series={'series' in props ? props.series : series}
       seriesError={props.seriesError}
       onChange={onChange}
@@ -286,6 +288,18 @@ describe('FilamentPicker', () => {
 
       expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'Filament to use for PLA' })).toHaveFocus();
+    });
+  });
+
+  describe('a loaded filament without a series', () => {
+    it('is listed and marked "No series", unlike one with a series', () => {
+      const bare = { ...loadedCharcoal, color: '#1E90FF', tray_info_idx: '', label: 'PLA #1E90FF' };
+      render(<Picker loaded={[loadedCharcoal, bare]} />);
+      open();
+
+      expect(screen.getByRole('option', { name: /PLA #1E90FF/ })).toHaveTextContent('No series');
+      expect(screen.getByText('No series')).toHaveClass('text-red-400');
+      expect(screen.getByRole('option', { name: /Charcoal/ })).not.toHaveTextContent('No series');
     });
   });
 
