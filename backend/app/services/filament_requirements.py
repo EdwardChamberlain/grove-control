@@ -20,6 +20,7 @@ import xml.etree.ElementTree as ET
 import zipfile
 from pathlib import Path
 
+from backend.app.utils.filament_ids import GENERIC_FILAMENT_IDS
 from backend.app.utils.filament_types import preset_materials, printer_filament_type
 from backend.app.utils.preset_names import BUILTIN_FILAMENT_NAMES
 from backend.app.utils.threemf_tools import extract_nozzle_mapping_from_3mf
@@ -188,7 +189,10 @@ def build_queue_filament_overrides(
             materials = {canonical_filament_type(m) for m in preset_materials(name)} if name else set()
             # A support slot's type may carry the printer's "-S" mark ("PA-S"); its material is what precedes it.
             material = printer_filament_type(filament_type.upper().removesuffix("-S"))
-            if materials and canonical_filament_type(material) not in materials:
+            # Grove puts the base material's Generic preset on a filled or foamed tray with no preset of its
+            # own (``PLA-GF`` gets Generic PLA), so that one is for the slot too.
+            generic = GENERIC_FILAMENT_IDS.get(material.split("-")[0]) == series_id
+            if materials and not generic and canonical_filament_type(material) not in materials:
                 raise ValueError(f"Filament slot {slot_id} series {name} is not a {filament_type} series")
             entry["tray_info_idx"] = series_id
         pinned_tray_id = provided.get("pinned_tray_id")

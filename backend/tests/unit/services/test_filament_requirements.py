@@ -312,6 +312,10 @@ class TestBuildQueueFilamentOverrides:
         ("filament_type", "series_id"),
         [
             ("PA-S", "GFS03"),
+            ("PLA-GF", "GFL99"),
+            ("PLA-AERO", "GFL99"),
+            ("ABS-GF", "GFB99"),
+            ("ASA-CF", "GFB98"),
             ("PLA-S", "GFS02"),
             ("PLA", "GFL99"),
             ("PLA", "GFS05"),
