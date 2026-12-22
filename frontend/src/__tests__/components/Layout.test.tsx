@@ -196,6 +196,31 @@ describe('Layout', () => {
         expect(screen.getByTestId('nav-badge-archives')).toHaveClass('bg-blue-500');
       });
 
+      it('waits for auth to load before asking for maintenance status', async () => {
+        let requested = false;
+        let releaseAuth: () => void = () => {};
+        const authGate = new Promise<void>((resolve) => {
+          releaseAuth = resolve;
+        });
+        server.use(
+          http.get('/api/v1/auth/status', async () => {
+            await authGate;
+            return HttpResponse.json({ auth_enabled: false, requires_setup: false });
+          }),
+          http.get('/api/v1/maintenance/overview', () => {
+            requested = true;
+            return HttpResponse.json([printerOverview(1, 0)]);
+          }),
+        );
+        render(<Layout />);
+        await new Promise((resolve) => setTimeout(resolve, 300));
+        expect(requested).toBe(false);
+        releaseAuth();
+        await waitFor(() => {
+          expect(screen.getByTestId('nav-badge-maintenance')).toHaveTextContent('1');
+        });
+      });
+
       it('caps the count at 99+', async () => {
         server.use(http.get('/api/v1/maintenance/overview', () => HttpResponse.json([printerOverview(120, 3)])));
         render(<Layout />);
