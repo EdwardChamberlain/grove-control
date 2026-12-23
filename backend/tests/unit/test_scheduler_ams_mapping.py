@@ -836,6 +836,24 @@ class TestExtractNozzleMappingFrom3mf:
         assert result == {6: 1, 12: 0}
         zf.close()
 
+    def test_plate_less_slice_info_group_ids_are_ignored(self):
+        """group_id on a <filament> outside any <plate> (not written by a current slicer) is not read,
+        so the mapping comes from filament_nozzle_map, not from the group IDs (#473)."""
+        slice_info = """<?xml version="1.0" encoding="UTF-8"?>
+        <config>
+          <filament id="6" type="PLA" color="#56B7E6" used_g="1.84" group_id="0"/>
+          <filament id="12" type="PLA" color="#B39B84" used_g="1.76" group_id="1"/>
+        </config>"""
+        zf = _make_3mf_zip(
+            {"filament_nozzle_map": ["0"] * 12, "physical_extruder_map": ["1", "0"]},
+            slice_info_xml=slice_info,
+        )
+        result = extract_nozzle_mapping_from_3mf(zf)
+        # Group IDs would give {6: 1, 12: 0}; the nozzle map puts every slot on extruder 1.
+        assert result != {6: 1, 12: 0}
+        assert result is None or set(result.values()) == {1}
+        zf.close()
+
     def test_fallback_to_filament_nozzle_map_without_group_id(self):
         """Should fall back to filament_nozzle_map when slice_info has no group_id."""
         slice_info = """<?xml version="1.0" encoding="UTF-8"?>
