@@ -19,7 +19,7 @@ def queue_not_held():
 
 
 async def is_queue_held(db: AsyncSession) -> bool:
-    return await db.scalar(select(_held_row().exists()))
+    return await db.scalar(select(_held_row().exists())) is True
 
 
 async def set_queue_held(db: AsyncSession, held: bool) -> None:
