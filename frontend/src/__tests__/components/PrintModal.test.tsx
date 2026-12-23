@@ -1865,6 +1865,19 @@ describe('PrintModal', () => {
           expect(screen.queryByLabelText(/^location$/i)).not.toBeInTheDocument();
         });
 
+        it('keeps the postpone fields directly below their toggle, above the location filter (#490)', async () => {
+          const user = userEvent.setup();
+          renderEdit(createMockQueueItem({ printer_id: null, target_model: 'X1C', target_location: null }));
+
+          await screen.findByRole('button', { name: /any x1c/i });
+          await openQueueOptions(user);
+          const postpone = screen.getByRole('checkbox', { name: 'Postpone print' });
+          await user.click(postpone);
+
+          expect(screen.getByRole('checkbox', { name: /location filter/i })).toBeInTheDocument();
+          expect(postpone.closest('label')?.nextElementSibling).toHaveTextContent('Do not start before');
+        });
+
         it('expands to "Any location" when switched on, and saves a chosen location', async () => {
           const captured = capturePatch();
           const user = userEvent.setup();
