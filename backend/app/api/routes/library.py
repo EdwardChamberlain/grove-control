@@ -3176,7 +3176,7 @@ async def get_library_file_filament_requirements(
                             break
                 else:
                     # Extract all filaments with used_g > 0 (for single-plate or overview)
-                    for filament_elem in root.findall(".//filament"):
+                    for filament_elem in root.findall("./plate/filament"):
                         filament_id = filament_elem.get("id")
                         filament_type = filament_elem.get("type", "")
                         filament_color = filament_elem.get("color", "")

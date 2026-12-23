@@ -294,7 +294,7 @@ class ThreeMFParser:
                 # Get filament info from filaments ACTUALLY USED in the print
                 # slice_info has <filament id="1" type="PLA" color="#FFFFFF" used_g="100" />
                 # Only include filaments where used_g > 0
-                filaments = root.findall(".//filament")
+                filaments = root.findall("./plate/filament")
                 if filaments:
                     # Collect unique filament types and colors for filaments that are actually used
                     types = []

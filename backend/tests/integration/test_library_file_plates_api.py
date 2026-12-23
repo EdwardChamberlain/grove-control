@@ -254,6 +254,13 @@ class TestFilamentRequirements:
 
         assert all(f["used_in_plate"] for f in body["filaments"])
 
+    async def test_plate_less_slice_info_has_no_filaments(self, async_client: AsyncClient, make_file):
+        """A slice_info.config with <filament> outside any <plate> is not parsed (#473)."""
+        flat = '<?xml version="1.0"?><config><filament id="1" type="PLA" color="#FF0000" used_g="5.0"/></config>'
+        lib = await make_file("flat.gcode.3mf", _zip({"Metadata/slice_info.config": flat}))
+
+        assert (await self._get(async_client, lib))["filaments"] == []
+
     async def test_non_3mf_and_broken_files(self, async_client: AsyncClient, make_file):
         stl = await make_file("part.stl", b"solid")
         broken = await make_file("broken.3mf", b"garbage")

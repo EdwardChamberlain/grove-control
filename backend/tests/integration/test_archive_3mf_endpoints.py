@@ -246,6 +246,12 @@ class TestArchivePlateImages:
         assert missing.status_code == 404
 
 
+FLAT_SLICE_INFO = """<?xml version="1.0" encoding="UTF-8"?>
+<config>
+  <filament id="1" type="PLA" color="#FF0000" used_g="5.0"/>
+</config>"""
+
+
 @pytest.mark.integration
 class TestArchiveFilamentRequirements:
     async def test_all_used_filaments_sorted_by_slot(self, async_client: AsyncClient, make_archive):
@@ -280,6 +286,17 @@ class TestArchiveFilamentRequirements:
         archive = await make_archive(None)
         response = await async_client.get(f"/api/v1/archives/{archive.id}/filament-requirements")
         assert response.status_code == 404
+
+    async def test_plate_less_slice_info_has_no_filaments(self, async_client: AsyncClient, make_archive):
+        """A slice_info.config with <filament> outside any <plate> is not parsed (#473)."""
+        archive = await make_archive({"Metadata/slice_info.config": FLAT_SLICE_INFO})
+        body = (await async_client.get(f"/api/v1/archives/{archive.id}/filament-requirements")).json()
+        assert body["filaments"] == []
+
+    async def test_plate_less_slice_info_gives_no_capability_colours(self, async_client: AsyncClient, make_archive):
+        archive = await make_archive({"Metadata/slice_info.config": FLAT_SLICE_INFO})
+        body = (await async_client.get(f"/api/v1/archives/{archive.id}/capabilities")).json()
+        assert body["filament_colors"] == []
 
 
 RESCAN_FILES = {

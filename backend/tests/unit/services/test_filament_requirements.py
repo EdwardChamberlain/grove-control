@@ -103,17 +103,16 @@ class TestExtractFilamentRequirements:
         assert extract_filament_requirements(f, plate_id=1)[0]["type"] == "PLA"
         assert extract_filament_requirements(f, plate_id=2)[0]["type"] == "PETG"
 
-    def test_no_plate_id_walks_flat_filaments(self, tmp_path: Path):
-        """When the slice_info.config has no plate wrapper (some older
-        Studio versions), we still pick up flat ``./filament`` children."""
+    @pytest.mark.parametrize("plate_id", [None, 1])
+    def test_plate_less_slice_info_has_no_requirements(self, tmp_path: Path, plate_id):
+        """A slice_info.config with <filament> directly under the root (not written by a
+        current slicer) is not parsed: the file has no usable filament metadata."""
         f = tmp_path / "flat.3mf"
         _make_3mf(
             f,
             flat_filaments=[{"id": "1", "type": "PLA", "color": "#FFF", "used_g": "5"}],
         )
-        out = extract_filament_requirements(f, plate_id=None)
-        assert len(out) == 1
-        assert out[0]["type"] == "PLA"
+        assert extract_filament_requirements(f, plate_id=plate_id) == []
 
     def test_no_plate_id_collects_from_all_plates(self, tmp_path: Path):
         """Modern BambuStudio wraps filaments inside <plate> elements.  When
