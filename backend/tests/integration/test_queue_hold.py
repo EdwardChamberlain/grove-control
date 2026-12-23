@@ -119,3 +119,36 @@ async def test_heat_soak_cannot_start_while_held(queued_item, db_session):
 
     await db_session.refresh(queued_item)
     assert queued_item.status == "pending"
+
+
+@pytest.mark.asyncio
+async def test_hold_returns_model_assigned_jobs_to_the_pool(queued_item, printer_factory, db_session, test_engine):
+    other = await printer_factory()
+    model_job = PrintQueueItem(printer_id=other.id, target_model="X1C", status="pending", position=2)
+    db_session.add(model_job)
+    await db_session.commit()
+    await set_queue_held(db_session, True)
+    scheduler = PrintScheduler()
+    with (
+        patch(
+            "backend.app.services.print_scheduler.async_session",
+            async_sessionmaker(test_engine, expire_on_commit=False),
+        ),
+        patch.object(scheduler, "_check_auto_drying", new=AsyncMock()),
+    ):
+        await scheduler.check_queue()
+
+    await db_session.refresh(model_job)
+    await db_session.refresh(queued_item)
+    assert model_job.printer_id is None
+    # A job the user put on one printer stays there.
+    assert queued_item.printer_id is not None
+
+
+@pytest.mark.asyncio
+async def test_resetting_settings_does_not_release_the_hold(async_client: AsyncClient):
+    await async_client.put(URL, json={"held": True})
+
+    assert (await async_client.post("/api/v1/settings/reset")).status_code == 200
+
+    assert (await async_client.get(URL)).json() == {"held": True}

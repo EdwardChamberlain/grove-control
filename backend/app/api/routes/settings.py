@@ -18,6 +18,7 @@ from backend.app.core.permissions import Permission
 from backend.app.models.settings import Settings
 from backend.app.models.user import User
 from backend.app.schemas.settings import AppSettings, AppSettingsUpdate
+from backend.app.services.queue_hold import QUEUE_HELD_KEY
 
 logger = logging.getLogger(__name__)
 
@@ -424,8 +425,9 @@ async def reset_settings(
     _: User | None = RequirePermissionIfAuthEnabled(Permission.SETTINGS_UPDATE),
 ):
     """Reset all settings to defaults."""
-    # Delete all settings
-    result = await db.execute(select(Settings))
+    # Delete all settings. The queue hold is an operating state, not a preference:
+    # resetting must not start the queue.
+    result = await db.execute(select(Settings).where(Settings.key != QUEUE_HELD_KEY))
     for setting in result.scalars().all():
         await db.delete(setting)
 

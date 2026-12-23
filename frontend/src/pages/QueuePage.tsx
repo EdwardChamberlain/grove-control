@@ -1683,7 +1683,8 @@ export function QueuePage() {
         hold={{
           held: queueHold?.held ?? false,
           canChange: hasPermission('queue:update_all'),
-          pending: queueHoldMutation.isPending,
+          // Unknown until read: never offer an "off" switch for a queue that may be held.
+          pending: queueHoldMutation.isPending || !queueHold,
           onChange: (held) => queueHoldMutation.mutate(held),
         }}
         action={(

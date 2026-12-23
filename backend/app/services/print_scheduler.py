@@ -633,6 +633,10 @@ class PrintScheduler:
             shutdown_printers = await self._check_heat_soaks(db)
             await self._recover_stale_dispatches(db)
 
+            held = await is_queue_held(db)
+            if held:
+                await self._release_model_assignments(db)
+
             # Get all pending items, ordered by printer and position
             result = await db.execute(
                 select(PrintQueueItem)
@@ -689,7 +693,7 @@ class PrintScheduler:
 
             await run_scheduled_drying_check()
 
-            if await is_queue_held(db):
+            if held:
                 # Nothing is assigned, skipped, powered on or uploaded while held.
                 await self._check_auto_drying(db, items, busy_printers, require_plate_clear=require_plate_clear)
                 return bool(self._inflight)
@@ -1168,6 +1172,22 @@ class PrintScheduler:
             # Keep checking quickly while workers are active or work was selected
             # but deferred by a full pool.
             return bool(dispatch_ids) or bool(self._inflight)
+
+    async def _release_model_assignments(self, db: AsyncSession) -> None:
+        """Return waiting "any printer of this model" jobs to the pool while the queue is held.
+
+        The printer chosen for a job that did not start must not stay with it, or releasing the hold
+        would leave it waiting for that one printer.
+        """
+        await db.execute(
+            update(PrintQueueItem)
+            .where(PrintQueueItem.status == "pending")
+            .where(PrintQueueItem.dispatching_at.is_(None))
+            .where(PrintQueueItem.target_model.is_not(None))
+            .where(PrintQueueItem.printer_id.is_not(None))
+            .values(printer_id=None)
+        )
+        await db.commit()
 
     async def _hold_for_fit(self, db: AsyncSession, item: PrintQueueItem, reason: str) -> None:
         """Write a fit hold, returning a model-assigned item to the pool on a nozzle hold."""
@@ -2856,6 +2876,10 @@ class PrintScheduler:
                 or await is_queue_held(db)
             ):
                 await db.rollback()
+                # This handoff committed before the upload, so a removed Temporary
+                # File's row is already gone: remove its files too.
+                for path in cleanup_disk_paths:
+                    path.unlink(missing_ok=True)
                 return
 
         # Propagate the queue item's owner into printer_manager so the
@@ -2896,6 +2920,9 @@ class PrintScheduler:
                 )
                 return
         else:
+            # Read before a rollback below expires these rows.
+            item_id = item.id
+            printer_ip, printer_code, printer_model = printer.ip_address, printer.access_code, printer.model
             try:
                 cas = await db.execute(
                     update(PrintQueueItem)
@@ -2912,7 +2939,11 @@ class PrintScheduler:
                         error_message=None,
                     )
                 )
-                await db.commit()
+                if cas.rowcount:
+                    await db.commit()
+                else:
+                    # Also undoes an uncommitted Temporary File removal: the job did not start.
+                    await db.rollback()
             except IntegrityError:
                 # The partial unique index on active printer rows is the
                 # authoritative single-dispatch guard. Another scheduler worker
@@ -2931,18 +2962,18 @@ class PrintScheduler:
                 # file was being uploaded. Never publish MQTT for a row that is no longer ours.
                 logger.info(
                     "Queue item %s was cancelled, removed or held during dispatch; cleaning up uploaded file",
-                    item.id,
+                    item_id,
                 )
                 try:
                     await delete_file_async(
-                        printer.ip_address,
-                        printer.access_code,
+                        printer_ip,
+                        printer_code,
                         remote_path,
                         socket_timeout=ftp_timeout,
-                        printer_model=printer.model,
+                        printer_model=printer_model,
                     )
                 except Exception as cleanup_err:
-                    logger.debug("Queue item %s: cancelled-dispatch cleanup failed: %s", item.id, cleanup_err)
+                    logger.debug("Queue item %s: cancelled-dispatch cleanup failed: %s", item_id, cleanup_err)
                 return
 
         # Keep the ORM object in sync with the durable CAS before the command

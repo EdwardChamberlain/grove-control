@@ -202,6 +202,7 @@ describe('QueuePage', () => {
       render(<QueuePage />);
 
       const holdSwitch = await screen.findByRole('switch', { name: 'Hold Queue' });
+      await waitFor(() => expect(holdSwitch).toBeEnabled());
       expect(holdSwitch).not.toBeChecked();
       expect(screen.queryByText(/Queue on hold/)).not.toBeInTheDocument();
 
@@ -215,12 +216,21 @@ describe('QueuePage', () => {
       expect(held).toBe(false);
     });
 
+    it('does not offer the switch while the hold state is unknown', async () => {
+      server.use(http.get('*/api/v1/queue/hold', () => HttpResponse.json({ detail: 'nope' }, { status: 500 })));
+      render(<QueuePage />);
+
+      expect(await screen.findByRole('switch', { name: 'Hold Queue' })).toBeDisabled();
+    });
+
     it('says so when the hold cannot be changed', async () => {
       const user = userEvent.setup();
       server.use(http.put('*/api/v1/queue/hold', () => HttpResponse.json({ detail: 'nope' }, { status: 500 })));
       render(<QueuePage />);
 
-      await user.click(await screen.findByRole('switch', { name: 'Hold Queue' }));
+      const holdSwitch = await screen.findByRole('switch', { name: 'Hold Queue' });
+      await waitFor(() => expect(holdSwitch).toBeEnabled());
+      await user.click(holdSwitch);
       expect(await screen.findByText('Could not change the queue hold')).toBeInTheDocument();
     });
 

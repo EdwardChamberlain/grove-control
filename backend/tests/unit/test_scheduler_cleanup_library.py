@@ -16,6 +16,7 @@ from backend.app.models.library import LibraryFile, LibraryFolder
 from backend.app.models.print_queue import PrintQueueItem
 from backend.app.models.printer import Printer
 from backend.app.services.print_scheduler import PrintScheduler
+from backend.app.services.queue_hold import set_queue_held
 
 
 @pytest.fixture
@@ -153,6 +154,8 @@ async def _dispatch_library_item(
     unlink_side_effect=None,
     printer_status=None,
     printer_statuses=None,
+    claimed=False,
+    heat_soak_complete=False,
 ):
     scheduler = PrintScheduler()
 
@@ -224,7 +227,11 @@ async def _dispatch_library_item(
 
         async with ctx.session_maker() as db:
             item = await db.get(PrintQueueItem, ctx.queue_item_id)
-            await scheduler._start_print(db, item)
+            if claimed:
+                # A scheduler worker claims the row before dispatching it.
+                item.dispatching_at = datetime.now(timezone.utc)
+                await db.commit()
+            await scheduler._start_print(db, item, heat_soak_complete=heat_soak_complete)
 
 
 async def _queue_snapshot(ctx):
@@ -535,3 +542,47 @@ async def test_recently_queued_temporary_file_waits_for_the_sweep(queue_factory)
     _item, library_file, _archive = await _queue_snapshot(ctx)
     assert library_file is None
     assert not ctx.source_path.exists()
+
+
+def _hold_during_upload(ctx):
+    async def upload(*_args, **_kwargs):
+        async with ctx.session_maker() as db:
+            await set_queue_held(db, True)
+        return True
+
+    ctx.upload.side_effect = upload
+
+
+@pytest.mark.asyncio
+async def test_hold_at_the_dispatch_boundary_stops_the_print_and_keeps_the_source_file(queue_factory):
+    ctx = await queue_factory(cleanup=True)
+    async with ctx.session_maker() as db:
+        await set_queue_held(db, True)
+
+    await _dispatch_library_item(ctx, claimed=True)
+
+    item, library_file, _archive = await _queue_snapshot(ctx)
+    assert (item.status, item.dispatch_subtask_id) == ("pending", None)
+    assert item.library_file_id == ctx.library_file_id
+    assert library_file is not None
+    assert ctx.source_path.exists()
+    ctx.start_print.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_hold_after_a_heat_soak_handoff_leaves_no_orphaned_file(queue_factory):
+    ctx = await queue_factory(cleanup=True)
+    async with ctx.session_maker() as db:
+        item = await db.get(PrintQueueItem, ctx.queue_item_id)
+        item.status = "dispatching"
+        item.chamber_heat_soak = True
+        await db.commit()
+    _hold_during_upload(ctx)
+
+    await _dispatch_library_item(ctx, heat_soak_complete=True)
+
+    _item, library_file, archive = await _queue_snapshot(ctx)
+    assert library_file is None
+    assert not ctx.source_path.exists()
+    assert archive is not None
+    ctx.start_print.assert_not_called()
