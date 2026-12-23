@@ -3,12 +3,12 @@
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { render } from '../utils';
 import { Layout } from '../../components/Layout';
 import { http, HttpResponse } from 'msw';
 import { server } from '../mocks/server';
-import { SIDEBAR_HIDDEN_SYSTEM_ITEMS_KEY, SIDEBAR_ORDER_KEY } from '../../utils/sidebarLayout';
+import { SIDEBAR_HIDDEN_SYSTEM_ITEMS_KEY, SIDEBAR_LAYOUT_CHANGED_EVENT, SIDEBAR_ORDER_KEY } from '../../utils/sidebarLayout';
 
 describe('Layout', () => {
   beforeEach(() => {
@@ -158,6 +158,158 @@ describe('Layout', () => {
         // Settings link should exist (route /settings)
         const settingsLink = document.querySelector('a[href="/settings"]');
         expect(settingsLink).toBeInTheDocument();
+      });
+    });
+
+    describe('maintenance badge', () => {
+      const printerOverview = (due: number, warning: number) => ({
+        printer_id: 1,
+        printer_name: 'P1S',
+        printer_model: 'P1S',
+        is_active: true,
+        total_print_hours: 0,
+        total_print_jobs: 0,
+        total_filament_changes: 0,
+        maintenance_items: [],
+        due_count: due,
+        warning_count: warning,
+      });
+
+      it('shows the number of overdue and due-soon tasks across printers', async () => {
+        server.use(
+          http.get('/api/v1/maintenance/overview', () =>
+            HttpResponse.json([printerOverview(2, 1), { ...printerOverview(1, 0), printer_id: 2 }]),
+          ),
+        );
+        render(<Layout />);
+        await waitFor(() => {
+          expect(screen.getByTestId('nav-badge-maintenance')).toHaveTextContent('4');
+        });
+      });
+
+      it('shows the pending uploads count on the Archives item in blue', async () => {
+        server.use(http.get('/api/v1/pending-uploads/count', () => HttpResponse.json({ count: 2 })));
+        render(<Layout />);
+        await waitFor(() => {
+          expect(screen.getByTestId('nav-badge-archives')).toHaveTextContent('2');
+        });
+        expect(screen.getByTestId('nav-badge-archives')).toHaveClass('bg-blue-500');
+      });
+
+      it('waits for auth to load before asking for maintenance status', async () => {
+        let requested = false;
+        let releaseAuth: () => void = () => {};
+        const authGate = new Promise<void>((resolve) => {
+          releaseAuth = resolve;
+        });
+        server.use(
+          http.get('/api/v1/auth/status', async () => {
+            await authGate;
+            return HttpResponse.json({ auth_enabled: false, requires_setup: false });
+          }),
+          http.get('/api/v1/maintenance/overview', () => {
+            requested = true;
+            return HttpResponse.json([printerOverview(1, 0)]);
+          }),
+        );
+        render(<Layout />);
+        await new Promise((resolve) => setTimeout(resolve, 300));
+        expect(requested).toBe(false);
+        releaseAuth();
+        await waitFor(() => {
+          expect(screen.getByTestId('nav-badge-maintenance')).toHaveTextContent('1');
+        });
+      });
+
+      it('does not ask for maintenance status while the Maintenance item is hidden', async () => {
+        let requested = false;
+        vi.mocked(localStorage.getItem).mockImplementation((key) => {
+          if (key === SIDEBAR_HIDDEN_SYSTEM_ITEMS_KEY) return JSON.stringify(['maintenance']);
+          return null;
+        });
+        server.use(
+          http.get('/api/v1/maintenance/overview', () => {
+            requested = true;
+            return HttpResponse.json([printerOverview(2, 1)]);
+          }),
+        );
+        render(<Layout />);
+        await waitFor(() => {
+          expect(document.querySelector('aside a[href="/queue"]')).toBeInTheDocument();
+        });
+        await new Promise((resolve) => setTimeout(resolve, 300));
+        expect(document.querySelector('aside a[href="/maintenance"]')).not.toBeInTheDocument();
+        expect(requested).toBe(false);
+      });
+
+      it('starts fetching and shows the badge once the Maintenance item is shown again', async () => {
+        let hidden = true;
+        vi.mocked(localStorage.getItem).mockImplementation((key) => {
+          if (key === SIDEBAR_HIDDEN_SYSTEM_ITEMS_KEY) return JSON.stringify(hidden ? ['maintenance'] : []);
+          return null;
+        });
+        server.use(http.get('/api/v1/maintenance/overview', () => HttpResponse.json([printerOverview(2, 1)])));
+        render(<Layout />);
+        await waitFor(() => {
+          expect(document.querySelector('aside a[href="/queue"]')).toBeInTheDocument();
+        });
+        expect(screen.queryByTestId('nav-badge-maintenance')).not.toBeInTheDocument();
+
+        hidden = false;
+        act(() => {
+          window.dispatchEvent(new Event(SIDEBAR_LAYOUT_CHANGED_EVENT));
+        });
+        await waitFor(() => {
+          expect(screen.getByTestId('nav-badge-maintenance')).toHaveTextContent('3');
+        });
+      });
+
+      it('caps the count at 99+', async () => {
+        server.use(http.get('/api/v1/maintenance/overview', () => HttpResponse.json([printerOverview(120, 3)])));
+        render(<Layout />);
+        await waitFor(() => {
+          expect(screen.getByTestId('nav-badge-maintenance')).toHaveTextContent('99+');
+        });
+      });
+
+      it('does not ask for maintenance status without maintenance:read', async () => {
+        let requested = false;
+        server.use(
+          http.get('/api/v1/auth/status', () => HttpResponse.json({ auth_enabled: true, requires_setup: false })),
+          http.get('/api/v1/auth/me', () =>
+            HttpResponse.json({
+              id: 1,
+              username: 'tester',
+              role: 'user',
+              is_active: true,
+              is_admin: false,
+              groups: [],
+              permissions: ['queue:read'],
+              created_at: '2026-01-01T00:00:00Z',
+            }),
+          ),
+          http.get('/api/v1/maintenance/overview', () => {
+            requested = true;
+            return HttpResponse.json([printerOverview(2, 1)]);
+          }),
+        );
+        window.localStorage.setItem('auth_token', 'test-token');
+        render(<Layout />);
+        await waitFor(() => {
+          expect(document.querySelector('aside a[href="/queue"]')).toBeInTheDocument();
+        });
+        await new Promise((resolve) => setTimeout(resolve, 300));
+        expect(requested).toBe(false);
+        expect(screen.queryByTestId('nav-badge-maintenance')).not.toBeInTheDocument();
+      });
+
+      it('hides the badge when no task needs attention', async () => {
+        server.use(http.get('/api/v1/maintenance/overview', () => HttpResponse.json([printerOverview(0, 0)])));
+        render(<Layout />);
+        await waitFor(() => {
+          expect(document.querySelector('aside a[href="/maintenance"]')).toBeInTheDocument();
+        });
+        expect(screen.queryByTestId('nav-badge-maintenance')).not.toBeInTheDocument();
       });
     });
 
