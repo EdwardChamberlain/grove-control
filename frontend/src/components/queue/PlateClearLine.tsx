@@ -1,3 +1,4 @@
+import type { TFunction } from 'i18next';
 import { Hand } from 'lucide-react';
 import { Spinner } from '../Spinner';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
@@ -16,7 +17,7 @@ interface PlateClearLineProps {
   nextJobName?: string;
   canClearPlate: boolean;
   timeFormat?: TimeFormat;
-  t: (key: string, options?: Record<string, unknown>) => string;
+  t: TFunction;
 }
 
 /**
@@ -70,7 +71,7 @@ export function PlateClearLine({ printer, status, nextJobName, canClearPlate, ti
   const lineStatus: QueueJobLineStatus = { tone: QUEUE_TONES.plateClear, Icon: Hand, label: t('kiosk.clearPlate') };
   const displayName =
     finished?.print_name
-    || formatPrintName(status.subtask_name || status.current_print || status.gcode_file || null, status.gcode_file, (key, fallback, opts) => t(key, { defaultValue: fallback, ...opts }))
+    || formatPrintName(status.subtask_name || status.current_print || status.gcode_file || null, status.gcode_file, t)
     || t('kiosk.noJob');
   const clearTitle = canClearPlate ? t('printers.plateStatus.markCleared') : t('printers.permission.noControl');
 

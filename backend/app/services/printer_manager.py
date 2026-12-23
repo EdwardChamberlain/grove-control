@@ -467,6 +467,10 @@ class PrinterManager:
             return
         logger.info("[#238] Printer %s door opened and closed; marking plate clear", printer_id)
         self.set_awaiting_plate_clear(printer_id, False)
+        # The plate is clear, so a queued job may now be startable (#418).
+        from backend.app.services.print_scheduler import scheduler
+
+        scheduler.wake()
 
     def set_awaiting_plate_clear_archive_id(self, printer_id: int, archive_id: int | None) -> None:
         """Associate the exact completed archive with an outstanding plate-clear gate."""

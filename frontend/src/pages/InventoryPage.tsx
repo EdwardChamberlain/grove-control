@@ -1,3 +1,4 @@
+import type { TFunction } from 'i18next';
 import { useState, useMemo, useEffect, useRef, useCallback, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
@@ -146,7 +147,6 @@ const MATERIAL_COLORS: Record<string, string> = {
   PET: 'bg-sky-500/20 text-sky-400',
 };
 
-type TFn = (key: string, opts?: Record<string, unknown>) => string;
 
 function formatInventoryDate(dateStr: string | null, dateFormat: DateFormat = 'system'): string {
   if (!dateStr) return '-';
@@ -174,12 +174,12 @@ type CellCtx = {
   catalogMap: Record<number, SpoolCatalogEntry>;
   currencySymbol: string;
   dateFormat: DateFormat;
-  t: TFn;
+  t: TFunction;
   onSyncWeight?: (spool: InventorySpool) => void;
 };
 
 // Column header labels for the inventory table.
-const columnHeaders: Record<string, (t: TFn) => string> = {
+const columnHeaders: Record<string, (t: TFunction) => string> = {
   id: () => '#',
   added_time: () => 'Added',
   encode_time: () => 'Encoded',
@@ -2368,7 +2368,7 @@ function SpoolCard({
   onClick: () => void;
   onPrintLabel?: () => void;
   onCopy?: () => void;
-  t: (key: string, opts?: Record<string, unknown>) => string;
+  t: TFunction;
 }) {
   const bannerStyle = buildFilamentBackground({
     rgba: spool.rgba,
@@ -2487,7 +2487,7 @@ function SpoolTableRow({
   catalogMap: Record<number, SpoolCatalogEntry>;
   currencySymbol: string;
   dateFormat: DateFormat;
-  t: TFn;
+  t: TFunction;
   onSyncWeight?: (spool: InventorySpool) => void;
 }) {
   return (
@@ -2581,7 +2581,7 @@ function SpoolTableGroup({
   catalogMap: Record<number, SpoolCatalogEntry>;
   currencySymbol: string;
   dateFormat: DateFormat;
-  t: TFn;
+  t: TFunction;
   onSyncWeight?: (spool: InventorySpool) => void;
   selectedIds?: ReadonlySet<number>;
   selectionMode?: boolean;

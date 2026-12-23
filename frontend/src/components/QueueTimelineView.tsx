@@ -1,3 +1,4 @@
+import type { TFunction } from 'i18next';
 import { useState, useMemo, useEffect, useCallback, useRef } from 'react';
 import { AlertCircle, ChevronLeft, ChevronRight, Clock, Hand, Layers } from 'lucide-react';
 import { formatDuration, parseUTCDate } from '../utils/date';
@@ -71,7 +72,7 @@ interface QueueTimelineViewProps {
    *  until a person releases them, so their queue is forecast from now. */
   plateClearPrinterIds?: ReadonlySet<number>;
   onItemClick: (item: PrintQueueItem) => void;
-  t: (key: string, options?: Record<string, unknown>) => string;
+  t: TFunction;
 }
 
 interface LaneDescriptor {

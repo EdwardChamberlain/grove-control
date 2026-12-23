@@ -158,3 +158,12 @@ async def test_resetting_settings_does_not_release_the_hold(async_client: AsyncC
     assert (await async_client.post("/api/v1/settings/reset")).status_code == 200
 
     assert (await async_client.get(URL)).json() == {"held": True}
+
+
+@pytest.mark.asyncio
+async def test_releasing_the_hold_wakes_the_scheduler(async_client: AsyncClient):
+    with patch("backend.app.services.print_scheduler.scheduler.wake") as wake:
+        await async_client.put(URL, json={"held": True})
+        wake.assert_not_called()
+        await async_client.put(URL, json={"held": False})
+        wake.assert_called_once()

@@ -910,6 +910,12 @@ async def add_to_queue(
         )
         raise
 
+    # Don't make a new job wait out the scheduler's poll interval. Outside the
+    # try above so it only runs once the commit has succeeded.
+    from backend.app.services.print_scheduler import scheduler
+
+    scheduler.wake()
+
     # Refresh the first item for the response
     item = items[0]
     await db.refresh(item)
@@ -1052,6 +1058,10 @@ async def set_queue_hold(
 ):
     """Hold or release the whole queue. Job order and job settings are not touched."""
     await set_queue_held(db, data.held)
+    if not data.held:
+        from backend.app.services.print_scheduler import scheduler
+
+        scheduler.wake()
     logger.info("Queue hold %s by %s", "set" if data.held else "released", user.username if user else "anonymous")
     await ws_manager.send_queue_work_changed()
     return data

@@ -10,6 +10,10 @@
   with `{"held": true}`.
 - Queue: the summary bar no longer shows the History count, which the History tab already shows. On phones it shows the
   remaining counts as icons and numbers, and Add Job has its own row (#338).
+- Queue: the scheduler now runs as soon as a job is added to the queue or a
+  printer's plate is cleared (#418), instead of waiting for its next 30 second
+  check, so a new job starts straight away on an available printer. The
+  periodic check is unchanged as a fallback.
 - Queue: the "Filament to use" picker now offers the whole filament catalogue, not only what is loaded (#469).
   Open it to choose from Loaded now, then browse Brand > Family > Series > Colour, or type to search every
   colour (for example "matte red"). Match Series and Match Colour check against the filament you select, so a job for a loaded filament marked
@@ -26,6 +30,9 @@
   longer read (#473). Grove treats them as having no filament data, so a queued print from one is held with "Filament
   requirements unavailable: no filament information in file", and archive and library filament lists show none.
   Re-slice the file with a current Bambu Studio or OrcaSlicer, which wrap every plate.
+- Security: upgraded the frontend's `i18next` to 27.2.16 and `react-i18next` to 18.0.4, which clears the moderate
+  advisory GHSA-6jcc-5g8w-32mx and leaves `npm audit --omit=dev` clean (#476). Building the frontend now needs
+  Node.js 22 or later, as the new versions require; the Docker image and CI already use it.
 - Filament usage: a queue print now stores the tray mapping dispatch assigned on its queue item (new nullable
   `dispatched_ams_mapping` column), so usage is still charged to the dispatched spool, not an AMS filament backup
   substitute, after Grove restarts mid-print. It ranks above the live printer mapping, as before the matching rework

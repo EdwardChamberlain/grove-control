@@ -2719,6 +2719,10 @@ async def add_files_to_queue(
 
     if added:
         await ws_manager.send_queue_work_changed()
+        # Don't make a new job wait out the scheduler's poll interval.
+        from backend.app.services.print_scheduler import scheduler
+
+        scheduler.wake()
 
     return AddToQueueResponse(added=added, errors=errors)
 

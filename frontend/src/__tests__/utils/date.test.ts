@@ -1,3 +1,4 @@
+import type { TFunction } from 'i18next';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import {
   getDatePlaceholder,
@@ -387,7 +388,7 @@ describe('formatRelativeTime', () => {
 
   it('returns translated unknown for null with translation', () => {
     const t = vi.fn((key: string) => (key === 'time.unknown' ? 'Unknown' : key));
-    expect(formatRelativeTime(null, 'system', t)).toBe('Unknown');
+    expect(formatRelativeTime(null, 'system', t as unknown as TFunction)).toBe('Unknown');
   });
 
   it('returns "Just now" for times less than 1 minute ago', () => {
@@ -440,8 +441,8 @@ describe('formatRelativeTime', () => {
       return key;
     });
 
-    expect(formatRelativeTime('2025-06-15T11:55:00Z', 'system', t)).toBe('5 minutes ago');
-    expect(formatRelativeTime('2025-06-15T12:05:00Z', 'system', t)).toBe('in 5 minutes');
+    expect(formatRelativeTime('2025-06-15T11:55:00Z', 'system', t as unknown as TFunction)).toBe('5 minutes ago');
+    expect(formatRelativeTime('2025-06-15T12:05:00Z', 'system', t as unknown as TFunction)).toBe('in 5 minutes');
   });
 });
 
