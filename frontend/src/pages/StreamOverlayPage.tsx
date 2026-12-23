@@ -1,3 +1,4 @@
+import type { TFunction } from 'i18next';
 import { effectiveState, isPlateClearTracked } from '../utils/printerStatus';
 import { useEffect, useMemo, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
@@ -9,7 +10,6 @@ import type { PrinterStatus } from '../api/client';
 import { Spinner } from '../components/Spinner';
 import { formatDuration, formatETA, type TimeFormat } from '../utils/date';
 
-type TFunction = (key: string, options?: Record<string, unknown>) => string;
 
 type OverlaySize = 'small' | 'medium' | 'large';
 
@@ -25,7 +25,7 @@ interface OverlayConfig {
   showPrinter: boolean;
 }
 
-function formatPrintName(name: string | null, gcodeFile: string | null | undefined, t: (key: string, fallback: string, opts?: Record<string, unknown>) => string): string {
+function formatPrintName(name: string | null, gcodeFile: string | null | undefined, t: TFunction): string {
   if (!name) return '';
   if (!gcodeFile) return name;
   const match = gcodeFile.match(/plate_(\d+)\.gcode/);

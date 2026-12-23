@@ -18,6 +18,9 @@
   longer read (#473). Grove treats them as having no filament data, so a queued print from one is held with "Filament
   requirements unavailable: no filament information in file", and archive and library filament lists show none.
   Re-slice the file with a current Bambu Studio or OrcaSlicer, which wrap every plate.
+- Security: upgraded the frontend's `i18next` to 27.2.16 and `react-i18next` to 18.0.4, which clears the moderate
+  advisory GHSA-6jcc-5g8w-32mx and leaves `npm audit --omit=dev` clean (#476). Building the frontend now needs
+  Node.js 22 or later, as the new versions require; the Docker image and CI already use it.
 - Filament usage: a queue print now stores the tray mapping dispatch assigned on its queue item (new nullable
   `dispatched_ams_mapping` column), so usage is still charged to the dispatched spool, not an AMS filament backup
   substitute, after Grove restarts mid-print. It ranks above the live printer mapping, as before the matching rework

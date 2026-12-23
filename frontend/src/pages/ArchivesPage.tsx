@@ -1,3 +1,4 @@
+import type { TFunction } from 'i18next';
 import { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useHistoryFilters } from '../hooks/useHistoryFilters';
@@ -90,7 +91,6 @@ import { useToast } from '../contexts/ToastContext';
 import { useAuth } from '../contexts/AuthContext';
 import { formatFileSize } from '../utils/file';
 
-type TFunction = (key: string, options?: Record<string, unknown>) => string;
 
 // formatDate imported from '../utils/date' - handles UTC conversion
 

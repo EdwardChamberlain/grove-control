@@ -1,3 +1,4 @@
+import type { TFunction } from 'i18next';
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { act, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -44,7 +45,7 @@ function renderTimeline(
     plateClearPrinterIds?: ReadonlySet<number>;
   } = {},
 ) {
-  const t = (key: string) => key;
+  const t = ((key: string) => key) as unknown as TFunction;
   return render(
     <QueueTimelineView
       queueItems={items}
