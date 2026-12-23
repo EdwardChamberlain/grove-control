@@ -1264,6 +1264,29 @@ describe('PrintModal', () => {
       expect(calendarTrigger).toHaveFocus();
     });
 
+    it('browses months in the postpone calendar and cancels without changing the date', async () => {
+      const user = userEvent.setup();
+      render(<PrintModal mode="create" archiveId={1} archiveName="Test Print" onClose={mockOnClose} />);
+
+      await user.click(screen.getByRole('button', { name: /queue options/i }));
+      await user.click(screen.getByRole('checkbox', { name: 'Postpone print' }));
+      const dateInput = screen.getByLabelText('Do not start before') as HTMLInputElement;
+      const initialDate = dateInput.value;
+      await user.click(screen.getByTitle('Open calendar'));
+      const calendar = screen.getByRole('dialog', { name: 'Choose date' });
+      const month = () => within(calendar).getByText(/^\p{L}+ \d{4}$/u).textContent;
+      const initialMonth = month();
+
+      await user.click(within(calendar).getByRole('button', { name: 'Next month' }));
+      expect(month()).not.toBe(initialMonth);
+      await user.click(within(calendar).getByRole('button', { name: 'Previous month' }));
+      expect(month()).toBe(initialMonth);
+      await user.click(within(calendar).getByRole('button', { name: 'Cancel' }));
+
+      expect(screen.queryByRole('dialog', { name: 'Choose date' })).not.toBeInTheDocument();
+      expect(dateInput.value).toBe(initialDate);
+    });
+
     it('applies a date selected in the postpone calendar', async () => {
       const user = userEvent.setup();
       render(
