@@ -1646,6 +1646,7 @@ class TestVirtualPrinterInstance:
                 "backend.app.core.websocket.ws_manager.send_archive_created",
                 new_callable=AsyncMock,
             ),
+            patch("backend.app.services.print_scheduler.scheduler.wake") as wake,
         ):
             await inst._add_to_print_queue(file_path, "192.168.1.100")
 
@@ -1660,6 +1661,8 @@ class TestVirtualPrinterInstance:
         assert archive_ids == {999}, f"All queue items must share the single backing archive, got {archive_ids}"
         # auto_dispatch=False on the VP → every item is manual_start.
         assert all(q.manual_start for q in added_items)
+        # The whole Send All batch starts one scheduler pass instead of waiting for the poll (#418).
+        wake.assert_called_once()
 
     @pytest.mark.asyncio
     async def test_add_to_print_queue_captures_nozzle_mapping(self, tmp_path):

@@ -147,6 +147,10 @@ async def webhook_add_to_queue(
     db.add(queue_item)
     await db.commit()
     await ws_manager.send_queue_work_changed()
+    # Don't make a new job wait out the scheduler's poll interval.
+    from backend.app.services.print_scheduler import scheduler
+
+    scheduler.wake()
     await db.refresh(queue_item)
 
     return QueueAddResponse(
