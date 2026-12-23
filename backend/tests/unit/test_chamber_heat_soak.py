@@ -434,7 +434,8 @@ async def test_a_hold_does_not_stop_a_job_that_has_begun_heat_soaking(soak, tmp_
     soak.manager.start_print.assert_called_once()
 
 
-async def test_skipping_a_soak_while_held_still_prints_the_job(soak, tmp_path, monkeypatch):
+@pytest.mark.parametrize("held_first", [True, False])
+async def test_skipping_a_soak_prints_the_job_whenever_the_hold_is_set(soak, tmp_path, monkeypatch, held_first):
     from unittest.mock import AsyncMock
 
     from backend.app.models.archive import PrintArchive
@@ -470,12 +471,11 @@ async def test_skipping_a_soak_while_held_still_prints_the_job(soak, tmp_path, m
     soak.manager.start_print.return_value = True
 
     await scheduler._start_print(soak.db, soak.item)
-    await set_queue_held(soak.db, True)
-    await soak.service.check(soak.db)
-    await soak.db.refresh(soak.item)
-    assert soak.item.status == "preheating"
+    if held_first:
+        await set_queue_held(soak.db, True)
     item = await heat.lock_queue_item(soak.db, soak.item.id)
     await heat.skip_heat_soak(soak.db, item)
+    await set_queue_held(soak.db, True)
     assert await soak.service.check(soak.db) == [1]
     await scheduler._dispatch_after_heat_soak(1)
 

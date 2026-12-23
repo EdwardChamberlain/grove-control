@@ -18,7 +18,7 @@ from backend.app.core.tasks import spawn_background_task
 from backend.app.models.print_queue import PrintQueueItem
 from backend.app.models.printer import Printer
 from backend.app.services.printer_manager import printer_manager, supports_chamber_heater
-from backend.app.services.queue_hold import is_queue_held, queue_not_held
+from backend.app.services.queue_hold import queue_not_held
 
 logger = logging.getLogger(__name__)
 HEARTBEAT_TIMEOUT = 90
@@ -109,29 +109,12 @@ async def abort_heat_soak(
 
 
 async def skip_heat_soak(db: AsyncSession, item: PrintQueueItem) -> None:
-    """Release an active soak and let the queue dispatch the item normally.
+    """End an active soak's timer, so the normal handoff prints the job straight away.
 
-    Skipping is different from stopping: keep the printer's current heater
-    targets so the print can start immediately, but remove the preheating
-    reservation and disable the soak for this queue item.
-
-    While the queue is held a pending item cannot start, but a soaking one has already
-    started: end its timer instead, so the normal handoff prints it.
+    The job has already started soaking, so the queue hold does not stop it, and the
+    heaters stay under the soak's control until the print command is sent.
     """
-    if await is_queue_held(db):
-        item.preheat_started_at = utcnow() - timedelta(minutes=item.heat_soak_minutes)
-        await db.commit()
-        return
-    _show_preheating(item.printer_id, False)
-    item.status = "pending"
-    item.chamber_heat_soak = False
-    item.manual_start = False
-    item.error_message = None
-    item.completed_at = None
-    item.preheat_owner = None
-    item.preheat_requested_at = None
-    item.preheat_checked_at = None
-    item.preheat_started_at = None
+    item.preheat_started_at = utcnow() - timedelta(minutes=item.heat_soak_minutes)
     await db.commit()
 
 
