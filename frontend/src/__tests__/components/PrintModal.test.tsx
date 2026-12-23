@@ -281,6 +281,8 @@ describe('PrintModal', () => {
 
       expect(await screen.findByRole('button', { name: 'Any H2S' })).toBeInTheDocument();
       expect(screen.getByText('This file was sliced for H2S and no active printer can run it.')).toBeInTheDocument();
+      // There is no model selector to act on, so the prompt to use it is not shown.
+      expect(screen.queryByText('Select a target printer model')).not.toBeInTheDocument();
       expect(screen.getByRole('button', { name: /^print$/i })).toBeDisabled();
     });
 

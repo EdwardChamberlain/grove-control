@@ -663,7 +663,7 @@ export function PrinterSelector({
       )}
 
       {/* Warning when no model selected (only in model mode) */}
-      {assignmentMode === 'model' && !targetModel && (
+      {assignmentMode === 'model' && !targetModel && !(slicedForModel && !defaultModel) && (
         <p className="text-xs text-orange-400 mt-1 flex items-center gap-1">
           <AlertCircle className="w-3 h-3" />
           {t('printModal.printerSelector.selectTargetModel')}
