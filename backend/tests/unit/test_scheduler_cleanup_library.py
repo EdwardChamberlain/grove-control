@@ -21,7 +21,8 @@ from backend.app.services.queue_hold import set_queue_held
 
 @pytest.fixture
 async def queue_factory(tmp_path):
-    engine = create_async_engine("sqlite+aiosqlite:///:memory:", echo=False)
+    # A file database, so each session has its own connection and lock, as in production.
+    engine = create_async_engine(f"sqlite+aiosqlite:///{tmp_path / 'queue.db'}", connect_args={"timeout": 2})
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
 
@@ -554,19 +555,49 @@ def _hold_during_upload(ctx):
 
 
 @pytest.mark.asyncio
-async def test_hold_at_the_dispatch_boundary_stops_the_print_and_keeps_the_source_file(queue_factory):
-    ctx = await queue_factory(cleanup=True)
+async def test_hold_set_during_upload_stops_the_print(queue_factory):
+    ctx = await queue_factory(cleanup=False)
+    _hold_during_upload(ctx)
+
+    await _dispatch_library_item(ctx, claimed=True)
+
+    item, library_file, archive = await _queue_snapshot(ctx)
+    assert (item.status, item.dispatch_subtask_id) == ("pending", None)
+    # A retry prints from this archive instead of creating a second one.
+    assert item.archive_id == archive.id
+    assert library_file is not None
+    ctx.upload.assert_awaited_once()
+    ctx.start_print.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_nothing_is_uploaded_when_already_held(queue_factory):
+    ctx = await queue_factory(cleanup=False)
     async with ctx.session_maker() as db:
         await set_queue_held(db, True)
 
     await _dispatch_library_item(ctx, claimed=True)
 
-    item, library_file, _archive = await _queue_snapshot(ctx)
-    assert (item.status, item.dispatch_subtask_id) == ("pending", None)
-    assert item.library_file_id == ctx.library_file_id
-    assert library_file is not None
-    assert ctx.source_path.exists()
-    ctx.start_print.assert_not_called()
+    ctx.upload.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_cancel_during_a_failing_upload_is_not_overwritten(queue_factory):
+    ctx = await queue_factory(cleanup=False)
+
+    async def cancel_then_fail(*_args, **_kwargs):
+        async with ctx.session_maker() as db:
+            item = await db.get(PrintQueueItem, ctx.queue_item_id)
+            item.status = "cancelled"
+            await db.commit()
+        return False
+
+    ctx.upload.side_effect = cancel_then_fail
+
+    await _dispatch_library_item(ctx, claimed=True)
+
+    item, _library_file, _archive = await _queue_snapshot(ctx)
+    assert item.status == "cancelled"
 
 
 @pytest.mark.asyncio

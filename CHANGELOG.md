@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Cancelling a job, holding the queue and other queue changes no longer fail with "database is locked" while a file from the library is uploading to a printer. A job that does not start after its upload keeps its archive copy and prints from it next time.
 - Queue: a new Hold Queue switch on the Print Queue page stops every queued job from being dispatched until you turn it
   off (#338). Jobs already printing finish; a job still heat soaking goes back to the queue with its heaters off. Job order
   and job settings are unchanged, and the hold survives a restart. Changing it needs the "Update All Queue" permission

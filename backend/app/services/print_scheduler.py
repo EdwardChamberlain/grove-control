@@ -184,7 +184,6 @@ async def _defer_incompatible_dispatch(
     heat_soak_complete: bool = False,
     remote_path: str | None = None,
     ftp_timeout: int | None = None,
-    transient_library_paths: list[Path] | None = None,
 ) -> bool:
     """Keep an incompatible job pending and clean up a file already uploaded."""
     reason = _incompatible_sliced_model_reason(sliced_for_model, printer)
@@ -199,7 +198,6 @@ async def _defer_incompatible_dispatch(
         stop_retry=heat_soak_complete,
         remote_path=remote_path,
         ftp_timeout=ftp_timeout,
-        transient_library_paths=transient_library_paths,
     )
 
 
@@ -213,7 +211,6 @@ async def _defer_dispatch(
     stop_retry: bool = False,
     remote_path: str | None = None,
     ftp_timeout: int | None = None,
-    transient_library_paths: list[Path] | None = None,
 ) -> bool:
     """Return a job to the queue, pending and held with ``reason``, and clean up an uploaded file.
 
@@ -245,28 +242,6 @@ async def _defer_dispatch(
         await db.commit()
     else:
         await db.rollback()
-
-    # For ordinary dispatches, the LibraryFile deletion is still in this
-    # transaction and was rolled back when another action took ownership. A
-    # heat-soak handoff commits before FTP, so its transient row may already be
-    # gone even if cancellation wins while the upload is in progress.
-    if transient_library_paths and (owns_handoff or heat_soak_complete):
-        for path in transient_library_paths:
-            try:
-                if path.exists():
-                    path.unlink()
-            except OSError as cleanup_error:
-                logger.warning(
-                    "TRANSIENT_LIBRARY_FILE_ORPHAN %s",
-                    json.dumps(
-                        {
-                            "queue_item_id": item.id,
-                            "path": str(path),
-                            "error": str(cleanup_error),
-                        },
-                        sort_keys=True,
-                    ),
-                )
 
     if remote_path:
         try:
@@ -2717,14 +2692,31 @@ class PrintScheduler:
         # Get FTP retry settings
         ftp_retry_enabled, ftp_retry_count, ftp_retry_delay, ftp_timeout = await get_ftp_retry_settings()
 
-        # Do not keep a queue transaction open across either FTP operation.
-        # Heat-soak handoffs have already released their validation lock above;
-        # this closes the read transaction reopened while preparing the source
-        # file and settings, so cancellation and other queue writers remain
-        # responsive during slow printer I/O. Regular dispatches retain their
-        # existing transaction boundary until the durable dispatch reservation.
-        if heat_soak_complete:
-            await db.commit()
+        item_id = item.id
+        held = await is_queue_held(db)
+        # Never keep a write transaction open across FTP: on SQLite it would lock out
+        # cancellation, edits and the queue hold for as long as the transfer takes.
+        await db.commit()
+
+        # A consumed Temporary File's row is now gone and the upload reads the
+        # archive's copy, so its files can go whatever happens to this dispatch.
+        for cleanup_path in cleanup_disk_paths:
+            try:
+                if cleanup_path.exists():
+                    cleanup_path.unlink()
+            except OSError as cleanup_err:
+                logger.warning(
+                    "TRANSIENT_LIBRARY_FILE_ORPHAN %s",
+                    json.dumps(
+                        {"queue_item_id": item_id, "path": str(cleanup_path), "error": str(cleanup_err)},
+                        sort_keys=True,
+                    ),
+                )
+
+        if held:
+            if injected_path:
+                injected_path.unlink(missing_ok=True)
+            return
 
         logger.info(
             f"Queue item {item.id}: FTP upload starting - printer={printer.name} ({printer.model}), "
@@ -2801,6 +2793,10 @@ class PrintScheduler:
                     "See server logs for detailed diagnostics."
                 )
             )
+            item = await lock_queue_item(db, item_id)
+            if not item or item.status != ("dispatching" if heat_soak_complete else "pending"):
+                await db.rollback()
+                return
             item.status = "failed"
             item.error_message = error_msg
             item.completed_at = datetime.now(timezone.utc)
@@ -2840,7 +2836,6 @@ class PrintScheduler:
                 heat_soak_complete=heat_soak_complete,
                 remote_path=remote_path,
                 ftp_timeout=ftp_timeout,
-                transient_library_paths=cleanup_disk_paths,
             )
             return
         if await _defer_incompatible_dispatch(
@@ -2851,7 +2846,6 @@ class PrintScheduler:
             heat_soak_complete=heat_soak_complete,
             remote_path=remote_path,
             ftp_timeout=ftp_timeout,
-            transient_library_paths=cleanup_disk_paths,
         ):
             return
 
@@ -2876,10 +2870,16 @@ class PrintScheduler:
                 or await is_queue_held(db)
             ):
                 await db.rollback()
-                # This handoff committed before the upload, so a removed Temporary
-                # File's row is already gone: remove its files too.
-                for path in cleanup_disk_paths:
-                    path.unlink(missing_ok=True)
+                try:
+                    await delete_file_async(
+                        printer.ip_address,
+                        printer.access_code,
+                        remote_path,
+                        socket_timeout=ftp_timeout,
+                        printer_model=printer.model,
+                    )
+                except Exception as cleanup_err:
+                    logger.debug("Queue item %s: held-dispatch cleanup failed: %s", item_id, cleanup_err)
                 return
 
         # Propagate the queue item's owner into printer_manager so the
@@ -2920,9 +2920,6 @@ class PrintScheduler:
                 )
                 return
         else:
-            # Read before a rollback below expires these rows.
-            item_id = item.id
-            printer_ip, printer_code, printer_model = printer.ip_address, printer.access_code, printer.model
             try:
                 cas = await db.execute(
                     update(PrintQueueItem)
@@ -2939,11 +2936,7 @@ class PrintScheduler:
                         error_message=None,
                     )
                 )
-                if cas.rowcount:
-                    await db.commit()
-                else:
-                    # Also undoes an uncommitted Temporary File removal: the job did not start.
-                    await db.rollback()
+                await db.commit()
             except IntegrityError:
                 # The partial unique index on active printer rows is the
                 # authoritative single-dispatch guard. Another scheduler worker
@@ -2966,11 +2959,11 @@ class PrintScheduler:
                 )
                 try:
                     await delete_file_async(
-                        printer_ip,
-                        printer_code,
+                        printer.ip_address,
+                        printer.access_code,
                         remote_path,
                         socket_timeout=ftp_timeout,
-                        printer_model=printer_model,
+                        printer_model=printer.model,
                     )
                 except Exception as cleanup_err:
                     logger.debug("Queue item %s: cancelled-dispatch cleanup failed: %s", item_id, cleanup_err)
@@ -2998,23 +2991,6 @@ class PrintScheduler:
                 created_by_id=item.created_by_id,
                 plate_id=item.plate_id,
             )
-
-        for cleanup_path in cleanup_disk_paths:
-            try:
-                if cleanup_path.exists():
-                    cleanup_path.unlink()
-            except OSError as cleanup_err:
-                logger.warning(
-                    "TRANSIENT_LIBRARY_FILE_ORPHAN %s",
-                    json.dumps(
-                        {
-                            "queue_item_id": item.id,
-                            "path": str(cleanup_path),
-                            "error": str(cleanup_err),
-                        },
-                        sort_keys=True,
-                    ),
-                )
 
         # Clear the awaiting-plate-clear flag now that we're starting a new print
         printer_manager.set_awaiting_plate_clear(item.printer_id, False)
