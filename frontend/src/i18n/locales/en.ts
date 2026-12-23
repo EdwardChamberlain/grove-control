@@ -4580,6 +4580,7 @@ export default {
 
   // Print modal
   printModal: {
+    sourceDetailsFailed: 'Could not read which printer this file was sliced for. Close this dialog and try again.',
     variants: {
       editNote: 'These alternatives were set when the job was queued. Cancel and re-queue to change them.',
       title: 'Printer alternatives',

@@ -214,6 +214,52 @@ describe('PrintModal', () => {
       expect(capturedBody).toMatchObject({ printer_id: null, target_model: 'X2D' });
     });
 
+    it('selects no target and blocks printing while the file details are loading', async () => {
+      let release!: () => void;
+      const pending = new Promise<void>((resolve) => { release = resolve; });
+      let printersServed = false;
+      server.use(
+        http.get('/api/v1/archives/:id', async () => {
+          await pending;
+          return HttpResponse.json({ sliced_for_model: 'P1S' });
+        }),
+        http.get('/api/v1/printers/', () => {
+          printersServed = true;
+          return HttpResponse.json(mockPrinters);
+        }),
+      );
+
+      render(<PrintModal mode="create" archiveId={1} archiveName="Benchy" onClose={mockOnClose} />);
+
+      await waitFor(() => expect(printersServed).toBe(true));
+      expect(screen.queryByRole('button', { name: /^Any / })).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /^print$/i })).toBeDisabled();
+
+      release();
+
+      expect(await screen.findByRole('button', { name: 'Any P1S' })).toHaveClass('border-bambu-green');
+      await waitFor(() => expect(screen.getByRole('button', { name: /^print$/i })).toBeEnabled());
+    });
+
+    it('blocks printing and explains why when the file details cannot be loaded', async () => {
+      server.use(http.get('/api/v1/archives/:id', () => new HttpResponse(null, { status: 500 })));
+
+      render(<PrintModal mode="create" archiveId={1} archiveName="Benchy" onClose={mockOnClose} />);
+
+      expect(await screen.findByText(/could not read which printer this file was sliced for/i)).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /^Any / })).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /^print$/i })).toBeDisabled();
+    });
+
+    it('never falls back to an incompatible model when no printer of the sliced model exists', async () => {
+      server.use(http.get('/api/v1/archives/:id', () => HttpResponse.json({ sliced_for_model: 'H2S' })));
+
+      render(<PrintModal mode="create" archiveId={1} archiveName="Benchy" onClose={mockOnClose} />);
+
+      expect(await screen.findByRole('button', { name: 'Any H2S' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /^print$/i })).toBeDisabled();
+    });
+
     it('updates the archive model assignment when sliced metadata loads after printers', async () => {
       let capturedBody = null as Record<string, unknown> | null;
       const user = userEvent.setup();
@@ -241,8 +287,9 @@ describe('PrintModal', () => {
         />
       );
 
-      expect(await screen.findByRole('button', { name: 'Any A1M' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /^print$/i })).toBeDisabled();
       expect(await screen.findByRole('button', { name: 'Any X2D' })).toHaveClass('border-bambu-green');
+      expect(screen.queryByRole('button', { name: 'Any A1M' })).not.toBeInTheDocument();
 
       await user.click(screen.getByRole('button', { name: /^print$/i }));
 
@@ -283,8 +330,9 @@ describe('PrintModal', () => {
         />
       );
 
-      expect(await screen.findByRole('button', { name: 'Any A1M' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /^print$/i })).toBeDisabled();
       expect(await screen.findByRole('button', { name: 'Any X2D' })).toHaveClass('border-bambu-green');
+      expect(screen.queryByRole('button', { name: 'Any A1M' })).not.toBeInTheDocument();
 
       await user.click(screen.getByRole('button', { name: /^print$/i }));
 

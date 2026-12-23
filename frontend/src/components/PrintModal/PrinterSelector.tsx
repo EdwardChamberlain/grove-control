@@ -264,8 +264,9 @@ export function PrinterSelector({
   // For files without a known target model, preserve the existing first-model
   // fallback used when users select model assignment manually.
   const defaultModel = useMemo(() => {
-    if (slicedForModel && uniqueModels.includes(slicedForModel)) return slicedForModel;
-    return uniqueModels[0] ?? null;
+    if (!slicedForModel) return uniqueModels[0] ?? null;
+    if (uniqueModels.includes(slicedForModel)) return slicedForModel;
+    return uniqueModels.find((model) => isGcodeCompatible(slicedForModel, model)) ?? null;
   }, [slicedForModel, uniqueModels]);
 
   // The model this component last picked on the user's behalf. Only that
@@ -274,14 +275,15 @@ export function PrinterSelector({
   const autoSelectedModel = useRef<string | null>(null);
 
   useEffect(() => {
-    if (assignmentMode !== 'model' || !onTargetModelChange || !defaultModel) return;
+    // While loading, the sliced model may not be known yet.
+    if (isLoading || assignmentMode !== 'model' || !onTargetModelChange || !defaultModel) return;
 
     // Replace a fallback if sliced metadata arrives after the printer list.
     if (!targetModel || targetModel === autoSelectedModel.current) {
       autoSelectedModel.current = defaultModel;
       if (targetModel !== defaultModel) onTargetModelChange(defaultModel);
     }
-  }, [assignmentMode, defaultModel, onTargetModelChange, targetModel]);
+  }, [isLoading, assignmentMode, defaultModel, onTargetModelChange, targetModel]);
 
   // A printer may not have a model until it has reported one. Keep those
   // printers selectable instead of leaving a new job in an unusable model

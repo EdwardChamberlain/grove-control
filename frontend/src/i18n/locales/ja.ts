@@ -4547,6 +4547,7 @@ export default {
 
   // Print modal
   printModal: {
+    sourceDetailsFailed: 'このファイルがどのプリンター向けにスライスされたかを読み取れませんでした。このダイアログを閉じて、もう一度お試しください。',
     variants: {
       editNote: 'これらの候補はキュー追加時に決まります。変更するにはキャンセルして追加し直してください。',
       title: 'プリンターの候補',

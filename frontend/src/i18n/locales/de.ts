@@ -4547,6 +4547,7 @@ export default {
 
   // Print modal
   printModal: {
+    sourceDetailsFailed: 'Es konnte nicht gelesen werden, für welchen Drucker diese Datei gesliced wurde. Schließe diesen Dialog und versuche es erneut.',
     variants: {
       editNote: 'Diese Alternativen wurden beim Einreihen festgelegt. Zum Ändern abbrechen und neu einreihen.',
       title: 'Drucker-Alternativen',

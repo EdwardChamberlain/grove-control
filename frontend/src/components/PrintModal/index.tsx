@@ -397,14 +397,14 @@ export function PrintModal({
   });
 
   // Fetch archive details to get sliced_for_model
-  const { data: archiveDetails } = useQuery({
+  const { data: archiveDetails, isError: archiveDetailsError } = useQuery({
     queryKey: ['archive', archiveId],
     queryFn: () => api.getArchive(archiveId!),
     enabled: !!archiveId && !isLibraryFile,
   });
 
   // Fetch library file details to get sliced_for_model
-  const { data: libraryFileDetails } = useQuery({
+  const { data: libraryFileDetails, isError: libraryFileDetailsError } = useQuery({
     queryKey: ['library-file', libraryFileId],
     queryFn: () => api.getLibraryFile(libraryFileId!),
     enabled: isLibraryFile && !!libraryFileId,
@@ -412,6 +412,13 @@ export function PrintModal({
 
   // Get sliced_for_model from archive or library file
   const slicedForModel = archiveDetails?.sliced_for_model || libraryFileDetails?.sliced_for_model || null;
+  // Until the file's details arrive, a null sliced model means "not known yet", not "any printer",
+  // so no target is preselected and nothing can be submitted. Cross-model jobs carry a model per
+  // candidate and do not depend on this.
+  const sourceDetails = isLibraryFile ? libraryFileDetails : archiveDetails;
+  const awaitingSourceDetails = !isCrossModel && !!(archiveId || libraryFileId) && !sourceDetails;
+  const sourceDetailsFailed = awaitingSourceDetails
+    && (isLibraryFile ? libraryFileDetailsError : archiveDetailsError);
 
   const incompatibleSelectedPrinters = useMemo(() => {
     if (assignmentMode !== 'printer' || !slicedForModel) return [];
@@ -604,12 +611,12 @@ export function PrintModal({
   // Auto-select first printer when only one available
   useEffect(() => {
     // Skip auto-select for edit mode (already initialized from queueItem)
-    if (isEditing) return;
+    if (isEditing || awaitingSourceDetails) return;
     const activePrinters = printers?.filter(p => p.is_active) || [];
     if (activePrinters.length === 1 && selectedPrinters.length === 0) {
       setSelectedPrinters([activePrinters[0].id]);
     }
-  }, [isEditing, printers, selectedPrinters.length]);
+  }, [isEditing, awaitingSourceDetails, printers, selectedPrinters.length]);
 
   // Clear manual mappings and per-printer configs when printer or plate changes
   useEffect(() => {
@@ -1231,7 +1238,7 @@ export function PrintModal({
   const isPending = isSubmitting || updateQueueMutation.isPending;
 
   const canSubmit = useMemo(() => {
-    if (isPending) return false;
+    if (isPending || awaitingSourceDetails) return false;
     if (initialPlateId != null && (libraryPlatesLoading || libraryPlatesError || invalidInitialPlate)) return false;
 
     // Need valid printer/model selection
@@ -1265,6 +1272,7 @@ export function PrintModal({
     isMultiPlate,
     selectedPlates.size,
     isPending,
+    awaitingSourceDetails,
     isCrossModel,
     incompatibleSelectedPrinters.length,
     scheduleOptions.postponePrint,
@@ -1476,12 +1484,19 @@ export function PrintModal({
             {/* Printer selection with per-printer mapping. Keep it visible for
                 printer-originated launches so the initial target can be changed
                 or switched to model-based assignment. */}
-            {!isCrossModel && !hasEditingVariants && (
+            {sourceDetailsFailed && (
+              <div role="alert" className="flex items-start gap-2 p-3 mb-2 bg-red-500/10 border border-red-500/30 rounded-lg text-sm text-red-300">
+                <AlertCircle className="mt-0.5 h-4 w-4 flex-shrink-0 text-red-400" />
+                <p>{t('printModal.sourceDetailsFailed')}</p>
+              </div>
+            )}
+
+            {!isCrossModel && !hasEditingVariants && !sourceDetailsFailed && (
               <PrinterSelector
                 printers={printers || []}
                 selectedPrinterIds={selectedPrinters}
                 onMultiSelect={setSelectedPrinters}
-                isLoading={loadingPrinters}
+                isLoading={loadingPrinters || awaitingSourceDetails}
                 allowMultiple={allowMultiplePrinters && !initialSelectedPrinterIds?.length}
                 showInactive={isEditing}
                 disableBusy={false}

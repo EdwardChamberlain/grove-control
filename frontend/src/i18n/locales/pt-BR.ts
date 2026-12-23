@@ -4535,6 +4535,7 @@ export default {
 
   // Print modal
   printModal: {
+    sourceDetailsFailed: 'Não foi possível ler para qual impressora este arquivo foi fatiado. Feche esta janela e tente novamente.',
     variants: {
       editNote: 'Estas alternativas foram definidas ao enfileirar o trabalho. Cancele e enfileire de novo para alterá-las.',
       title: 'Alternativas de impressora',

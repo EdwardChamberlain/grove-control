@@ -1060,7 +1060,7 @@ export function QueuePage() {
       setShowBulkEditModal(false);
       showToast(result.message);
     },
-    onError: () => showToast(t('queue.toast.updateFailed'), 'error'),
+    onError: (error: Error) => showToast(error.message || t('queue.toast.updateFailed'), 'error'),
   });
 
   const bulkCancelMutation = useMutation({
