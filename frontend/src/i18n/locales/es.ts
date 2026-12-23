@@ -4554,6 +4554,7 @@ export default {
 
   // Print modal
   printModal: {
+    noCompatiblePrinter: 'Este archivo se laminó para {{slicedFor}} y ninguna impresora activa puede ejecutarlo.',
     sourceDetailsFailed: 'No se pudo leer para qué impresora se laminó este archivo. Cierra este diálogo e inténtalo de nuevo.',
     variants: {
       editNote: 'Estas alternativas se fijaron al poner el trabajo en cola. Cancela y vuelve a encolar para cambiarlas.',

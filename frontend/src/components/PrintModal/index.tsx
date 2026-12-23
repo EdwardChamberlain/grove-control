@@ -430,6 +430,9 @@ export function PrintModal({
     });
   }, [assignmentMode, printers, selectedPrinters, slicedForModel]);
 
+  const noCompatibleModel = !isCrossModel && assignmentMode === 'model' && !!slicedForModel && !!printers
+    && !printers.some((printer) => printer.is_active && printer.model && isGcodeCompatible(slicedForModel, printer.model));
+
   // Fetch plates for archives
   const { data: archivePlatesData, isError: archivePlatesError } = useQuery({
     queryKey: ['archive-plates', archiveId],
@@ -1549,6 +1552,13 @@ export function PrintModal({
                   </div>
                 )}
               </section>
+            )}
+
+            {noCompatibleModel && !hasEditingVariants && (
+              <div role="alert" className="flex items-start gap-2 p-3 mb-2 bg-red-500/10 border border-red-500/30 rounded-lg text-sm text-red-300">
+                <AlertTriangle className="mt-0.5 h-4 w-4 flex-shrink-0 text-red-400" />
+                <p>{t('printModal.noCompatiblePrinter', { slicedFor: slicedForModel })}</p>
+              </div>
             )}
 
             {incompatibleSelectedPrinters.length > 0 && (

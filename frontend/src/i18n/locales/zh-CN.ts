@@ -4534,6 +4534,7 @@ export default {
 
   // Print modal
   printModal: {
+    noCompatiblePrinter: '此文件是为 {{slicedFor}} 切片的，没有可运行它的已启用打印机。',
     sourceDetailsFailed: '无法读取此文件是为哪台打印机切片的。请关闭此对话框后重试。',
     variants: {
       editNote: '这些备选在任务加入队列时确定。如需更改，请取消后重新加入队列。',

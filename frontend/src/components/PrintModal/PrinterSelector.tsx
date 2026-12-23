@@ -276,7 +276,12 @@ export function PrinterSelector({
 
   useEffect(() => {
     // While loading, the sliced model may not be known yet.
-    if (isLoading || assignmentMode !== 'model' || !onTargetModelChange || !defaultModel) return;
+    if (isLoading || assignmentMode !== 'model' || !onTargetModelChange) return;
+    if (!defaultModel) {
+      // No printer can run the file, so do not leave a saved model showing as the target.
+      if (targetModel && !isGcodeCompatible(slicedForModel, targetModel)) onTargetModelChange(null);
+      return;
+    }
 
     // Replace a fallback if sliced metadata arrives after the printer list, and a
     // saved model the file cannot run on.

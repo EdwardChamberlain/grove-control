@@ -280,7 +280,22 @@ describe('PrintModal', () => {
       render(<PrintModal mode="create" archiveId={1} archiveName="Benchy" onClose={mockOnClose} />);
 
       expect(await screen.findByRole('button', { name: 'Any H2S' })).toBeInTheDocument();
+      expect(screen.getByText('This file was sliced for H2S and no active printer can run it.')).toBeInTheDocument();
       expect(screen.getByRole('button', { name: /^print$/i })).toBeDisabled();
+    });
+
+    it('picks a compatible model when no printer is exactly the sliced one', async () => {
+      server.use(
+        http.get('/api/v1/archives/:id', () => HttpResponse.json({ sliced_for_model: 'X1C' })),
+        http.get('/api/v1/printers/', () => HttpResponse.json([
+          { id: 1, name: 'Mini', model: 'A1M', is_active: true },
+          { id: 2, name: 'Workhorse', model: 'P1S', is_active: true },
+        ])),
+      );
+
+      render(<PrintModal mode="create" archiveId={1} archiveName="Benchy" onClose={mockOnClose} />);
+
+      expect(await screen.findByRole('button', { name: 'Any P1S' })).toHaveClass('border-bambu-green');
     });
 
     it('updates the archive model assignment when sliced metadata loads after printers', async () => {
@@ -1540,6 +1555,22 @@ describe('PrintModal', () => {
 
       await waitFor(() => expect(screen.getByRole('button', { name: /save/i })).toBeEnabled());
       expect(screen.queryByText(/could not read which printer/i)).not.toBeInTheDocument();
+    });
+
+    it('drops a saved model when no printer can run the file', async () => {
+      render(
+        <PrintModal
+          mode="edit-queue-item"
+          libraryFileId={5}
+          queueItem={{ ...queuedItem, target_model: 'X1C', sliced_for_model: 'H2S' }}
+          archiveName="Benchy"
+          onClose={mockOnClose}
+        />
+      );
+
+      expect(await screen.findByRole('button', { name: 'Any H2S' })).toBeInTheDocument();
+      expect(screen.getByText(/no active printer can run it/)).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /save/i })).toBeDisabled();
     });
 
     it('replaces a saved model the file cannot run on', async () => {
