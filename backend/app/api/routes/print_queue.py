@@ -1739,6 +1739,9 @@ async def skip_queue_item_heat_soak(
         raise HTTPException(400, f"Can only skip heat soak for preheating items, current status: '{item.status}'")
 
     await skip_heat_soak(db, item)
+    from backend.app.services.print_scheduler import scheduler
+
+    scheduler.wake()
     logger.info("Skipped heat soak for queue item %s", item_id)
     return {"message": "Heat soak skipped"}
 

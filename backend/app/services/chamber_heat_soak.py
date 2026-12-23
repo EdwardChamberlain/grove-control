@@ -7,7 +7,7 @@ abort an expired attempt, never resume its timer or dispatch its job.
 
 import logging
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 
 from sqlalchemy import and_, or_, select, update
@@ -18,7 +18,7 @@ from backend.app.core.tasks import spawn_background_task
 from backend.app.models.print_queue import PrintQueueItem
 from backend.app.models.printer import Printer
 from backend.app.services.printer_manager import printer_manager, supports_chamber_heater
-from backend.app.services.queue_hold import queue_not_held
+from backend.app.services.queue_hold import is_queue_held, queue_not_held
 
 logger = logging.getLogger(__name__)
 HEARTBEAT_TIMEOUT = 90
@@ -114,7 +114,14 @@ async def skip_heat_soak(db: AsyncSession, item: PrintQueueItem) -> None:
     Skipping is different from stopping: keep the printer's current heater
     targets so the print can start immediately, but remove the preheating
     reservation and disable the soak for this queue item.
+
+    While the queue is held a pending item cannot start, but a soaking one has already
+    started: end its timer instead, so the normal handoff prints it.
     """
+    if await is_queue_held(db):
+        item.preheat_started_at = utcnow() - timedelta(minutes=item.heat_soak_minutes)
+        await db.commit()
+        return
     _show_preheating(item.printer_id, False)
     item.status = "pending"
     item.chamber_heat_soak = False

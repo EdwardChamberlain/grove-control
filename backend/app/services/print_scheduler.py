@@ -2502,6 +2502,10 @@ class PrintScheduler:
         item_id = item.id
         try:
             await self._upload_and_start(db, item, heat_soak_complete=heat_soak_complete)
+        except BaseException:
+            # Never let a later commit keep a half-made reservation.
+            await db.rollback()
+            raise
         finally:
             archive_id = self._new_archives.pop(item_id, None)
             if archive_id is not None:
