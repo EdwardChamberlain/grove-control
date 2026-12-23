@@ -3,12 +3,12 @@
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { render } from '../utils';
 import { Layout } from '../../components/Layout';
 import { http, HttpResponse } from 'msw';
 import { server } from '../mocks/server';
-import { SIDEBAR_HIDDEN_SYSTEM_ITEMS_KEY, SIDEBAR_ORDER_KEY } from '../../utils/sidebarLayout';
+import { SIDEBAR_HIDDEN_SYSTEM_ITEMS_KEY, SIDEBAR_LAYOUT_CHANGED_EVENT, SIDEBAR_ORDER_KEY } from '../../utils/sidebarLayout';
 
 describe('Layout', () => {
   beforeEach(() => {
@@ -242,6 +242,28 @@ describe('Layout', () => {
         expect(requested).toBe(false);
       });
 
+      it('starts fetching and shows the badge once the Maintenance item is shown again', async () => {
+        let hidden = true;
+        vi.mocked(localStorage.getItem).mockImplementation((key) => {
+          if (key === SIDEBAR_HIDDEN_SYSTEM_ITEMS_KEY) return JSON.stringify(hidden ? ['maintenance'] : []);
+          return null;
+        });
+        server.use(http.get('/api/v1/maintenance/overview', () => HttpResponse.json([printerOverview(2, 1)])));
+        render(<Layout />);
+        await waitFor(() => {
+          expect(document.querySelector('aside a[href="/queue"]')).toBeInTheDocument();
+        });
+        expect(screen.queryByTestId('nav-badge-maintenance')).not.toBeInTheDocument();
+
+        hidden = false;
+        act(() => {
+          window.dispatchEvent(new Event(SIDEBAR_LAYOUT_CHANGED_EVENT));
+        });
+        await waitFor(() => {
+          expect(screen.getByTestId('nav-badge-maintenance')).toHaveTextContent('3');
+        });
+      });
+
       it('caps the count at 99+', async () => {
         server.use(http.get('/api/v1/maintenance/overview', () => HttpResponse.json([printerOverview(120, 3)])));
         render(<Layout />);
@@ -276,6 +298,7 @@ describe('Layout', () => {
         await waitFor(() => {
           expect(document.querySelector('aside a[href="/queue"]')).toBeInTheDocument();
         });
+        await new Promise((resolve) => setTimeout(resolve, 300));
         expect(requested).toBe(false);
         expect(screen.queryByTestId('nav-badge-maintenance')).not.toBeInTheDocument();
       });
