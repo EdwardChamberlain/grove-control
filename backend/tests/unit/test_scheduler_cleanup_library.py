@@ -15,8 +15,10 @@ from backend.app.models.archive import PrintArchive
 from backend.app.models.library import LibraryFile, LibraryFolder
 from backend.app.models.print_queue import PrintQueueItem
 from backend.app.models.printer import Printer
+from backend.app.services.library_trash import release_queue_references
 from backend.app.services.print_scheduler import PrintScheduler
 from backend.app.services.queue_hold import set_queue_held
+from backend.app.services.temporary_files import has_live_reference
 
 
 @pytest.fixture
@@ -329,7 +331,8 @@ async def test_final_dispatch_boundary_stops_new_drying_and_does_not_send_print(
     assert item.status == "pending"
     assert item.waiting_reason == "Stopping AMS drying before dispatch"
     assert library_file is not None
-    assert archive is not None
+    # Not dispatched, so still no archive link: the job keeps guarding its library file.
+    assert archive is None
     ctx.stop_drying.assert_called_once_with(ctx.printer_id, 0, 0, 0, mode=0)
     ctx.start_print.assert_not_called()
 
@@ -345,7 +348,8 @@ async def test_final_dispatch_boundary_can_wait_for_natural_drying_completion(qu
     assert item.status == "pending"
     assert item.waiting_reason == "Waiting for AMS drying to complete"
     assert library_file is not None
-    assert archive is not None
+    # Not dispatched, so still no archive link: the job keeps guarding its library file.
+    assert archive is None
     ctx.stop_drying.assert_not_called()
     ctx.start_print.assert_not_called()
 
@@ -561,13 +565,29 @@ async def test_hold_set_during_upload_stops_the_print(queue_factory):
 
     await _dispatch_library_item(ctx, claimed=True)
 
-    item, library_file, archive = await _queue_snapshot(ctx)
+    item, library_file, _archive = await _queue_snapshot(ctx)
     assert (item.status, item.dispatch_subtask_id) == ("pending", None)
-    # A retry prints from this archive instead of creating a second one.
-    assert item.archive_id == archive.id
+    # Still an undispatched job: no archive link yet.
+    assert item.archive_id is None
     assert library_file is not None
     ctx.upload.assert_awaited_once()
     ctx.start_print.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_a_job_held_during_upload_still_guards_its_library_file(queue_factory):
+    """The sweeper must not take its file, and deleting the file must still cancel it."""
+    ctx = await queue_factory(cleanup=False, in_temporary=True)
+    _hold_during_upload(ctx)
+    await _dispatch_library_item(ctx, claimed=True)
+
+    async with ctx.session_maker() as db:
+        assert await has_live_reference(db, ctx.library_file_id)
+        assert await release_queue_references(db, [ctx.library_file_id])
+        await db.commit()
+
+    item, _library_file, _archive = await _queue_snapshot(ctx)
+    assert item.status == "cancelled"
 
 
 @pytest.mark.asyncio

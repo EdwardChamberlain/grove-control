@@ -391,9 +391,9 @@ class PrintScheduler:
         self._running = False
         # Set by `wake()` so a queue event (job added, plate cleared) starts the
         # next pass immediately instead of waiting out the poll interval.
+        self._wake_event = asyncio.Event()
         # Heat-soaked jobs whose dispatch the queue hold itself stopped.
         self._stopped_by_hold: set[int] = set()
-        self._wake_event = asyncio.Event()
         self._heat_soak = ChamberHeatSoak()
         self._check_interval = 30  # seconds
         self._fast_check_interval = 3  # seconds while dispatch work is draining
@@ -1499,17 +1499,14 @@ class PrintScheduler:
         if variant is None:
             return
 
-        # A retry of the same variant keeps the archive its earlier attempt made.
-        retry = item.archive_id is not None and item.library_file_id == variant.library_file_id
         item.library_file_id = variant.library_file_id
         item.library_file = variant.library_file
         # The dispatcher checks archive_id first and would print that instead of
         # the file we just picked. Creation refuses to combine the two, so this
         # only ever fires on a hand-written row — clear it rather than silently
         # dispatch something the matcher never considered.
-        if not retry:
-            item.archive_id = None
-            item.archive = None
+        item.archive_id = None
+        item.archive = None
 
         item.target_model = variant.target_model
         item.plate_id = variant.plate_id
@@ -2641,13 +2638,13 @@ class PrintScheduler:
                     project_id=item.project_id,
                 )
                 if archive:
-                    item.archive_id = archive.id
+                    # Linked to the job only once it is reserved or fails: a waiting job with an
+                    # archive counts as dispatched, so its library file could be swept or deleted.
                     # A source this job may use up uploads from the archive's copy, so
                     # removing it at reservation cannot disturb the transfer.
                     if is_temporary_file(library_file) or await should_remove_after_dispatch(db, item, library_file):
                         file_path = settings.base_dir / archive.file_path
                         filename = archive.filename
-                    await db.flush()
                     logger.info(
                         "Queue item %s: Created archive %s from library file %s",
                         item.id,
@@ -2829,6 +2826,8 @@ class PrintScheduler:
                 await db.rollback()
                 return
             item.status = "failed"
+            if archive:
+                item.archive_id = archive.id
             item.error_message = error_msg
             item.completed_at = datetime.now(timezone.utc)
             await db.commit()
@@ -2935,6 +2934,8 @@ class PrintScheduler:
             # The no-claim path preserves direct unit-test callers; normal
             # scheduler workers always enter through _dispatch_one above.
             item.status = "dispatching"
+            if archive:
+                item.archive_id = archive.id
             item.dispatched_at = now_utc
             item.dispatch_subtask_id = dispatch_subtask_id
             item.dispatched_ams_mapping = dispatched_mapping_json
@@ -2961,6 +2962,7 @@ class PrintScheduler:
                     .where(queue_not_held())
                     .values(
                         status="dispatching",
+                        archive_id=archive.id if archive else item.archive_id,
                         dispatched_at=now_utc,
                         dispatch_subtask_id=dispatch_subtask_id,
                         dispatched_ams_mapping=dispatched_mapping_json,
@@ -3005,6 +3007,8 @@ class PrintScheduler:
         # Keep the ORM object in sync with the durable CAS before the command
         # boundary and confirmation scheduling below.
         item.status = "dispatching"
+        if archive:
+            item.archive_id = archive.id
         item.dispatched_at = now_utc
         item.dispatch_subtask_id = dispatch_subtask_id
         item.started_at = None
