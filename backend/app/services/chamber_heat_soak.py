@@ -18,6 +18,7 @@ from backend.app.core.tasks import spawn_background_task
 from backend.app.models.print_queue import PrintQueueItem
 from backend.app.models.printer import Printer
 from backend.app.services.printer_manager import printer_manager, supports_chamber_heater
+from backend.app.services.queue_hold import is_queue_held, queue_not_held
 
 logger = logging.getLogger(__name__)
 HEARTBEAT_TIMEOUT = 90
@@ -144,7 +145,7 @@ class ChamberHeatSoak:
         try:
             result = await db.execute(
                 update(PrintQueueItem)
-                .where(PrintQueueItem.id == item_id, PrintQueueItem.status == "pending")
+                .where(PrintQueueItem.id == item_id, PrintQueueItem.status == "pending", queue_not_held())
                 .values(
                     status="preheating",
                     printer_id=printer_id,
@@ -234,6 +235,10 @@ class ChamberHeatSoak:
             item = await lock_queue_item(db, item_id)
             if not item or item.status not in ("preheating", "dispatching") or item.dispatch_subtask_id:
                 await db.rollback()
+                continue
+            if item.status == "preheating" and await is_queue_held(db):
+                # Not dispatched yet, so it goes back to the queue with its heaters off.
+                await abort_heat_soak(db, item, None, hold=True)
                 continue
             now = utcnow()
             elapsed = (now - item.preheat_checked_at).total_seconds() if item.preheat_checked_at else HEARTBEAT_TIMEOUT

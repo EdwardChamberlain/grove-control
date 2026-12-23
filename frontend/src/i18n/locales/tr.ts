@@ -1135,6 +1135,14 @@ export default {
 
   // Kuyruk sayfası
   queue: {
+    hold: {
+      label: 'Kuyruğu beklet',
+      bannerTitle: 'Kuyruk bekletiliyor. Sıradaki hiçbir iş başlamayacak.',
+      bannerHint: 'Devam eden baskılar tamamlanacak. Sürdürmek için “Kuyruğu beklet” seçeneğini kapatın.',
+      bannerHintNoPermission: 'Devam eden baskılar tamamlanacak. Bekletmeyi yalnızca yetkili kullanıcılar kaldırabilir.',
+      noPermission: 'Kuyruğu bekletme izniniz yok',
+      failed: 'Kuyruk bekletme durumu değiştirilemedi',
+    },
     search: 'İşleri, yazıcıları veya kullanıcıları ara...',
     noSearchResults: 'Aramanızla eşleşen iş yok',
     resetSearch: 'Aramayı sıfırla',
@@ -1240,7 +1248,6 @@ export default {
       queued: 'Kuyrukta',
       totalTime: 'Toplam Kuyruk Süresi',
       totalWeight: 'Toplam Kuyruk Ağırlığı',
-      history: 'Geçmiş',
     },
     // Filtreler
     filter: {

@@ -1135,6 +1135,14 @@ export default {
 
   // Queue page
   queue: {
+    hold: {
+      label: 'Retener cola',
+      bannerTitle: 'Cola retenida. No se iniciará ningún trabajo en cola.',
+      bannerHint: 'Las impresiones en curso terminarán. Desactiva «Retener cola» para reanudar.',
+      bannerHintNoPermission: 'Las impresiones en curso terminarán. Solo los usuarios con permiso pueden liberar la cola.',
+      noPermission: 'No tienes permiso para retener la cola',
+      failed: 'No se pudo cambiar la retención de la cola',
+    },
     search: 'Buscar trabajos, impresoras o usuarios...',
     noSearchResults: 'Ningún trabajo coincide con tu búsqueda',
     resetSearch: 'Restablecer búsqueda',
@@ -1240,7 +1248,6 @@ export default {
       queued: 'En cola',
       totalTime: 'Tiempo total de la cola',
       totalWeight: 'Peso total de la cola',
-      history: 'Historial',
     },
     // Filters
     filter: {

@@ -449,3 +449,9 @@ class PrintQueueBulkUpdateResponse(BaseModel):
     updated_count: int
     skipped_count: int  # Items that were not pending
     message: str
+
+
+class QueueHold(BaseModel):
+    """Whether the queue-wide hold is on."""
+
+    held: bool

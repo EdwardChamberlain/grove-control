@@ -5240,6 +5240,9 @@ export const api = {
     }),
   removeFromQueue: (id: number) =>
     request<{ message: string }>(`/queue/${id}`, { method: 'DELETE' }),
+  getQueueHold: () => request<{ held: boolean }>('/queue/hold'),
+  setQueueHold: (held: boolean) =>
+    request<{ held: boolean }>('/queue/hold', { method: 'PUT', body: JSON.stringify({ held }) }),
   reorderQueue: (items: { id: number; position: number }[]) =>
     request<{ message: string }>('/queue/reorder', {
       method: 'POST',

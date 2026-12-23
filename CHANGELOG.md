@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Queue: a new Hold Queue switch on the Print Queue page stops every queued job from being dispatched until you turn it
+  off (#338). Jobs already printing finish; a job still heat soaking goes back to the queue with its heaters off. Job order
+  and job settings are unchanged, and the hold survives a restart. Changing it needs the "Update All Queue" permission
+  (the default Operators group does not have it, and API keys cannot set it). API: `GET` and `PUT /api/v1/queue/hold`
+  with `{"held": true}`.
+- Queue: the summary bar no longer shows the History count, which the History tab already shows. On phones it shows the
+  remaining counts as icons and numbers, and Add Job has its own row (#338).
 - Queue: the "Filament to use" picker now offers the whole filament catalogue, not only what is loaded (#469).
   Open it to choose from Loaded now, then browse Brand > Family > Series > Colour, or type to search every
   colour (for example "matte red"). Match Series and Match Colour check against the filament you select, so a job for a loaded filament marked

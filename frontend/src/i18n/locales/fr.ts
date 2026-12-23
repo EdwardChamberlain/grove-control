@@ -1135,6 +1135,14 @@ export default {
 
   // Queue page
   queue: {
+    hold: {
+      label: 'Suspendre la file',
+      bannerTitle: 'File suspendue. Aucune tâche en attente ne démarrera.',
+      bannerHint: 'Les impressions en cours se termineront. Désactivez « Suspendre la file » pour reprendre.',
+      bannerHintNoPermission: 'Les impressions en cours se termineront. Seuls les utilisateurs autorisés peuvent relancer la file.',
+      noPermission: 'Vous n\'avez pas la permission de suspendre la file',
+      failed: 'Impossible de modifier la suspension de la file',
+    },
     search: 'Rechercher des travaux, imprimantes ou utilisateurs...',
     noSearchResults: 'Aucun travail ne correspond à votre recherche',
     resetSearch: 'Réinitialiser la recherche',
@@ -1240,7 +1248,6 @@ export default {
       queued: 'En attente',
       totalTime: 'Temps total estimé',
       totalWeight: 'Poids total estimé',
-      history: 'Historique',
     },
     // Filters
     filter: {

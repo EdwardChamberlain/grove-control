@@ -1135,6 +1135,14 @@ export default {
 
   // Queue page
   queue: {
+    hold: {
+      label: 'Sospendi coda',
+      bannerTitle: 'Coda sospesa. Nessun lavoro in coda verrà avviato.',
+      bannerHint: 'Le stampe in corso verranno completate. Disattiva «Sospendi coda» per riprendere.',
+      bannerHintNoPermission: 'Le stampe in corso verranno completate. Solo gli utenti autorizzati possono riattivare la coda.',
+      noPermission: 'Non hai il permesso di sospendere la coda',
+      failed: 'Impossibile modificare la sospensione della coda',
+    },
     search: 'Cerca lavori, stampanti o utenti...',
     noSearchResults: 'Nessun lavoro corrisponde alla ricerca',
     resetSearch: 'Reimposta ricerca',
@@ -1240,7 +1248,6 @@ export default {
       queued: 'In coda',
       totalTime: 'Tempo totale coda',
       totalWeight: 'Peso totale della coda',
-      history: 'Cronologia',
     },
     // Filters
     filter: {

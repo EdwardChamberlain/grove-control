@@ -1135,6 +1135,14 @@ export default {
 
   // Queue page
   queue: {
+    hold: {
+      label: 'Warteschlange anhalten',
+      bannerTitle: 'Warteschlange angehalten. Es starten keine wartenden Aufträge.',
+      bannerHint: 'Laufende Drucke werden fertiggestellt. Zum Fortsetzen „Warteschlange anhalten“ ausschalten.',
+      bannerHintNoPermission: 'Laufende Drucke werden fertiggestellt. Nur berechtigte Benutzer können die Warteschlange freigeben.',
+      noPermission: 'Sie haben keine Berechtigung, die Warteschlange anzuhalten',
+      failed: 'Die Warteschlangensperre konnte nicht geändert werden',
+    },
     search: 'Aufträge, Drucker oder Benutzer suchen...',
     noSearchResults: 'Keine Aufträge entsprechen deiner Suche',
     resetSearch: 'Suche zurücksetzen',
@@ -1240,7 +1248,6 @@ export default {
       queued: 'In Warteschlange',
       totalTime: 'Gesamte Wartezeit',
       totalWeight: 'Gesamtgewicht der Warteschlange',
-      history: 'Verlauf',
     },
     // Filters
     filter: {

@@ -1135,6 +1135,14 @@ export default {
 
   // Queue page
   queue: {
+    hold: {
+      label: 'Reter fila',
+      bannerTitle: 'Fila retida. Nenhum trabalho na fila será iniciado.',
+      bannerHint: 'As impressões em andamento serão concluídas. Desative “Reter fila” para retomar.',
+      bannerHintNoPermission: 'As impressões em andamento serão concluídas. Somente usuários com permissão podem liberar a fila.',
+      noPermission: 'Você não tem permissão para reter a fila',
+      failed: 'Não foi possível alterar a retenção da fila',
+    },
     search: 'Pesquisar trabalhos, impressoras ou usuários...',
     noSearchResults: 'Nenhum trabalho corresponde à sua pesquisa',
     resetSearch: 'Redefinir pesquisa',
@@ -1240,7 +1248,6 @@ export default {
       queued: 'Na Fila',
       totalTime: 'Tempo Total da Fila',
       totalWeight: 'Peso Total da Fila',
-      history: 'Histórico',
     },
     // Filters
     filter: {

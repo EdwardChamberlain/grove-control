@@ -11,6 +11,7 @@ async function mockApi(page: Page) {
     let json: unknown = [];
     if (pathname.endsWith('/auth/status')) json = { auth_enabled: false, requires_setup: false };
     else if (pathname.endsWith('/settings/')) json = { currency: 'USD', time_format: 'system', date_format: 'system' };
+    else if (pathname.endsWith('/queue/hold')) json = { held: false };
     else if (pathname.endsWith('/updates/check')) json = { update_available: false };
     else if (/\/printers\/?$/.test(pathname)) json = printers;
     else if (/\/printers\/1\/status/.test(pathname)) {
@@ -53,3 +54,18 @@ for (const width of [1440, 1100, 900, 390]) {
     expect(metrics.clipped).toBeLessThanOrEqual(1);
   });
 }
+
+test('on a phone the hold shares the counts row and Add Job has its own', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 800 });
+  await stubWebSocket(page);
+  await mockApi(page);
+  await page.goto('/queue');
+
+  const bar = (await page.getByTestId('queue-stats-bar').boundingBox())!;
+  const stat = (await page.getByTestId('queue-stat-printing').boundingBox())!;
+  const hold = (await page.getByRole('switch', { name: 'Hold Queue' }).boundingBox())!;
+  const add = (await page.getByRole('button', { name: 'Add Job' }).boundingBox())!;
+  expect(Math.abs(stat.y + stat.height / 2 - (hold.y + hold.height / 2))).toBeLessThan(8);
+  expect(add.y).toBeGreaterThan(hold.y + hold.height);
+  expect(add.width).toBeGreaterThan(bar.width * 0.85);
+});

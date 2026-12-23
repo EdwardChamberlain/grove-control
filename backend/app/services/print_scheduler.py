@@ -56,6 +56,7 @@ from backend.app.services.printer_manager import (
     supports_drying,
     supports_drying_while_printing,
 )
+from backend.app.services.queue_hold import is_queue_held, queue_not_held
 from backend.app.services.queue_waiting import (
     BUSY_PREFIX,
     DRYING_STOP_FAILED_MESSAGE,
@@ -688,6 +689,11 @@ class PrintScheduler:
 
             await run_scheduled_drying_check()
 
+            if await is_queue_held(db):
+                # Nothing is assigned, skipped, powered on or uploaded while held.
+                await self._check_auto_drying(db, items, busy_printers, require_plate_clear=require_plate_clear)
+                return bool(self._inflight)
+
             if not items:
                 # No dispatchable items — still check auto-drying, but do not
                 # dry a printer whose upload is about to start printing.
@@ -1315,6 +1321,7 @@ class PrintScheduler:
             .where(PrintQueueItem.id == item_id)
             .where(PrintQueueItem.status == "pending")
             .where(PrintQueueItem.dispatching_at.is_(None))
+            .where(queue_not_held())
         )
         if selected_printer_id is not None:
             claim = claim.where(PrintQueueItem.printer_id == selected_printer_id)
@@ -2439,7 +2446,7 @@ class PrintScheduler:
                         item,
                         item.error_message or "Heat-soak dispatch interrupted; retry required",
                         status="cancelled" if item.status == "cancelled" else "pending",
-                        hold=is_fit_reason(item.waiting_reason),
+                        hold=is_fit_reason(item.waiting_reason) or await is_queue_held(db),
                     )
 
     async def _start_print(self, db: AsyncSession, item: PrintQueueItem, *, heat_soak_complete: bool = False):
@@ -2842,7 +2849,12 @@ class PrintScheduler:
 
         if heat_soak_complete:
             item = await lock_queue_item(db, item.id)
-            if not item or item.status != "dispatching" or not printer_manager.is_connected(item.printer_id):
+            if (
+                not item
+                or item.status != "dispatching"
+                or not printer_manager.is_connected(item.printer_id)
+                or await is_queue_held(db)
+            ):
                 await db.rollback()
                 return
 
@@ -2890,6 +2902,7 @@ class PrintScheduler:
                     .where(PrintQueueItem.id == item.id)
                     .where(PrintQueueItem.status == "pending")
                     .where(PrintQueueItem.dispatching_at == claim_timestamp)
+                    .where(queue_not_held())
                     .values(
                         status="dispatching",
                         dispatched_at=now_utc,
@@ -2914,10 +2927,10 @@ class PrintScheduler:
                 return
 
             if cas.rowcount == 0:
-                # Cancellation or deletion won the race while the file was
-                # being uploaded. Never publish MQTT for a row that is no longer ours.
+                # Cancellation, deletion or a queue hold won the race while the
+                # file was being uploaded. Never publish MQTT for a row that is no longer ours.
                 logger.info(
-                    "Queue item %s was cancelled or removed during dispatch; cleaning up uploaded file",
+                    "Queue item %s was cancelled, removed or held during dispatch; cleaning up uploaded file",
                     item.id,
                 )
                 try:

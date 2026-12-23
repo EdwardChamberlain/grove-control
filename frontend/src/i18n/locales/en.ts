@@ -1149,6 +1149,14 @@ export default {
 
   // Queue page
   queue: {
+    hold: {
+      label: 'Hold Queue',
+      bannerTitle: 'Queue on hold. No queued jobs will start.',
+      bannerHint: 'Jobs already printing will finish. Turn off Hold Queue to resume.',
+      bannerHintNoPermission: 'Jobs already printing will finish. Only users with permission can release the hold.',
+      noPermission: 'You do not have permission to hold the queue',
+      failed: 'Could not change the queue hold',
+    },
     search: 'Search jobs, printers or users...',
     noSearchResults: 'No jobs match your search',
     resetSearch: 'Reset search',
@@ -1260,7 +1268,6 @@ export default {
       queued: 'Queued',
       totalTime: 'Total Queue Time',
       totalWeight: 'Total Queue Weight',
-      history: 'History',
     },
     // Filters
     filter: {

@@ -35,6 +35,7 @@ from backend.app.schemas.print_queue import (
     PrintQueueItemResponse,
     PrintQueueItemUpdate,
     PrintQueueReorder,
+    QueueHold,
     QueueVariantCreate,
     QueueVariantSummary,
 )
@@ -48,6 +49,7 @@ from backend.app.services.filament_requirements import (
     overrides_for_plate,
 )
 from backend.app.services.notification_service import notification_service
+from backend.app.services.queue_hold import is_queue_held, set_queue_held
 from backend.app.services.queue_waiting import waiting_reason_needs_action
 from backend.app.utils.printer_models import is_gcode_compatible
 from backend.app.utils.threemf_tools import (
@@ -1026,6 +1028,33 @@ async def bulk_update_queue_items(
         message=f"Updated {updated_count} items"
         + (f", skipped {skipped_count} non-pending/not-owned" if skipped_count else ""),
     )
+
+
+@router.get("/hold", response_model=QueueHold)
+async def get_queue_hold(
+    db: AsyncSession = Depends(get_db),
+    _: tuple[User | None, bool] = Depends(
+        require_ownership_permission(
+            Permission.QUEUE_READ_ALL,
+            Permission.QUEUE_READ_OWN,
+        )
+    ),
+):
+    """Whether the queue is on hold. Anyone who can read the queue can see why nothing starts."""
+    return QueueHold(held=await is_queue_held(db))
+
+
+@router.put("/hold", response_model=QueueHold)
+async def set_queue_hold(
+    data: QueueHold,
+    db: AsyncSession = Depends(get_db),
+    user: User | None = RequirePermissionIfAuthEnabled(Permission.QUEUE_UPDATE_ALL),
+):
+    """Hold or release the whole queue. Job order and job settings are not touched."""
+    await set_queue_held(db, data.held)
+    logger.info("Queue hold %s by %s", "set" if data.held else "released", user.username if user else "anonymous")
+    await ws_manager.send_queue_work_changed()
+    return data
 
 
 @router.get("/{item_id}", response_model=PrintQueueItemResponse)

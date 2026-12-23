@@ -189,6 +189,56 @@ describe('QueuePage', () => {
       });
     });
 
+    it('holds and releases the queue with one switch', async () => {
+      const user = userEvent.setup();
+      let held = false;
+      server.use(
+        http.get('*/api/v1/queue/hold', () => HttpResponse.json({ held })),
+        http.put('*/api/v1/queue/hold', async ({ request }) => {
+          held = ((await request.json()) as { held: boolean }).held;
+          return HttpResponse.json({ held });
+        }),
+      );
+      render(<QueuePage />);
+
+      const holdSwitch = await screen.findByRole('switch', { name: 'Hold Queue' });
+      expect(holdSwitch).not.toBeChecked();
+      expect(screen.queryByText(/Queue on hold/)).not.toBeInTheDocument();
+
+      await user.click(holdSwitch);
+      expect(await screen.findByText('Queue on hold. No queued jobs will start.')).toBeInTheDocument();
+      expect(screen.getByText(/Turn off Hold Queue to resume/)).toBeInTheDocument();
+      expect(held).toBe(true);
+
+      await user.click(holdSwitch);
+      await waitFor(() => expect(screen.queryByText(/Queue on hold/)).not.toBeInTheDocument());
+      expect(held).toBe(false);
+    });
+
+    it('says so when the hold cannot be changed', async () => {
+      const user = userEvent.setup();
+      server.use(http.put('*/api/v1/queue/hold', () => HttpResponse.json({ detail: 'nope' }, { status: 500 })));
+      render(<QueuePage />);
+
+      await user.click(await screen.findByRole('switch', { name: 'Hold Queue' }));
+      expect(await screen.findByText('Could not change the queue hold')).toBeInTheDocument();
+    });
+
+    it('shows the hold but not an active switch without permission to update all jobs', async () => {
+      server.use(
+        http.get('*/api/v1/queue/hold', () => HttpResponse.json({ held: true })),
+        http.get('*/api/v1/auth/status', () => HttpResponse.json({ auth_enabled: true, requires_setup: false })),
+        http.get('*/api/v1/auth/me', () =>
+          HttpResponse.json({ id: 7, username: 'operator', is_admin: false, permissions: ['queue:read', 'queue:update_own'] }),
+        ),
+      );
+      localStorage.setItem('auth_token', 'test-token');
+      render(<QueuePage />);
+
+      expect(await screen.findByText(/Only users with permission can release the hold/)).toBeInTheDocument();
+      expect(screen.getByRole('switch', { name: 'Hold Queue' })).toBeDisabled();
+    });
+
     it('keeps Add Job in the queue summary bar and opens direct upload', async () => {
       const user = userEvent.setup();
       render(<QueuePage />);
