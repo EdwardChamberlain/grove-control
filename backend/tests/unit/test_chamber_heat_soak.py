@@ -413,7 +413,8 @@ async def test_hold_set_while_uploading_after_a_soak_returns_the_job_to_the_queu
     monkeypatch.setattr(scheduling, "printer_manager", soak.manager)
     monkeypatch.setattr(scheduling, "upload_file_async", upload)
     monkeypatch.setattr(scheduling, "assign_trays", AsyncMock(return_value=(None, None)))
-    monkeypatch.setattr(scheduling, "delete_file_async", AsyncMock())
+    delete_file = AsyncMock()
+    monkeypatch.setattr(scheduling, "delete_file_async", delete_file)
     monkeypatch.setattr(scheduling, "get_ftp_retry_settings", AsyncMock(return_value=(False, 0, 0, 1)))
     monkeypatch.setattr(scheduling, "cache_3mf_download", MagicMock())
     monkeypatch.setattr(ArchiveService, "archive_print", archiving)
@@ -434,6 +435,8 @@ async def test_hold_set_while_uploading_after_a_soak_returns_the_job_to_the_queu
     await scheduler._dispatch_after_heat_soak(1)
 
     upload.assert_awaited_once()
+    # Once to clear the name before uploading, once to remove the held job's file.
+    assert delete_file.await_count == 2
     soak.manager.start_print.assert_not_called()
     await soak.db.refresh(soak.item)
     assert (soak.item.status, soak.item.manual_start, soak.item.dispatch_subtask_id) == ("pending", False, None)

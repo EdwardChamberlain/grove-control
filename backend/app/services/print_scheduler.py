@@ -1474,14 +1474,17 @@ class PrintScheduler:
         if variant is None:
             return
 
+        # A retry of the same variant keeps the archive its earlier attempt made.
+        retry = item.archive_id is not None and item.library_file_id == variant.library_file_id
         item.library_file_id = variant.library_file_id
         item.library_file = variant.library_file
         # The dispatcher checks archive_id first and would print that instead of
         # the file we just picked. Creation refuses to combine the two, so this
         # only ever fires on a hand-written row — clear it rather than silently
         # dispatch something the matcher never considered.
-        item.archive_id = None
-        item.archive = None
+        if not retry:
+            item.archive_id = None
+            item.archive = None
 
         item.target_model = variant.target_model
         item.plate_id = variant.plate_id
@@ -2444,6 +2447,31 @@ class PrintScheduler:
                         hold=is_fit_reason(item.waiting_reason) or await is_queue_held(db),
                     )
 
+    async def _consume_library_file(self, db: AsyncSession, item: PrintQueueItem) -> list[Path]:
+        """Delete the row of a source file this job uses up, in the caller's transaction.
+
+        Temporary Files (#237) are removed once no other live job needs them; Archive already
+        holds its own copy. Called only when the job is reserved for printing, so one that is
+        held, deferred or failed keeps its file. Returns the paths to unlink after the commit.
+        """
+        if not item.library_file_id:
+            return []
+        library_file = await db.scalar(
+            LibraryFile.active().options(selectinload(LibraryFile.folder)).where(LibraryFile.id == item.library_file_id)
+        )
+        if not library_file or not await should_remove_after_dispatch(db, item, library_file):
+            return []
+        paths = []
+        for raw in (library_file.file_path, library_file.thumbnail_path):
+            if raw:
+                path = Path(raw)
+                paths.append(
+                    path if path.is_absolute() else settings.base_dir / raw
+                )  # SEC-PATH-OK: from our own DB row
+        item.library_file_id = None
+        await db.delete(library_file)
+        return paths
+
     async def _start_print(self, db: AsyncSession, item: PrintQueueItem, *, heat_soak_complete: bool = False):
         """Upload file and start print for a queue item.
 
@@ -2514,7 +2542,6 @@ class PrintScheduler:
         library_file = None
         file_path = None
         filename = None
-        cleanup_disk_paths: list[Path] = []
 
         if item.archive_id:
             # Print from archive
@@ -2587,22 +2614,9 @@ class PrintScheduler:
                 )
                 if archive:
                     item.archive_id = archive.id
-                    # Temporary Files (#237) are removed once no other live job
-                    # needs them; Archive already holds its own copy, so a
-                    # Temporary source always uploads from that copy.
-                    source_disk_path = file_path
-                    if is_temporary_file(library_file):
-                        file_path = settings.base_dir / archive.file_path
-                        filename = archive.filename
-                    if await should_remove_after_dispatch(db, item, library_file):
-                        item.library_file_id = None
-                        cleanup_disk_paths.append(source_disk_path)
-                        if library_file.thumbnail_path:
-                            thumb_path = Path(library_file.thumbnail_path)
-                            if not thumb_path.is_absolute():
-                                thumb_path = settings.base_dir / library_file.thumbnail_path
-                            cleanup_disk_paths.append(thumb_path)
-                        await db.delete(library_file)
+                    # A source this job may use up uploads from the archive's copy, so
+                    # removing it at reservation cannot disturb the transfer.
+                    if is_temporary_file(library_file) or await should_remove_after_dispatch(db, item, library_file):
                         file_path = settings.base_dir / archive.file_path
                         filename = archive.filename
                     await db.flush()
@@ -2693,25 +2707,12 @@ class PrintScheduler:
         ftp_retry_enabled, ftp_retry_count, ftp_retry_delay, ftp_timeout = await get_ftp_retry_settings()
 
         item_id = item.id
+        # Plain values: a rollback further down expires the ORM rows.
+        printer_ip, printer_code, printer_model = printer.ip_address, printer.access_code, printer.model
         held = await is_queue_held(db)
         # Never keep a write transaction open across FTP: on SQLite it would lock out
         # cancellation, edits and the queue hold for as long as the transfer takes.
         await db.commit()
-
-        # A consumed Temporary File's row is now gone and the upload reads the
-        # archive's copy, so its files can go whatever happens to this dispatch.
-        for cleanup_path in cleanup_disk_paths:
-            try:
-                if cleanup_path.exists():
-                    cleanup_path.unlink()
-            except OSError as cleanup_err:
-                logger.warning(
-                    "TRANSIENT_LIBRARY_FILE_ORPHAN %s",
-                    json.dumps(
-                        {"queue_item_id": item_id, "path": str(cleanup_path), "error": str(cleanup_err)},
-                        sort_keys=True,
-                    ),
-                )
 
         if held:
             if injected_path:
@@ -2821,6 +2822,7 @@ class PrintScheduler:
         # Re-read its model immediately after upload before creating a durable
         # dispatch reservation or sending project_file.
         await db.refresh(printer, attribute_names=["model"])
+        printer_model = printer.model
         # The printer's nozzles can change during the transfer too.
         sliced_nozzle = sliced_nozzle_diameter(archive, library_file)
         # Read the status only when there is a size to compare: most jobs carry none after upload.
@@ -2872,11 +2874,11 @@ class PrintScheduler:
                 await db.rollback()
                 try:
                     await delete_file_async(
-                        printer.ip_address,
-                        printer.access_code,
+                        printer_ip,
+                        printer_code,
                         remote_path,
                         socket_timeout=ftp_timeout,
-                        printer_model=printer.model,
+                        printer_model=printer_model,
                     )
                 except Exception as cleanup_err:
                     logger.debug("Queue item %s: held-dispatch cleanup failed: %s", item_id, cleanup_err)
@@ -2910,6 +2912,7 @@ class PrintScheduler:
             item.started_at = None
             item.error_message = None
             try:
+                consumed_paths = await self._consume_library_file(db, item)
                 await db.commit()
             except IntegrityError:
                 await db.rollback()
@@ -2936,6 +2939,7 @@ class PrintScheduler:
                         error_message=None,
                     )
                 )
+                consumed_paths = await self._consume_library_file(db, item) if cas.rowcount else []
                 await db.commit()
             except IntegrityError:
                 # The partial unique index on active printer rows is the
@@ -2991,6 +2995,18 @@ class PrintScheduler:
                 created_by_id=item.created_by_id,
                 plate_id=item.plate_id,
             )
+
+        for consumed_path in consumed_paths:
+            try:
+                consumed_path.unlink(missing_ok=True)
+            except OSError as cleanup_err:
+                logger.warning(
+                    "TRANSIENT_LIBRARY_FILE_ORPHAN %s",
+                    json.dumps(
+                        {"queue_item_id": item.id, "path": str(consumed_path), "error": str(cleanup_err)},
+                        sort_keys=True,
+                    ),
+                )
 
         # Clear the awaiting-plate-clear flag now that we're starting a new print
         printer_manager.set_awaiting_plate_clear(item.printer_id, False)

@@ -600,20 +600,33 @@ async def test_cancel_during_a_failing_upload_is_not_overwritten(queue_factory):
     assert item.status == "cancelled"
 
 
+@pytest.mark.parametrize("heat_soak_complete", [False, True])
 @pytest.mark.asyncio
-async def test_hold_after_a_heat_soak_handoff_leaves_no_orphaned_file(queue_factory):
-    ctx = await queue_factory(cleanup=True)
-    async with ctx.session_maker() as db:
-        item = await db.get(PrintQueueItem, ctx.queue_item_id)
-        item.status = "dispatching"
-        item.chamber_heat_soak = True
-        await db.commit()
+async def test_a_job_held_during_upload_keeps_its_temporary_file(queue_factory, heat_soak_complete):
+    ctx = await queue_factory(cleanup=False, in_temporary=True)
+    if heat_soak_complete:
+        async with ctx.session_maker() as db:
+            item = await db.get(PrintQueueItem, ctx.queue_item_id)
+            item.status = "dispatching"
+            item.chamber_heat_soak = True
+            await db.commit()
     _hold_during_upload(ctx)
 
-    await _dispatch_library_item(ctx, heat_soak_complete=True)
+    await _dispatch_library_item(ctx, claimed=not heat_soak_complete, heat_soak_complete=heat_soak_complete)
 
-    _item, library_file, archive = await _queue_snapshot(ctx)
-    assert library_file is None
-    assert not ctx.source_path.exists()
-    assert archive is not None
+    item, library_file, _archive = await _queue_snapshot(ctx)
+    assert item.library_file_id == ctx.library_file_id
+    assert library_file is not None
+    assert ctx.source_path.exists()
     ctx.start_print.assert_not_called()
+
+    # Releasing the hold prints the same job, and only then is the file used up.
+    async with ctx.session_maker() as db:
+        await set_queue_held(db, False)
+    if not heat_soak_complete:
+        ctx.upload.side_effect = None
+        await _dispatch_library_item(ctx, claimed=True)
+        item, library_file, _archive = await _queue_snapshot(ctx)
+        assert item.status == "dispatching"
+        assert library_file is None
+        assert not ctx.source_path.exists()
