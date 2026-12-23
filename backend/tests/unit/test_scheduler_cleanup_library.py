@@ -643,3 +643,6 @@ async def test_a_job_held_during_upload_keeps_its_temporary_file(queue_factory):
     assert item.status == "dispatching"
     assert library_file is None
     assert not ctx.source_path.exists()
+    # Held once, printed once: the held attempt left no Archive entry of its own.
+    async with ctx.session_maker() as db:
+        assert await db.scalar(select(func.count(PrintArchive.id))) == 1
