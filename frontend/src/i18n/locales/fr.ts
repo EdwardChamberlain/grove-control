@@ -1138,8 +1138,8 @@ export default {
     hold: {
       label: 'Suspendre la file',
       bannerTitle: 'File suspendue. Aucune tâche en attente ne démarrera.',
-      bannerHint: 'Les impressions en cours se termineront. Désactivez « Suspendre la file » pour reprendre.',
-      bannerHintNoPermission: 'Les impressions en cours se termineront. Seuls les utilisateurs autorisés peuvent relancer la file.',
+      bannerHint: 'Les travaux déjà démarrés se termineront. Désactivez « Suspendre la file » pour reprendre.',
+      bannerHintNoPermission: 'Les travaux déjà démarrés se termineront. Seuls les utilisateurs autorisés peuvent relancer la file.',
       noPermission: 'Vous n\'avez pas la permission de suspendre la file',
       failed: 'Impossible de modifier la suspension de la file',
     },

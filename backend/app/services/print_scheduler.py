@@ -392,8 +392,8 @@ class PrintScheduler:
         # Set by `wake()` so a queue event (job added, plate cleared) starts the
         # next pass immediately instead of waiting out the poll interval.
         self._wake_event = asyncio.Event()
-        # Heat-soaked jobs whose dispatch the queue hold itself stopped.
-        self._stopped_by_hold: set[int] = set()
+        # Archives made by dispatches in progress, by queue item id.
+        self._new_archives: dict[int, int] = {}
         self._heat_soak = ChamberHeatSoak()
         self._check_interval = 30  # seconds
         self._fast_check_interval = 3  # seconds while dispatch work is draining
@@ -860,6 +860,9 @@ class PrintScheduler:
                         plugs = await self._get_smart_plugs(db, item.printer_id)
                         auto_on_plugs = [p for p in plugs if p.auto_on and p.enabled]
                         if auto_on_plugs:
+                            # Each boot can take minutes, so the hold may have been set since the pass began.
+                            if await is_queue_held(db):
+                                break
                             logger.info("Printer %s offline, attempting to power on via smart plug(s)", item.printer_id)
                             # Power on using the plug that actually feeds the printer,
                             # and wait for that plug to boot it (#2629).
@@ -2450,7 +2453,6 @@ class PrintScheduler:
             # Consume the handoff exactly once before yielding to file preparation.
             item.preheat_owner = None
             await db.commit()
-            self._stopped_by_hold.discard(item_id)
             try:
                 await self._start_print(db, item, heat_soak_complete=True)
             finally:
@@ -2467,9 +2469,7 @@ class PrintScheduler:
                         item,
                         item.error_message or "Heat-soak dispatch interrupted; retry required",
                         status="cancelled" if item.status == "cancelled" else "pending",
-                        # Only an interruption by the hold itself returns the job cleanly: a
-                        # failure keeps its error and waits for a manual start.
-                        hold=is_fit_reason(item.waiting_reason) or item_id in self._stopped_by_hold,
+                        hold=is_fit_reason(item.waiting_reason),
                     )
 
     async def _consume_library_file(self, db: AsyncSession, item: PrintQueueItem) -> list[Path]:
@@ -2498,6 +2498,28 @@ class PrintScheduler:
         return paths
 
     async def _start_print(self, db: AsyncSession, item: PrintQueueItem, *, heat_soak_complete: bool = False):
+        """Dispatch ``item``, leaving no Archive entry behind if it did not get as far as a job."""
+        item_id = item.id
+        try:
+            await self._upload_and_start(db, item, heat_soak_complete=heat_soak_complete)
+        finally:
+            archive_id = self._new_archives.pop(item_id, None)
+            if archive_id is not None:
+                await self._discard_unlinked_archive(db, archive_id)
+
+    async def _discard_unlinked_archive(self, db: AsyncSession, archive_id: int) -> None:
+        """Delete an archive no queue item was linked to (the dispatch was held or deferred)."""
+        from backend.app.services.archive import ArchiveService
+
+        try:
+            linked = await db.scalar(select(PrintQueueItem.id).where(PrintQueueItem.archive_id == archive_id).limit(1))
+            if linked is None:
+                await ArchiveService(db).delete_archive(archive_id)
+        except Exception as e:
+            await db.rollback()
+            logger.warning("Could not remove unused archive %s: %s", archive_id, e)
+
+    async def _upload_and_start(self, db: AsyncSession, item: PrintQueueItem, *, heat_soak_complete: bool):
         """Upload file and start print for a queue item.
 
         Supports two sources:
@@ -2638,6 +2660,7 @@ class PrintScheduler:
                     project_id=item.project_id,
                 )
                 if archive:
+                    self._new_archives[item.id] = archive.id
                     # Linked to the job only once it is reserved or fails: a waiting job with an
                     # archive counts as dispatched, so its library file could be swept or deleted.
                     # A source this job may use up uploads from the archive's copy, so
@@ -2732,16 +2755,13 @@ class PrintScheduler:
         ftp_retry_enabled, ftp_retry_count, ftp_retry_delay, ftp_timeout = await get_ftp_retry_settings()
 
         item_id = item.id
-        # Plain values: a rollback further down expires the ORM rows.
-        printer_ip, printer_code, printer_model = printer.ip_address, printer.access_code, printer.model
-        held = await is_queue_held(db)
+        # A job that has heat soaked has already started, so the hold no longer applies.
+        held = not heat_soak_complete and await is_queue_held(db)
         # Never keep a write transaction open across FTP: on SQLite it would lock out
         # cancellation, edits and the queue hold for as long as the transfer takes.
         await db.commit()
 
         if held:
-            if heat_soak_complete:
-                self._stopped_by_hold.add(item_id)
             if injected_path:
                 injected_path.unlink(missing_ok=True)
             return
@@ -2851,7 +2871,6 @@ class PrintScheduler:
         # Re-read its model immediately after upload before creating a durable
         # dispatch reservation or sending project_file.
         await db.refresh(printer, attribute_names=["model"])
-        printer_model = printer.model
         # The printer's nozzles can change during the transfer too.
         sliced_nozzle = sliced_nozzle_diameter(archive, library_file)
         # Read the status only when there is a size to compare: most jobs carry none after upload.
@@ -2894,22 +2913,8 @@ class PrintScheduler:
 
         if heat_soak_complete:
             item = await lock_queue_item(db, item.id)
-            ours = bool(item and item.status == "dispatching" and printer_manager.is_connected(item.printer_id))
-            held = ours and await is_queue_held(db)
-            if not ours or held:
-                if held:
-                    self._stopped_by_hold.add(item_id)
+            if not item or item.status != "dispatching" or not printer_manager.is_connected(item.printer_id):
                 await db.rollback()
-                try:
-                    await delete_file_async(
-                        printer_ip,
-                        printer_code,
-                        remote_path,
-                        socket_timeout=ftp_timeout,
-                        printer_model=printer_model,
-                    )
-                except Exception as cleanup_err:
-                    logger.debug("Queue item %s: held-dispatch cleanup failed: %s", item_id, cleanup_err)
                 return
 
         # Propagate the queue item's owner into printer_manager so the

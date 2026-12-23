@@ -5,7 +5,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 import backend.app.models  # noqa: F401 - populate Base.metadata
@@ -158,7 +158,6 @@ async def _dispatch_library_item(
     printer_status=None,
     printer_statuses=None,
     claimed=False,
-    heat_soak_complete=False,
 ):
     scheduler = PrintScheduler()
 
@@ -185,7 +184,7 @@ async def _dispatch_library_item(
             created_by_id=created_by_id,
         )
         self.db.add(archive)
-        await self.db.flush()
+        await self.db.commit()
         return archive
 
     status_mock = (
@@ -234,7 +233,7 @@ async def _dispatch_library_item(
                 # A scheduler worker claims the row before dispatching it.
                 item.dispatching_at = datetime.now(timezone.utc)
                 await db.commit()
-            await scheduler._start_print(db, item, heat_soak_complete=heat_soak_complete)
+            await scheduler._start_print(db, item)
 
 
 async def _queue_snapshot(ctx):
@@ -567,8 +566,10 @@ async def test_hold_set_during_upload_stops_the_print(queue_factory):
 
     item, library_file, _archive = await _queue_snapshot(ctx)
     assert (item.status, item.dispatch_subtask_id) == ("pending", None)
-    # Still an undispatched job: no archive link yet.
+    # Still an undispatched job, and its unused Archive entry is gone.
     assert item.archive_id is None
+    async with ctx.session_maker() as db:
+        assert await db.scalar(select(func.count(PrintArchive.id))) == 0
     assert library_file is not None
     ctx.upload.assert_awaited_once()
     ctx.start_print.assert_not_called()
@@ -620,19 +621,12 @@ async def test_cancel_during_a_failing_upload_is_not_overwritten(queue_factory):
     assert item.status == "cancelled"
 
 
-@pytest.mark.parametrize("heat_soak_complete", [False, True])
 @pytest.mark.asyncio
-async def test_a_job_held_during_upload_keeps_its_temporary_file(queue_factory, heat_soak_complete):
+async def test_a_job_held_during_upload_keeps_its_temporary_file(queue_factory):
     ctx = await queue_factory(cleanup=False, in_temporary=True)
-    if heat_soak_complete:
-        async with ctx.session_maker() as db:
-            item = await db.get(PrintQueueItem, ctx.queue_item_id)
-            item.status = "dispatching"
-            item.chamber_heat_soak = True
-            await db.commit()
     _hold_during_upload(ctx)
 
-    await _dispatch_library_item(ctx, claimed=not heat_soak_complete, heat_soak_complete=heat_soak_complete)
+    await _dispatch_library_item(ctx, claimed=True)
 
     item, library_file, _archive = await _queue_snapshot(ctx)
     assert item.library_file_id == ctx.library_file_id
@@ -643,10 +637,9 @@ async def test_a_job_held_during_upload_keeps_its_temporary_file(queue_factory, 
     # Releasing the hold prints the same job, and only then is the file used up.
     async with ctx.session_maker() as db:
         await set_queue_held(db, False)
-    if not heat_soak_complete:
-        ctx.upload.side_effect = None
-        await _dispatch_library_item(ctx, claimed=True)
-        item, library_file, _archive = await _queue_snapshot(ctx)
-        assert item.status == "dispatching"
-        assert library_file is None
-        assert not ctx.source_path.exists()
+    ctx.upload.side_effect = None
+    await _dispatch_library_item(ctx, claimed=True)
+    item, library_file, _archive = await _queue_snapshot(ctx)
+    assert item.status == "dispatching"
+    assert library_file is None
+    assert not ctx.source_path.exists()

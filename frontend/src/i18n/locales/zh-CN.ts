@@ -1138,8 +1138,8 @@ export default {
     hold: {
       label: '暂停队列',
       bannerTitle: '队列已暂停。排队任务不会开始。',
-      bannerHint: '正在打印的任务会继续完成。关闭“暂停队列”即可恢复。',
-      bannerHintNoPermission: '正在打印的任务会继续完成。只有有权限的用户可以解除暂停。',
+      bannerHint: '已开始的任务会完成。关闭“暂停队列”即可恢复。',
+      bannerHintNoPermission: '已开始的任务会完成。只有有权限的用户可以解除暂停。',
       noPermission: '您没有暂停队列的权限',
       failed: '无法更改队列暂停状态',
     },

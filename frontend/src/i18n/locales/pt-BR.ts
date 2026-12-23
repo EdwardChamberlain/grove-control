@@ -1138,8 +1138,8 @@ export default {
     hold: {
       label: 'Reter fila',
       bannerTitle: 'Fila retida. Nenhum trabalho na fila será iniciado.',
-      bannerHint: 'As impressões em andamento serão concluídas. Desative “Reter fila” para retomar.',
-      bannerHintNoPermission: 'As impressões em andamento serão concluídas. Somente usuários com permissão podem liberar a fila.',
+      bannerHint: 'Os trabalhos já iniciados serão concluídos. Desative “Reter fila” para retomar.',
+      bannerHintNoPermission: 'Os trabalhos já iniciados serão concluídos. Somente usuários com permissão podem liberar a fila.',
       noPermission: 'Você não tem permissão para reter a fila',
       failed: 'Não foi possível alterar a retenção da fila',
     },

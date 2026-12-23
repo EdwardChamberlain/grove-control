@@ -1,6 +1,7 @@
 """The queue-wide manual hold (#338): API, permissions and the dispatch gate."""
 
 from datetime import datetime, timezone
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 import pytest
@@ -95,21 +96,6 @@ async def test_scheduler_launches_nothing_while_held(queued_item, db_session, te
 
 
 @pytest.mark.asyncio
-async def test_hold_returns_a_preheating_job_to_the_queue(queued_item, db_session):
-    queued_item.status = "preheating"
-    queued_item.chamber_heat_soak = True
-    queued_item.preheat_checked_at = utcnow()
-    queued_item.preheat_started_at = datetime.now(timezone.utc).replace(tzinfo=None)
-    await db_session.commit()
-    await set_queue_held(db_session, True)
-
-    assert await ChamberHeatSoak().check(db_session) == []
-
-    await db_session.refresh(queued_item)
-    assert (queued_item.status, queued_item.manual_start, queued_item.error_message) == ("pending", False, None)
-
-
-@pytest.mark.asyncio
 async def test_heat_soak_cannot_start_while_held(queued_item, db_session):
     queued_item.chamber_heat_soak = True
     await db_session.commit()
@@ -167,3 +153,31 @@ async def test_releasing_the_hold_wakes_the_scheduler(async_client: AsyncClient)
         wake.assert_not_called()
         await async_client.put(URL, json={"held": False})
         wake.assert_called_once()
+
+
+@pytest.mark.asyncio
+async def test_hold_set_during_a_power_on_prevents_the_next(db_session, printer_factory, test_engine):
+    for position in (1, 2):
+        printer = await printer_factory()
+        db_session.add(PrintQueueItem(printer_id=printer.id, status="pending", position=position))
+    await db_session.commit()
+    sessions = async_sessionmaker(test_engine, expire_on_commit=False)
+
+    async def hold_while_booting(*_args):
+        async with sessions() as db:
+            await set_queue_held(db, True)
+        return False
+
+    scheduler = PrintScheduler()
+    plug = SimpleNamespace(id=1, auto_on=True, enabled=True)
+    with (
+        patch("backend.app.services.print_scheduler.async_session", sessions),
+        patch("backend.app.services.print_scheduler.printer_manager.is_connected", return_value=False),
+        patch.object(scheduler, "_get_smart_plugs", new=AsyncMock(return_value=[plug])),
+        patch.object(scheduler, "_pick_power_plug", return_value=plug),
+        patch.object(scheduler, "_power_on_and_wait", new=AsyncMock(side_effect=hold_while_booting)) as power_on,
+        patch.object(scheduler, "_check_auto_drying", new=AsyncMock()),
+    ):
+        await scheduler.check_queue()
+
+    power_on.assert_awaited_once()

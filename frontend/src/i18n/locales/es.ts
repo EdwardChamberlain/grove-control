@@ -1138,8 +1138,8 @@ export default {
     hold: {
       label: 'Retener cola',
       bannerTitle: 'Cola retenida. No se iniciará ningún trabajo en cola.',
-      bannerHint: 'Las impresiones en curso terminarán. Desactiva «Retener cola» para reanudar.',
-      bannerHintNoPermission: 'Las impresiones en curso terminarán. Solo los usuarios con permiso pueden liberar la cola.',
+      bannerHint: 'Los trabajos ya iniciados terminarán. Desactiva «Retener cola» para reanudar.',
+      bannerHintNoPermission: 'Los trabajos ya iniciados terminarán. Solo los usuarios con permiso pueden liberar la cola.',
       noPermission: 'No tienes permiso para retener la cola',
       failed: 'No se pudo cambiar la retención de la cola',
     },

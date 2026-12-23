@@ -1138,8 +1138,8 @@ export default {
     hold: {
       label: 'Sospendi coda',
       bannerTitle: 'Coda sospesa. Nessun lavoro in coda verrà avviato.',
-      bannerHint: 'Le stampe in corso verranno completate. Disattiva «Sospendi coda» per riprendere.',
-      bannerHintNoPermission: 'Le stampe in corso verranno completate. Solo gli utenti autorizzati possono riattivare la coda.',
+      bannerHint: 'I lavori già avviati verranno completati. Disattiva «Sospendi coda» per riprendere.',
+      bannerHintNoPermission: 'I lavori già avviati verranno completati. Solo gli utenti autorizzati possono riattivare la coda.',
       noPermission: 'Non hai il permesso di sospendere la coda',
       failed: 'Impossibile modificare la sospensione della coda',
     },

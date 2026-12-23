@@ -1138,8 +1138,8 @@ export default {
     hold: {
       label: 'Warteschlange anhalten',
       bannerTitle: 'Warteschlange angehalten. Es starten keine wartenden Aufträge.',
-      bannerHint: 'Laufende Drucke werden fertiggestellt. Zum Fortsetzen „Warteschlange anhalten“ ausschalten.',
-      bannerHintNoPermission: 'Laufende Drucke werden fertiggestellt. Nur berechtigte Benutzer können die Warteschlange freigeben.',
+      bannerHint: 'Bereits gestartete Aufträge werden abgeschlossen. Zum Fortsetzen „Warteschlange anhalten“ ausschalten.',
+      bannerHintNoPermission: 'Bereits gestartete Aufträge werden abgeschlossen. Nur berechtigte Benutzer können die Warteschlange freigeben.',
       noPermission: 'Sie haben keine Berechtigung, die Warteschlange anzuhalten',
       failed: 'Die Warteschlangensperre konnte nicht geändert werden',
     },

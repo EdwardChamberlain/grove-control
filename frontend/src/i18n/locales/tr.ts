@@ -1138,8 +1138,8 @@ export default {
     hold: {
       label: 'Kuyruğu beklet',
       bannerTitle: 'Kuyruk bekletiliyor. Sıradaki hiçbir iş başlamayacak.',
-      bannerHint: 'Devam eden baskılar tamamlanacak. Sürdürmek için “Kuyruğu beklet” seçeneğini kapatın.',
-      bannerHintNoPermission: 'Devam eden baskılar tamamlanacak. Bekletmeyi yalnızca yetkili kullanıcılar kaldırabilir.',
+      bannerHint: 'Başlamış işler tamamlanacak. Sürdürmek için “Kuyruğu beklet” seçeneğini kapatın.',
+      bannerHintNoPermission: 'Başlamış işler tamamlanacak. Bekletmeyi yalnızca yetkili kullanıcılar kaldırabilir.',
       noPermission: 'Kuyruğu bekletme izniniz yok',
       failed: 'Kuyruk bekletme durumu değiştirilemedi',
     },
