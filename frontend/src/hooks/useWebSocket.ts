@@ -267,6 +267,7 @@ export function useWebSocket() {
         // Queue jobs can be created by another browser, the API, or the scheduler.
         // The shared summary is one request for all cards, independent of ownership.
         queryClient.invalidateQueries({ queryKey: ['printerQueueWork'] });
+        queryClient.invalidateQueries({ queryKey: ['queueHold'] });
         break;
 
       case 'missing_spool_assignment': {

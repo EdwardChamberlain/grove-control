@@ -1131,12 +1131,11 @@ class TestPrintQueueAPI:
 
     @pytest.mark.asyncio
     @pytest.mark.integration
-    async def test_skip_heat_soak_returns_item_to_dispatchable_state(
-        self, async_client, queue_item_factory, db_session
-    ):
+    async def test_skip_heat_soak_ends_the_soak_timer(self, async_client, queue_item_factory, db_session):
         item = await queue_item_factory(
             status="preheating",
             chamber_heat_soak=True,
+            heat_soak_minutes=30,
             preheat_owner="test-worker",
             preheat_started_at=datetime.now(timezone.utc),
         )
@@ -1146,11 +1145,10 @@ class TestPrintQueueAPI:
         assert response.status_code == 200, response.text
         assert response.json()["message"] == "Heat soak skipped"
         await db_session.refresh(item)
-        assert item.status == "pending"
-        assert item.chamber_heat_soak is False
-        assert item.manual_start is False
-        assert item.preheat_owner is None
-        assert item.preheat_started_at is None
+        # Still the same soaking job, now due: the scheduler's handoff prints it.
+        assert (item.status, item.chamber_heat_soak, item.preheat_owner) == ("preheating", True, "test-worker")
+        elapsed = datetime.now(timezone.utc).replace(tzinfo=None) - item.preheat_started_at
+        assert elapsed.total_seconds() >= 30 * 60
 
     @pytest.mark.parametrize("action", ["cancel", "stop", "edit", "delete"])
     async def test_preheating_api_interruptions_release_reservation(

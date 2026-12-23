@@ -1134,6 +1134,14 @@ export default {
 
   // Queue page
   queue: {
+    hold: {
+      label: 'キューを保留',
+      bannerTitle: 'キューは保留中です。待機中のジョブは開始されません。',
+      bannerHint: '開始済みのジョブは完了します。再開するには「キューを保留」をオフにしてください。',
+      bannerHintNoPermission: '開始済みのジョブは完了します。保留を解除できるのは権限のあるユーザーのみです。',
+      noPermission: 'キューを保留する権限がありません',
+      failed: 'キューの保留状態を変更できませんでした',
+    },
     search: 'ジョブ、プリンター、ユーザーを検索...',
     noSearchResults: '検索に一致するジョブはありません',
     resetSearch: '検索をリセット',
@@ -1239,7 +1247,6 @@ export default {
       queued: 'キュー中',
       totalTime: 'キュー合計時間',
       totalWeight: 'キュー合計重量',
-      history: '履歴',
     },
     // Filters
     filter: {

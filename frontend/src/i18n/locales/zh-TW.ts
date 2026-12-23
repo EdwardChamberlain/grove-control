@@ -1135,6 +1135,14 @@ export default {
 
   // Queue page
   queue: {
+    hold: {
+      label: '暫停佇列',
+      bannerTitle: '佇列已暫停。排隊中的工作不會開始。',
+      bannerHint: '已開始的工作會完成。關閉「暫停佇列」即可恢復。',
+      bannerHintNoPermission: '已開始的工作會完成。只有具權限的使用者可以解除暫停。',
+      noPermission: '您沒有暫停佇列的權限',
+      failed: '無法變更佇列暫停狀態',
+    },
     search: '搜尋工作、印表機或使用者...',
     noSearchResults: '沒有符合搜尋的工作',
     resetSearch: '重設搜尋',
@@ -1240,7 +1248,6 @@ export default {
       queued: '佇列中',
       totalTime: '總佇列時間',
       totalWeight: '總佇列重量',
-      history: '歷史',
     },
     // Filters
     filter: {

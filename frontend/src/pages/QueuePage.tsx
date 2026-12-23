@@ -898,6 +898,19 @@ export function QueuePage() {
     refetchInterval: 5000,
   });
 
+  // Read by everyone, so a held queue explains itself; other browsers can change it.
+  const { data: queueHold } = useQuery({
+    queryKey: ['queueHold'],
+    queryFn: api.getQueueHold,
+    refetchInterval: 5000,
+  });
+
+  const queueHoldMutation = useMutation({
+    mutationFn: (held: boolean) => api.setQueueHold(held),
+    onSuccess: (data) => queryClient.setQueryData(['queueHold'], data),
+    onError: () => showToast(t('queue.hold.failed'), 'error'),
+  });
+
   const { data: printers, isError: printersError } = useQuery({
     queryKey: ['printers'],
     queryFn: () => api.getPrinters(),
@@ -1666,9 +1679,15 @@ export function QueuePage() {
         queuedCount={pendingItems.length}
         totalTime={totalQueueTime}
         totalWeight={totalWeight}
-        historyCount={historyItems.length}
         nextFinish={nextFinish}
         t={t}
+        hold={{
+          held: queueHold?.held ?? false,
+          canChange: hasPermission('queue:update_all'),
+          // Unknown until read: never offer an "off" switch for a queue that may be held.
+          pending: queueHoldMutation.isPending || !queueHold,
+          onChange: (held) => queueHoldMutation.mutate(held),
+        }}
         action={(
           <Button
             onClick={() => setShowQueueUpload(true)}

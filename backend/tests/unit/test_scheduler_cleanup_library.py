@@ -5,7 +5,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 import backend.app.models  # noqa: F401 - populate Base.metadata
@@ -15,12 +15,16 @@ from backend.app.models.archive import PrintArchive
 from backend.app.models.library import LibraryFile, LibraryFolder
 from backend.app.models.print_queue import PrintQueueItem
 from backend.app.models.printer import Printer
+from backend.app.services.library_trash import release_queue_references
 from backend.app.services.print_scheduler import PrintScheduler
+from backend.app.services.queue_hold import set_queue_held
+from backend.app.services.temporary_files import has_live_reference
 
 
 @pytest.fixture
 async def queue_factory(tmp_path):
-    engine = create_async_engine("sqlite+aiosqlite:///:memory:", echo=False)
+    # A file database, so each session has its own connection and lock, as in production.
+    engine = create_async_engine(f"sqlite+aiosqlite:///{tmp_path / 'queue.db'}", connect_args={"timeout": 2})
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
 
@@ -153,6 +157,7 @@ async def _dispatch_library_item(
     unlink_side_effect=None,
     printer_status=None,
     printer_statuses=None,
+    claimed=False,
 ):
     scheduler = PrintScheduler()
 
@@ -179,7 +184,7 @@ async def _dispatch_library_item(
             created_by_id=created_by_id,
         )
         self.db.add(archive)
-        await self.db.flush()
+        await self.db.commit()
         return archive
 
     status_mock = (
@@ -224,6 +229,10 @@ async def _dispatch_library_item(
 
         async with ctx.session_maker() as db:
             item = await db.get(PrintQueueItem, ctx.queue_item_id)
+            if claimed:
+                # A scheduler worker claims the row before dispatching it.
+                item.dispatching_at = datetime.now(timezone.utc)
+                await db.commit()
             await scheduler._start_print(db, item)
 
 
@@ -321,7 +330,8 @@ async def test_final_dispatch_boundary_stops_new_drying_and_does_not_send_print(
     assert item.status == "pending"
     assert item.waiting_reason == "Stopping AMS drying before dispatch"
     assert library_file is not None
-    assert archive is not None
+    # Not dispatched, so still no archive link: the job keeps guarding its library file.
+    assert archive is None
     ctx.stop_drying.assert_called_once_with(ctx.printer_id, 0, 0, 0, mode=0)
     ctx.start_print.assert_not_called()
 
@@ -337,7 +347,8 @@ async def test_final_dispatch_boundary_can_wait_for_natural_drying_completion(qu
     assert item.status == "pending"
     assert item.waiting_reason == "Waiting for AMS drying to complete"
     assert library_file is not None
-    assert archive is not None
+    # Not dispatched, so still no archive link: the job keeps guarding its library file.
+    assert archive is None
     ctx.stop_drying.assert_not_called()
     ctx.start_print.assert_not_called()
 
@@ -535,3 +546,103 @@ async def test_recently_queued_temporary_file_waits_for_the_sweep(queue_factory)
     _item, library_file, _archive = await _queue_snapshot(ctx)
     assert library_file is None
     assert not ctx.source_path.exists()
+
+
+def _hold_during_upload(ctx):
+    async def upload(*_args, **_kwargs):
+        async with ctx.session_maker() as db:
+            await set_queue_held(db, True)
+        return True
+
+    ctx.upload.side_effect = upload
+
+
+@pytest.mark.asyncio
+async def test_hold_set_during_upload_stops_the_print(queue_factory):
+    ctx = await queue_factory(cleanup=False)
+    _hold_during_upload(ctx)
+
+    await _dispatch_library_item(ctx, claimed=True)
+
+    item, library_file, _archive = await _queue_snapshot(ctx)
+    assert (item.status, item.dispatch_subtask_id) == ("pending", None)
+    # Still an undispatched job, and its unused Archive entry is gone.
+    assert item.archive_id is None
+    async with ctx.session_maker() as db:
+        assert await db.scalar(select(func.count(PrintArchive.id))) == 0
+    assert library_file is not None
+    ctx.upload.assert_awaited_once()
+    ctx.start_print.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_a_job_held_during_upload_still_guards_its_library_file(queue_factory):
+    """The sweeper must not take its file, and deleting the file must still cancel it."""
+    ctx = await queue_factory(cleanup=False, in_temporary=True)
+    _hold_during_upload(ctx)
+    await _dispatch_library_item(ctx, claimed=True)
+
+    async with ctx.session_maker() as db:
+        assert await has_live_reference(db, ctx.library_file_id)
+        assert await release_queue_references(db, [ctx.library_file_id])
+        await db.commit()
+
+    item, _library_file, _archive = await _queue_snapshot(ctx)
+    assert item.status == "cancelled"
+
+
+@pytest.mark.asyncio
+async def test_nothing_is_uploaded_when_already_held(queue_factory):
+    ctx = await queue_factory(cleanup=False)
+    async with ctx.session_maker() as db:
+        await set_queue_held(db, True)
+
+    await _dispatch_library_item(ctx, claimed=True)
+
+    ctx.upload.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_cancel_during_a_failing_upload_is_not_overwritten(queue_factory):
+    ctx = await queue_factory(cleanup=False)
+
+    async def cancel_then_fail(*_args, **_kwargs):
+        async with ctx.session_maker() as db:
+            item = await db.get(PrintQueueItem, ctx.queue_item_id)
+            item.status = "cancelled"
+            await db.commit()
+        return False
+
+    ctx.upload.side_effect = cancel_then_fail
+
+    await _dispatch_library_item(ctx, claimed=True)
+
+    item, _library_file, _archive = await _queue_snapshot(ctx)
+    assert item.status == "cancelled"
+
+
+@pytest.mark.asyncio
+async def test_a_job_held_during_upload_keeps_its_temporary_file(queue_factory):
+    ctx = await queue_factory(cleanup=False, in_temporary=True)
+    _hold_during_upload(ctx)
+
+    await _dispatch_library_item(ctx, claimed=True)
+
+    item, library_file, _archive = await _queue_snapshot(ctx)
+    assert item.library_file_id == ctx.library_file_id
+    assert library_file is not None
+    assert ctx.source_path.exists()
+    ctx.start_print.assert_not_called()
+
+    # Releasing the hold prints the same job, and only then is the file used up.
+    async with ctx.session_maker() as db:
+        await set_queue_held(db, False)
+    ctx.upload.side_effect = None
+    await _dispatch_library_item(ctx, claimed=True)
+    item, library_file, _archive = await _queue_snapshot(ctx)
+    assert item.status == "dispatching"
+    assert library_file is None
+    assert not ctx.source_path.exists()
+    # Held once, printed once: the held attempt left no Archive entry of its own.
+    async with ctx.session_maker() as db:
+        assert await db.scalar(select(func.count(PrintArchive.id))) == 1

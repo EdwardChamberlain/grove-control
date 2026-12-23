@@ -1135,6 +1135,14 @@ export default {
 
   // Queue page
   queue: {
+    hold: {
+      label: '暂停队列',
+      bannerTitle: '队列已暂停。排队任务不会开始。',
+      bannerHint: '已开始的任务会完成。关闭“暂停队列”即可恢复。',
+      bannerHintNoPermission: '已开始的任务会完成。只有有权限的用户可以解除暂停。',
+      noPermission: '您没有暂停队列的权限',
+      failed: '无法更改队列暂停状态',
+    },
     search: '搜索作业、打印机或用户...',
     noSearchResults: '没有与搜索匹配的作业',
     resetSearch: '重置搜索',
@@ -1240,7 +1248,6 @@ export default {
       queued: '排队中',
       totalTime: '总队列时间',
       totalWeight: '总队列重量',
-      history: '历史',
     },
     // Filters
     filter: {

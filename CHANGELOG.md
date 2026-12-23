@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Cancelling a job, holding the queue and other queue changes no longer fail with "database is locked" while a file from the library is uploading to a printer.
+- Queue: a new Hold Queue switch on the Print Queue page stops every queued job from being dispatched until you turn it
+  off (#338). Jobs already printing finish; a job that has begun heat soaking carries on and prints. Job order
+  and job settings are unchanged, and the hold survives a restart. Changing it needs the "Update All Queue" permission
+  (the default Operators group does not have it, and API keys cannot set it). API: `GET` and `PUT /api/v1/queue/hold`
+  with `{"held": true}`.
+- Queue: the summary bar no longer shows the History count, which the History tab already shows. On phones it shows the
+  remaining counts as icons and numbers, and Add Job has its own row (#338).
 - Queue: the scheduler now runs as soon as a job is added to the queue or a
   printer's plate is cleared (#418), instead of waiting for its next 30 second
   check, so a new job starts straight away on an available printer. The

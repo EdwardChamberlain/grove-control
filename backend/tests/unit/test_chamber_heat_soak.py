@@ -20,6 +20,7 @@ from backend.app.services import chamber_heat_soak as heat
 from backend.app.services.bambu_mqtt import PrinterState
 from backend.app.services.heat_soak_telemetry import record_heat_soak_reports
 from backend.app.services.library_trash import release_queue_references
+from backend.app.services.queue_hold import set_queue_held
 
 
 @pytest.fixture
@@ -383,6 +384,102 @@ async def test_no_upload_or_print_until_soak_then_normal_correlated_dispatch(soa
     assert soak.item.dispatch_subtask_id
     assert soak.manager.start_print.call_args.kwargs["submission_id"] == soak.item.dispatch_subtask_id
     scheduler._schedule_dispatch_confirmation.assert_called_once()
+
+
+async def test_a_hold_does_not_stop_a_job_that_has_begun_heat_soaking(soak, tmp_path, monkeypatch):
+    from unittest.mock import AsyncMock
+
+    from backend.app.models.archive import PrintArchive
+    from backend.app.services import print_scheduler as scheduling
+    from backend.app.services.archive import ArchiveService
+
+    source = tmp_path / "test.3mf"
+    source.write_bytes(b"test print")
+    archive = PrintArchive(
+        filename="test.3mf", file_path=str(source), file_size=10, content_hash="soak-test", status="completed"
+    )
+    soak.db.add(archive)
+    await soak.db.flush()
+    soak.item.archive_id = archive.id
+    await soak.db.commit()
+    scheduler = scheduling.PrintScheduler()
+    scheduler._heat_soak = soak.service
+    scheduler._prepare_drying_for_dispatch = AsyncMock(return_value=True)
+    scheduler._active_drying_ams_ids = MagicMock(return_value=[])
+    scheduler._propagate_owner_to_printer_manager = AsyncMock()
+    scheduler._schedule_dispatch_confirmation = MagicMock()
+    upload = AsyncMock(return_value=True)
+    archiving = AsyncMock()
+    monkeypatch.setattr(scheduling, "printer_manager", soak.manager)
+    monkeypatch.setattr(scheduling, "upload_file_async", upload)
+    monkeypatch.setattr(scheduling, "assign_trays", AsyncMock(return_value=(None, None)))
+    delete_file = AsyncMock()
+    monkeypatch.setattr(scheduling, "delete_file_async", delete_file)
+    monkeypatch.setattr(scheduling, "get_ftp_retry_settings", AsyncMock(return_value=(False, 0, 0, 1)))
+    monkeypatch.setattr(scheduling, "cache_3mf_download", MagicMock())
+    monkeypatch.setattr(ArchiveService, "archive_print", archiving)
+    monkeypatch.setattr(scheduling, "async_session", lambda: AsyncSession(soak.engine, expire_on_commit=False))
+    soak.manager.start_print.return_value = True
+
+    await scheduler._start_print(soak.db, soak.item)
+    await set_queue_held(soak.db, True)
+    await soak.service.check(soak.db)
+    await soak.db.refresh(soak.item)
+    assert soak.item.status == "preheating"
+    soak.item.preheat_started_at = heat.utcnow() - timedelta(seconds=61)
+    await soak.db.commit()
+    assert await soak.service.check(soak.db) == [1]
+    await scheduler._dispatch_after_heat_soak(1)
+
+    soak.manager.start_print.assert_called_once()
+
+
+@pytest.mark.parametrize("held_first", [True, False])
+async def test_skipping_a_soak_prints_the_job_whenever_the_hold_is_set(soak, tmp_path, monkeypatch, held_first):
+    from unittest.mock import AsyncMock
+
+    from backend.app.models.archive import PrintArchive
+    from backend.app.services import print_scheduler as scheduling
+    from backend.app.services.archive import ArchiveService
+
+    source = tmp_path / "test.3mf"
+    source.write_bytes(b"test print")
+    archive = PrintArchive(
+        filename="test.3mf", file_path=str(source), file_size=10, content_hash="soak-test", status="completed"
+    )
+    soak.db.add(archive)
+    await soak.db.flush()
+    soak.item.archive_id = archive.id
+    await soak.db.commit()
+    scheduler = scheduling.PrintScheduler()
+    scheduler._heat_soak = soak.service
+    scheduler._prepare_drying_for_dispatch = AsyncMock(return_value=True)
+    scheduler._active_drying_ams_ids = MagicMock(return_value=[])
+    scheduler._propagate_owner_to_printer_manager = AsyncMock()
+    scheduler._schedule_dispatch_confirmation = MagicMock()
+    upload = AsyncMock(return_value=True)
+    archiving = AsyncMock()
+    monkeypatch.setattr(scheduling, "printer_manager", soak.manager)
+    monkeypatch.setattr(scheduling, "upload_file_async", upload)
+    monkeypatch.setattr(scheduling, "assign_trays", AsyncMock(return_value=(None, None)))
+    delete_file = AsyncMock()
+    monkeypatch.setattr(scheduling, "delete_file_async", delete_file)
+    monkeypatch.setattr(scheduling, "get_ftp_retry_settings", AsyncMock(return_value=(False, 0, 0, 1)))
+    monkeypatch.setattr(scheduling, "cache_3mf_download", MagicMock())
+    monkeypatch.setattr(ArchiveService, "archive_print", archiving)
+    monkeypatch.setattr(scheduling, "async_session", lambda: AsyncSession(soak.engine, expire_on_commit=False))
+    soak.manager.start_print.return_value = True
+
+    await scheduler._start_print(soak.db, soak.item)
+    if held_first:
+        await set_queue_held(soak.db, True)
+    item = await heat.lock_queue_item(soak.db, soak.item.id)
+    await heat.skip_heat_soak(soak.db, item)
+    await set_queue_held(soak.db, True)
+    assert await soak.service.check(soak.db) == [1]
+    await scheduler._dispatch_after_heat_soak(1)
+
+    soak.manager.start_print.assert_called_once()
 
 
 async def test_cancel_after_soak_before_dispatch_task_does_not_upload(soak, monkeypatch):

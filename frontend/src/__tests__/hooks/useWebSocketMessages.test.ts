@@ -139,13 +139,13 @@ describe('immediate invalidations', () => {
     expect(invalidatedKeys(spy)).toEqual(['["printerQueueWork"]', '["printerStatus",3]']);
   });
 
-  it('queue_work_changed refreshes queue work', async () => {
+  it('queue_work_changed refreshes queue work and the hold', async () => {
     const spy = vi.spyOn(queryClient, 'invalidateQueries');
     const { ws } = await connected();
 
     act(() => ws.receive({ type: 'queue_work_changed' }));
 
-    expect(invalidatedKeys(spy)).toEqual(['["printerQueueWork"]']);
+    expect(invalidatedKeys(spy)).toEqual(['["printerQueueWork"]', '["queueHold"]']);
   });
 });
 

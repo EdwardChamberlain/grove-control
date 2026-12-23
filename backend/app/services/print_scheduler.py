@@ -57,6 +57,7 @@ from backend.app.services.printer_manager import (
     supports_drying,
     supports_drying_while_printing,
 )
+from backend.app.services.queue_hold import is_queue_held, queue_not_held
 from backend.app.services.queue_waiting import (
     BUSY_PREFIX,
     DRYING_STOP_FAILED_MESSAGE,
@@ -184,7 +185,6 @@ async def _defer_incompatible_dispatch(
     heat_soak_complete: bool = False,
     remote_path: str | None = None,
     ftp_timeout: int | None = None,
-    transient_library_paths: list[Path] | None = None,
 ) -> bool:
     """Keep an incompatible job pending and clean up a file already uploaded."""
     reason = _incompatible_sliced_model_reason(sliced_for_model, printer)
@@ -199,7 +199,6 @@ async def _defer_incompatible_dispatch(
         stop_retry=heat_soak_complete,
         remote_path=remote_path,
         ftp_timeout=ftp_timeout,
-        transient_library_paths=transient_library_paths,
     )
 
 
@@ -213,7 +212,6 @@ async def _defer_dispatch(
     stop_retry: bool = False,
     remote_path: str | None = None,
     ftp_timeout: int | None = None,
-    transient_library_paths: list[Path] | None = None,
 ) -> bool:
     """Return a job to the queue, pending and held with ``reason``, and clean up an uploaded file.
 
@@ -245,28 +243,6 @@ async def _defer_dispatch(
         await db.commit()
     else:
         await db.rollback()
-
-    # For ordinary dispatches, the LibraryFile deletion is still in this
-    # transaction and was rolled back when another action took ownership. A
-    # heat-soak handoff commits before FTP, so its transient row may already be
-    # gone even if cancellation wins while the upload is in progress.
-    if transient_library_paths and (owns_handoff or heat_soak_complete):
-        for path in transient_library_paths:
-            try:
-                if path.exists():
-                    path.unlink()
-            except OSError as cleanup_error:
-                logger.warning(
-                    "TRANSIENT_LIBRARY_FILE_ORPHAN %s",
-                    json.dumps(
-                        {
-                            "queue_item_id": item.id,
-                            "path": str(path),
-                            "error": str(cleanup_error),
-                        },
-                        sort_keys=True,
-                    ),
-                )
 
     if remote_path:
         try:
@@ -416,6 +392,8 @@ class PrintScheduler:
         # Set by `wake()` so a queue event (job added, plate cleared) starts the
         # next pass immediately instead of waiting out the poll interval.
         self._wake_event = asyncio.Event()
+        # Archives made by dispatches in progress, by queue item id.
+        self._new_archives: dict[int, int] = {}
         self._heat_soak = ChamberHeatSoak()
         self._check_interval = 30  # seconds
         self._fast_check_interval = 3  # seconds while dispatch work is draining
@@ -652,6 +630,10 @@ class PrintScheduler:
             shutdown_printers = await self._check_heat_soaks(db)
             await self._recover_stale_dispatches(db)
 
+            held = await is_queue_held(db)
+            if held:
+                await self._tidy_held_jobs(db)
+
             # Get all pending items, ordered by printer and position
             result = await db.execute(
                 select(PrintQueueItem)
@@ -707,6 +689,11 @@ class PrintScheduler:
                     logger.debug("Scheduled drying check had no further mocked database results")
 
             await run_scheduled_drying_check()
+
+            if held:
+                # Nothing is assigned, skipped, powered on or uploaded while held.
+                await self._check_auto_drying(db, items, busy_printers, require_plate_clear=require_plate_clear)
+                return bool(self._inflight)
 
             if not items:
                 # No dispatchable items — still check auto-drying, but do not
@@ -873,6 +860,9 @@ class PrintScheduler:
                         plugs = await self._get_smart_plugs(db, item.printer_id)
                         auto_on_plugs = [p for p in plugs if p.auto_on and p.enabled]
                         if auto_on_plugs:
+                            # Each boot can take minutes, so the hold may have been set since the pass began.
+                            if await is_queue_held(db):
+                                break
                             logger.info("Printer %s offline, attempting to power on via smart plug(s)", item.printer_id)
                             # Power on using the plug that actually feeds the printer,
                             # and wait for that plug to boot it (#2629).
@@ -1183,6 +1173,25 @@ class PrintScheduler:
             # but deferred by a full pool.
             return bool(dispatch_ids) or bool(self._inflight)
 
+    async def _tidy_held_jobs(self, db: AsyncSession) -> None:
+        """Leave waiting jobs accurate while the queue is held.
+
+        An "any printer of this model" job that did not start gives up its printer, or releasing
+        the hold would leave it waiting for that one. Reasons that resolve by themselves (a busy
+        printer, say) are cleared because nothing updates them; ones that need a person stay.
+        """
+        waiting = await db.scalars(
+            select(PrintQueueItem)
+            .where(PrintQueueItem.status == "pending")
+            .where(PrintQueueItem.dispatching_at.is_(None))
+        )
+        for item in waiting:
+            if item.target_model:
+                item.printer_id = None
+            if item.waiting_reason and not waiting_reason_needs_action(item.waiting_reason):
+                item.waiting_reason = None
+        await db.commit()
+
     async def _hold_for_fit(self, db: AsyncSession, item: PrintQueueItem, reason: str) -> None:
         """Write a fit hold, returning a model-assigned item to the pool on a nozzle hold."""
         to_pool = _returns_to_pool(item, reason) and item.printer_id is not None
@@ -1335,6 +1344,7 @@ class PrintScheduler:
             .where(PrintQueueItem.id == item_id)
             .where(PrintQueueItem.status == "pending")
             .where(PrintQueueItem.dispatching_at.is_(None))
+            .where(queue_not_held())
         )
         if selected_printer_id is not None:
             claim = claim.where(PrintQueueItem.printer_id == selected_printer_id)
@@ -2462,7 +2472,58 @@ class PrintScheduler:
                         hold=is_fit_reason(item.waiting_reason),
                     )
 
+    async def _consume_library_file(self, db: AsyncSession, item: PrintQueueItem) -> list[Path]:
+        """Delete the row of a source file this job uses up, in the caller's transaction.
+
+        Temporary Files (#237) are removed once no other live job needs them; Archive already
+        holds its own copy. Called only when the job is reserved for printing, so one that is
+        held, deferred or failed keeps its file. Returns the paths to unlink after the commit.
+        """
+        if not item.library_file_id:
+            return []
+        library_file = await db.scalar(
+            LibraryFile.active().options(selectinload(LibraryFile.folder)).where(LibraryFile.id == item.library_file_id)
+        )
+        if not library_file or not await should_remove_after_dispatch(db, item, library_file):
+            return []
+        paths = []
+        for raw in (library_file.file_path, library_file.thumbnail_path):
+            if raw:
+                path = Path(raw)
+                paths.append(
+                    path if path.is_absolute() else settings.base_dir / raw
+                )  # SEC-PATH-OK: from our own DB row
+        item.library_file_id = None
+        await db.delete(library_file)
+        return paths
+
     async def _start_print(self, db: AsyncSession, item: PrintQueueItem, *, heat_soak_complete: bool = False):
+        """Dispatch ``item``, leaving no Archive entry behind if it did not get as far as a job."""
+        item_id = item.id
+        try:
+            await self._upload_and_start(db, item, heat_soak_complete=heat_soak_complete)
+        except BaseException:
+            # Never let a later commit keep a half-made reservation.
+            await db.rollback()
+            raise
+        finally:
+            archive_id = self._new_archives.pop(item_id, None)
+            if archive_id is not None:
+                await self._discard_unlinked_archive(db, archive_id)
+
+    async def _discard_unlinked_archive(self, db: AsyncSession, archive_id: int) -> None:
+        """Delete an archive no queue item was linked to (the dispatch was held or deferred)."""
+        from backend.app.services.archive import ArchiveService
+
+        try:
+            linked = await db.scalar(select(PrintQueueItem.id).where(PrintQueueItem.archive_id == archive_id).limit(1))
+            if linked is None:
+                await ArchiveService(db).delete_archive(archive_id)
+        except Exception as e:
+            await db.rollback()
+            logger.warning("Could not remove unused archive %s: %s", archive_id, e)
+
+    async def _upload_and_start(self, db: AsyncSession, item: PrintQueueItem, *, heat_soak_complete: bool):
         """Upload file and start print for a queue item.
 
         Supports two sources:
@@ -2532,7 +2593,6 @@ class PrintScheduler:
         library_file = None
         file_path = None
         filename = None
-        cleanup_disk_paths: list[Path] = []
 
         if item.archive_id:
             # Print from archive
@@ -2604,26 +2664,14 @@ class PrintScheduler:
                     project_id=item.project_id,
                 )
                 if archive:
-                    item.archive_id = archive.id
-                    # Temporary Files (#237) are removed once no other live job
-                    # needs them; Archive already holds its own copy, so a
-                    # Temporary source always uploads from that copy.
-                    source_disk_path = file_path
-                    if is_temporary_file(library_file):
+                    self._new_archives[item.id] = archive.id
+                    # Linked to the job only once it is reserved or fails: a waiting job with an
+                    # archive counts as dispatched, so its library file could be swept or deleted.
+                    # A source this job may use up uploads from the archive's copy, so
+                    # removing it at reservation cannot disturb the transfer.
+                    if is_temporary_file(library_file) or await should_remove_after_dispatch(db, item, library_file):
                         file_path = settings.base_dir / archive.file_path
                         filename = archive.filename
-                    if await should_remove_after_dispatch(db, item, library_file):
-                        item.library_file_id = None
-                        cleanup_disk_paths.append(source_disk_path)
-                        if library_file.thumbnail_path:
-                            thumb_path = Path(library_file.thumbnail_path)
-                            if not thumb_path.is_absolute():
-                                thumb_path = settings.base_dir / library_file.thumbnail_path
-                            cleanup_disk_paths.append(thumb_path)
-                        await db.delete(library_file)
-                        file_path = settings.base_dir / archive.file_path
-                        filename = archive.filename
-                    await db.flush()
                     logger.info(
                         "Queue item %s: Created archive %s from library file %s",
                         item.id,
@@ -2710,14 +2758,17 @@ class PrintScheduler:
         # Get FTP retry settings
         ftp_retry_enabled, ftp_retry_count, ftp_retry_delay, ftp_timeout = await get_ftp_retry_settings()
 
-        # Do not keep a queue transaction open across either FTP operation.
-        # Heat-soak handoffs have already released their validation lock above;
-        # this closes the read transaction reopened while preparing the source
-        # file and settings, so cancellation and other queue writers remain
-        # responsive during slow printer I/O. Regular dispatches retain their
-        # existing transaction boundary until the durable dispatch reservation.
-        if heat_soak_complete:
-            await db.commit()
+        item_id = item.id
+        # A job that has heat soaked has already started, so the hold no longer applies.
+        held = not heat_soak_complete and await is_queue_held(db)
+        # Never keep a write transaction open across FTP: on SQLite it would lock out
+        # cancellation, edits and the queue hold for as long as the transfer takes.
+        await db.commit()
+
+        if held:
+            if injected_path:
+                injected_path.unlink(missing_ok=True)
+            return
 
         logger.info(
             f"Queue item {item.id}: FTP upload starting - printer={printer.name} ({printer.model}), "
@@ -2794,7 +2845,13 @@ class PrintScheduler:
                     "See server logs for detailed diagnostics."
                 )
             )
+            item = await lock_queue_item(db, item_id)
+            if not item or item.status != ("dispatching" if heat_soak_complete else "pending"):
+                await db.rollback()
+                return
             item.status = "failed"
+            if archive:
+                item.archive_id = archive.id
             item.error_message = error_msg
             item.completed_at = datetime.now(timezone.utc)
             await db.commit()
@@ -2833,7 +2890,6 @@ class PrintScheduler:
                 heat_soak_complete=heat_soak_complete,
                 remote_path=remote_path,
                 ftp_timeout=ftp_timeout,
-                transient_library_paths=cleanup_disk_paths,
             )
             return
         if await _defer_incompatible_dispatch(
@@ -2844,7 +2900,6 @@ class PrintScheduler:
             heat_soak_complete=heat_soak_complete,
             remote_path=remote_path,
             ftp_timeout=ftp_timeout,
-            transient_library_paths=cleanup_disk_paths,
         ):
             return
 
@@ -2888,12 +2943,15 @@ class PrintScheduler:
             # The no-claim path preserves direct unit-test callers; normal
             # scheduler workers always enter through _dispatch_one above.
             item.status = "dispatching"
+            if archive:
+                item.archive_id = archive.id
             item.dispatched_at = now_utc
             item.dispatch_subtask_id = dispatch_subtask_id
             item.dispatched_ams_mapping = dispatched_mapping_json
             item.started_at = None
             item.error_message = None
             try:
+                consumed_paths = await self._consume_library_file(db, item)
                 await db.commit()
             except IntegrityError:
                 await db.rollback()
@@ -2910,8 +2968,10 @@ class PrintScheduler:
                     .where(PrintQueueItem.id == item.id)
                     .where(PrintQueueItem.status == "pending")
                     .where(PrintQueueItem.dispatching_at == claim_timestamp)
+                    .where(queue_not_held())
                     .values(
                         status="dispatching",
+                        archive_id=archive.id if archive else item.archive_id,
                         dispatched_at=now_utc,
                         dispatch_subtask_id=dispatch_subtask_id,
                         dispatched_ams_mapping=dispatched_mapping_json,
@@ -2919,6 +2979,7 @@ class PrintScheduler:
                         error_message=None,
                     )
                 )
+                consumed_paths = await self._consume_library_file(db, item) if cas.rowcount else []
                 await db.commit()
             except IntegrityError:
                 # The partial unique index on active printer rows is the
@@ -2934,11 +2995,11 @@ class PrintScheduler:
                 return
 
             if cas.rowcount == 0:
-                # Cancellation or deletion won the race while the file was
-                # being uploaded. Never publish MQTT for a row that is no longer ours.
+                # Cancellation, deletion or a queue hold won the race while the
+                # file was being uploaded. Never publish MQTT for a row that is no longer ours.
                 logger.info(
-                    "Queue item %s was cancelled or removed during dispatch; cleaning up uploaded file",
-                    item.id,
+                    "Queue item %s was cancelled, removed or held during dispatch; cleaning up uploaded file",
+                    item_id,
                 )
                 try:
                     await delete_file_async(
@@ -2949,12 +3010,14 @@ class PrintScheduler:
                         printer_model=printer.model,
                     )
                 except Exception as cleanup_err:
-                    logger.debug("Queue item %s: cancelled-dispatch cleanup failed: %s", item.id, cleanup_err)
+                    logger.debug("Queue item %s: cancelled-dispatch cleanup failed: %s", item_id, cleanup_err)
                 return
 
         # Keep the ORM object in sync with the durable CAS before the command
         # boundary and confirmation scheduling below.
         item.status = "dispatching"
+        if archive:
+            item.archive_id = archive.id
         item.dispatched_at = now_utc
         item.dispatch_subtask_id = dispatch_subtask_id
         item.started_at = None
@@ -2975,19 +3038,14 @@ class PrintScheduler:
                 plate_id=item.plate_id,
             )
 
-        for cleanup_path in cleanup_disk_paths:
+        for consumed_path in consumed_paths:
             try:
-                if cleanup_path.exists():
-                    cleanup_path.unlink()
+                consumed_path.unlink(missing_ok=True)
             except OSError as cleanup_err:
                 logger.warning(
                     "TRANSIENT_LIBRARY_FILE_ORPHAN %s",
                     json.dumps(
-                        {
-                            "queue_item_id": item.id,
-                            "path": str(cleanup_path),
-                            "error": str(cleanup_err),
-                        },
+                        {"queue_item_id": item.id, "path": str(consumed_path), "error": str(cleanup_err)},
                         sort_keys=True,
                     ),
                 )

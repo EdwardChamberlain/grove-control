@@ -1091,6 +1091,14 @@ export default {
     }
   },
   queue: {
+    hold: {
+      label: '대기열 보류',
+      bannerTitle: '대기열이 보류 중입니다. 대기 중인 작업은 시작되지 않습니다.',
+      bannerHint: '이미 시작된 작업은 완료됩니다. 재개하려면 대기열 보류를 끄세요.',
+      bannerHintNoPermission: '이미 시작된 작업은 완료됩니다. 권한이 있는 사용자만 보류를 해제할 수 있습니다.',
+      noPermission: '대기열을 보류할 권한이 없습니다',
+      failed: '대기열 보류 상태를 변경할 수 없습니다',
+    },
     search: '작업, 프린터 또는 사용자 검색...',
     noSearchResults: '검색과 일치하는 작업이 없습니다',
     resetSearch: '검색 초기화',
@@ -1182,7 +1190,6 @@ export default {
       queued: '대기 중',
       totalTime: '총 대기열 시간',
       totalWeight: '총 대기열 무게',
-      history: '기록'
     },
     filter: {
       allPrinters: '모든 프린터',
