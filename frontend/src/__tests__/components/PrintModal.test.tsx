@@ -1264,6 +1264,29 @@ describe('PrintModal', () => {
       expect(calendarTrigger).toHaveFocus();
     });
 
+    it('browses months in the postpone calendar and cancels without changing the date', async () => {
+      const user = userEvent.setup();
+      render(<PrintModal mode="create" archiveId={1} archiveName="Test Print" onClose={mockOnClose} />);
+
+      await user.click(screen.getByRole('button', { name: /queue options/i }));
+      await user.click(screen.getByRole('checkbox', { name: 'Postpone print' }));
+      const dateInput = screen.getByLabelText('Do not start before') as HTMLInputElement;
+      const initialDate = dateInput.value;
+      await user.click(screen.getByTitle('Open calendar'));
+      const calendar = screen.getByRole('dialog', { name: 'Choose date' });
+      const month = () => within(calendar).getByText(/^\p{L}+ \d{4}$/u).textContent;
+      const initialMonth = month();
+
+      await user.click(within(calendar).getByRole('button', { name: 'Next month' }));
+      expect(month()).not.toBe(initialMonth);
+      await user.click(within(calendar).getByRole('button', { name: 'Previous month' }));
+      expect(month()).toBe(initialMonth);
+      await user.click(within(calendar).getByRole('button', { name: 'Cancel' }));
+
+      expect(screen.queryByRole('dialog', { name: 'Choose date' })).not.toBeInTheDocument();
+      expect(dateInput.value).toBe(initialDate);
+    });
+
     it('applies a date selected in the postpone calendar', async () => {
       const user = userEvent.setup();
       render(
@@ -1863,6 +1886,19 @@ describe('PrintModal', () => {
           await openQueueOptions(user);
           expect(screen.getByRole('checkbox', { name: /location filter/i })).not.toBeChecked();
           expect(screen.queryByLabelText(/^location$/i)).not.toBeInTheDocument();
+        });
+
+        it('keeps the postpone fields directly below their toggle, above the location filter (#490)', async () => {
+          const user = userEvent.setup();
+          renderEdit(createMockQueueItem({ printer_id: null, target_model: 'X1C', target_location: null }));
+
+          await screen.findByRole('button', { name: /any x1c/i });
+          await openQueueOptions(user);
+          const postpone = screen.getByRole('checkbox', { name: 'Postpone print' });
+          await user.click(postpone);
+
+          expect(screen.getByRole('checkbox', { name: /location filter/i })).toBeInTheDocument();
+          expect(postpone.closest('label')?.nextElementSibling).toHaveTextContent('Do not start before');
         });
 
         it('expands to "Any location" when switched on, and saves a chosen location', async () => {

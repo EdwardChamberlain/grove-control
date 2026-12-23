@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Queue: the postpone date and time fields now appear directly below the Postpone print toggle, not below the
+  location filter (#490).
 - Cancelling a job, holding the queue and other queue changes no longer fail with "database is locked" while a file from the library is uploading to a printer.
 - Queue: a new Hold Queue switch on the Print Queue page stops every queued job from being dispatched until you turn it
   off (#338). Jobs already printing finish; a job that has begun heat soaking carries on and prints. Job order
