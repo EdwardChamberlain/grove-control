@@ -610,7 +610,7 @@ class PrintScheduler:
 
             held = await is_queue_held(db)
             if held:
-                await self._release_model_assignments(db)
+                await self._tidy_held_jobs(db)
 
             # Get all pending items, ordered by printer and position
             result = await db.execute(
@@ -1148,20 +1148,23 @@ class PrintScheduler:
             # but deferred by a full pool.
             return bool(dispatch_ids) or bool(self._inflight)
 
-    async def _release_model_assignments(self, db: AsyncSession) -> None:
-        """Return waiting "any printer of this model" jobs to the pool while the queue is held.
+    async def _tidy_held_jobs(self, db: AsyncSession) -> None:
+        """Leave waiting jobs accurate while the queue is held.
 
-        The printer chosen for a job that did not start must not stay with it, or releasing the hold
-        would leave it waiting for that one printer.
+        An "any printer of this model" job that did not start gives up its printer, or releasing
+        the hold would leave it waiting for that one. Reasons that resolve by themselves (a busy
+        printer, say) are cleared because nothing updates them; ones that need a person stay.
         """
-        await db.execute(
-            update(PrintQueueItem)
+        waiting = await db.scalars(
+            select(PrintQueueItem)
             .where(PrintQueueItem.status == "pending")
             .where(PrintQueueItem.dispatching_at.is_(None))
-            .where(PrintQueueItem.target_model.is_not(None))
-            .where(PrintQueueItem.printer_id.is_not(None))
-            .values(printer_id=None)
         )
+        for item in waiting:
+            if item.target_model:
+                item.printer_id = None
+            if item.waiting_reason and not waiting_reason_needs_action(item.waiting_reason):
+                item.waiting_reason = None
         await db.commit()
 
     async def _hold_for_fit(self, db: AsyncSession, item: PrintQueueItem, reason: str) -> None:
@@ -2444,7 +2447,10 @@ class PrintScheduler:
                         item,
                         item.error_message or "Heat-soak dispatch interrupted; retry required",
                         status="cancelled" if item.status == "cancelled" else "pending",
-                        hold=is_fit_reason(item.waiting_reason) or await is_queue_held(db),
+                        # Only an interruption by the hold itself returns the job cleanly: a
+                        # failure keeps its error and waits for a manual start.
+                        hold=is_fit_reason(item.waiting_reason)
+                        or (item.status == "dispatching" and not item.error_message and await is_queue_held(db)),
                     )
 
     async def _consume_library_file(self, db: AsyncSession, item: PrintQueueItem) -> list[Path]:

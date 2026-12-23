@@ -124,7 +124,10 @@ async def test_heat_soak_cannot_start_while_held(queued_item, db_session):
 @pytest.mark.asyncio
 async def test_hold_returns_model_assigned_jobs_to_the_pool(queued_item, printer_factory, db_session, test_engine):
     other = await printer_factory()
-    model_job = PrintQueueItem(printer_id=other.id, target_model="X1C", status="pending", position=2)
+    model_job = PrintQueueItem(
+        printer_id=other.id, target_model="X1C", status="pending", position=2, waiting_reason="Busy: Printer"
+    )
+    queued_item.waiting_reason = "Material not available: PLA #FF0000"
     db_session.add(model_job)
     await db_session.commit()
     await set_queue_held(db_session, True)
@@ -141,6 +144,9 @@ async def test_hold_returns_model_assigned_jobs_to_the_pool(queued_item, printer
     await db_session.refresh(model_job)
     await db_session.refresh(queued_item)
     assert model_job.printer_id is None
+    # A stale "busy" goes; a reason that needs a person stays.
+    assert model_job.waiting_reason is None
+    assert queued_item.waiting_reason == "Material not available: PLA #FF0000"
     # A job the user put on one printer stays there.
     assert queued_item.printer_id is not None
 
