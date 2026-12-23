@@ -391,6 +391,8 @@ class PrintScheduler:
         self._running = False
         # Set by `wake()` so a queue event (job added, plate cleared) starts the
         # next pass immediately instead of waiting out the poll interval.
+        # Heat-soaked jobs whose dispatch the queue hold itself stopped.
+        self._stopped_by_hold: set[int] = set()
         self._wake_event = asyncio.Event()
         self._heat_soak = ChamberHeatSoak()
         self._check_interval = 30  # seconds
@@ -2451,6 +2453,7 @@ class PrintScheduler:
             # Consume the handoff exactly once before yielding to file preparation.
             item.preheat_owner = None
             await db.commit()
+            self._stopped_by_hold.discard(item_id)
             try:
                 await self._start_print(db, item, heat_soak_complete=True)
             finally:
@@ -2469,8 +2472,7 @@ class PrintScheduler:
                         status="cancelled" if item.status == "cancelled" else "pending",
                         # Only an interruption by the hold itself returns the job cleanly: a
                         # failure keeps its error and waits for a manual start.
-                        hold=is_fit_reason(item.waiting_reason)
-                        or (item.status == "dispatching" and not item.error_message and await is_queue_held(db)),
+                        hold=is_fit_reason(item.waiting_reason) or item_id in self._stopped_by_hold,
                     )
 
     async def _consume_library_file(self, db: AsyncSession, item: PrintQueueItem) -> list[Path]:
@@ -2741,6 +2743,8 @@ class PrintScheduler:
         await db.commit()
 
         if held:
+            if heat_soak_complete:
+                self._stopped_by_hold.add(item_id)
             if injected_path:
                 injected_path.unlink(missing_ok=True)
             return
@@ -2891,12 +2895,11 @@ class PrintScheduler:
 
         if heat_soak_complete:
             item = await lock_queue_item(db, item.id)
-            if (
-                not item
-                or item.status != "dispatching"
-                or not printer_manager.is_connected(item.printer_id)
-                or await is_queue_held(db)
-            ):
+            ours = bool(item and item.status == "dispatching" and printer_manager.is_connected(item.printer_id))
+            held = ours and await is_queue_held(db)
+            if not ours or held:
+                if held:
+                    self._stopped_by_hold.add(item_id)
                 await db.rollback()
                 try:
                     await delete_file_async(

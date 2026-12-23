@@ -494,3 +494,15 @@ async def test_failed_candidate_steps_aside_for_the_alternative(queue_db):
     item = await _get_item(queue_db, item_id)
     assert item.printer_id == 2
     assert item.target_model == "H2C"
+
+
+@pytest.mark.parametrize(("chosen_file_id", "kept"), [(7, 41), (8, None)])
+def test_a_retry_keeps_its_archive_only_for_the_same_variant(chosen_file_id, kept):
+    """A held or deferred job must not leave a new archive behind on every retry."""
+    item = MagicMock(library_file_id=7, archive_id=41)
+    candidate = MagicMock()
+    candidate.variant.library_file_id = chosen_file_id
+
+    PrintScheduler()._resolve_variant(item, candidate)
+
+    assert item.archive_id == kept
