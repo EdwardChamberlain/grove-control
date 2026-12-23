@@ -3094,6 +3094,12 @@ async def clear_plate(
 
     printer_manager.set_awaiting_plate_clear(printer_id, False)
 
+    # The plate is clear, so a queued job may now be startable: don't make it
+    # wait out the scheduler's poll interval (#418).
+    from backend.app.services.print_scheduler import scheduler
+
+    scheduler.wake()
+
     return {"success": True, "message": "Plate cleared, next print will start shortly"}
 
 

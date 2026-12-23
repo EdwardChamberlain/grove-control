@@ -2,7 +2,7 @@
 
 import asyncio
 import time
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, patch
 
 import pytest
 
@@ -103,32 +103,39 @@ class TestSchedulerWake:
 
 class TestPlateClearWakesScheduler:
     @pytest.mark.asyncio
-    async def test_clearing_the_gate_wakes_the_scheduler(self):
+    async def test_door_cycle_clear_wakes_the_scheduler(self):
+        manager = PrinterManager()
+        manager.set_awaiting_plate_clear(1, True)
+        with (
+            patch.object(manager, "_door_cycle_setting_enabled", AsyncMock(return_value=True)),
+            patch("backend.app.services.print_scheduler.scheduler.wake") as wake,
+        ):
+            await manager._clear_plate_after_door_cycle(1)
+        assert manager.is_awaiting_plate_clear(1) is False
+        wake.assert_called_once()
+
+    @pytest.mark.asyncio
+    async def test_door_cycle_with_the_setting_off_does_not_wake(self):
+        manager = PrinterManager()
+        manager.set_awaiting_plate_clear(1, True)
+        with (
+            patch.object(manager, "_door_cycle_setting_enabled", AsyncMock(return_value=False)),
+            patch("backend.app.services.print_scheduler.scheduler.wake") as wake,
+        ):
+            await manager._clear_plate_after_door_cycle(1)
+        wake.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_lowering_the_gate_directly_does_not_wake(self):
+        """The scheduler lowers the gate itself on every dispatch; that must not wake it."""
         manager = PrinterManager()
         manager._loop = asyncio.get_running_loop()
         manager.set_awaiting_plate_clear(1, True)
         with (
             patch.object(manager, "_persist_awaiting_plate_clear", AsyncMock()),
             patch.object(manager, "_broadcast_status_change", AsyncMock()),
-            patch("backend.app.services.print_scheduler.scheduler") as sched,
+            patch("backend.app.services.print_scheduler.scheduler.wake") as wake,
         ):
-            sched.wake = MagicMock()
             manager.set_awaiting_plate_clear(1, False)
-            async with asyncio.timeout(2):
-                while not sched.wake.called:
-                    await asyncio.sleep(0.01)
-            sched.wake.assert_called_once()
-
-    @pytest.mark.asyncio
-    async def test_raising_the_gate_does_not_wake_the_scheduler(self):
-        manager = PrinterManager()
-        manager._loop = asyncio.get_running_loop()
-        with (
-            patch.object(manager, "_persist_awaiting_plate_clear", AsyncMock()),
-            patch.object(manager, "_broadcast_status_change", AsyncMock()),
-            patch("backend.app.services.print_scheduler.scheduler") as sched,
-        ):
-            sched.wake = MagicMock()
-            manager.set_awaiting_plate_clear(1, True)
-            await asyncio.sleep(0.1)
-            sched.wake.assert_not_called()
+            await asyncio.sleep(0.05)
+        wake.assert_not_called()

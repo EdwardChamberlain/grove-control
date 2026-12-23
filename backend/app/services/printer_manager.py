@@ -376,24 +376,6 @@ class PrinterManager:
         if self._loop and self._loop.is_running():
             self._schedule_async(self._persist_awaiting_plate_clear(printer_id, awaiting))
             self._schedule_async(self._broadcast_status_change(printer_id))
-            if not awaiting:
-                self._schedule_async(self._wake_scheduler())
-
-    async def _wake_scheduler(self) -> None:
-        """Run a queue pass now that a printer's plate is cleared (#418).
-
-        Runs on the event loop (via ``_schedule_async``) because the gate can be
-        lowered from the MQTT thread and ``asyncio.Event`` is not thread-safe.
-
-        The scheduler's plate-clear gate reads the in-memory set updated by
-        ``set_awaiting_plate_clear``, not the DB column, so the pass does not
-        need to wait for the persist task. When no event loop is running (startup,
-        shutdown) nothing is scheduled and the scheduler's periodic poll picks the
-        change up instead.
-        """
-        from backend.app.services.print_scheduler import scheduler
-
-        scheduler.wake()
 
     def observe_door_state(self, printer_id: int, door_open: bool, printing: bool = False) -> bool:
         """Track door edges and report a completed open→close cycle (#238).
@@ -485,6 +467,10 @@ class PrinterManager:
             return
         logger.info("[#238] Printer %s door opened and closed; marking plate clear", printer_id)
         self.set_awaiting_plate_clear(printer_id, False)
+        # The plate is clear, so a queued job may now be startable (#418).
+        from backend.app.services.print_scheduler import scheduler
+
+        scheduler.wake()
 
     def set_awaiting_plate_clear_archive_id(self, printer_id: int, archive_id: int | None) -> None:
         """Associate the exact completed archive with an outstanding plate-clear gate."""
