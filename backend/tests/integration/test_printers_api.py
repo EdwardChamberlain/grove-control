@@ -431,6 +431,41 @@ class TestPrintersAPI:
 
     @pytest.mark.asyncio
     @pytest.mark.integration
+    async def test_clear_plate_wakes_the_scheduler(self, async_client: AsyncClient, printer_factory, db_session):
+        """Confirming the plate is clear starts a scheduler pass instead of waiting for the poll (#418)."""
+        printer = await printer_factory()
+
+        with (
+            patch("backend.app.api.routes.printers.printer_manager") as mock_pm,
+            patch("backend.app.services.print_scheduler.scheduler.wake") as wake,
+        ):
+            mock_pm.is_connected.return_value = True
+            mock_pm.is_awaiting_plate_clear.return_value = True
+            response = await async_client.post(f"/api/v1/printers/{printer.id}/clear-plate")
+
+        assert response.status_code == 200
+        mock_pm.set_awaiting_plate_clear.assert_called_once_with(printer.id, False)
+        wake.assert_called_once()
+
+    @pytest.mark.asyncio
+    @pytest.mark.integration
+    async def test_rejected_clear_plate_does_not_wake_the_scheduler(
+        self, async_client: AsyncClient, printer_factory, db_session
+    ):
+        printer = await printer_factory()
+
+        with (
+            patch("backend.app.api.routes.printers.printer_manager") as mock_pm,
+            patch("backend.app.services.print_scheduler.scheduler.wake") as wake,
+        ):
+            mock_pm.is_connected.return_value = False
+            response = await async_client.post(f"/api/v1/printers/{printer.id}/clear-plate")
+
+        assert response.status_code == 400
+        wake.assert_not_called()
+
+    @pytest.mark.asyncio
+    @pytest.mark.integration
     async def test_get_printer_status_reports_model_based_queue_work(
         self, async_client: AsyncClient, printer_factory, db_session
     ):

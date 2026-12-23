@@ -911,6 +911,10 @@ class VirtualPrinterInstance:
                     from backend.app.core.websocket import ws_manager
 
                     await ws_manager.send_queue_work_changed()
+                    # Don't make a new job wait out the scheduler's poll interval.
+                    from backend.app.services.print_scheduler import scheduler
+
+                    scheduler.wake()
                     # Track the freshly-committed queue items so
                     # `on_print_command` can retroactively stamp slicer-side
                     # fields if the MQTT `project_file` lands AFTER the

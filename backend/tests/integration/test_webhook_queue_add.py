@@ -192,3 +192,21 @@ async def test_webhook_queue_status_includes_dispatching(async_client: AsyncClie
     assert queue["dispatching"] == 1
     assert queue["printing"] == 1
     assert [item["status"] for item in queue["items"]] == ["pending", "dispatching", "printing"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.integration
+async def test_webhook_queue_add_wakes_the_scheduler(async_client: AsyncClient, webhook_queue_setup):
+    """A webhook-added job starts a scheduler pass instead of waiting for the poll (#418)."""
+    from unittest.mock import patch
+
+    api_key, printer, archive = webhook_queue_setup
+    with patch("backend.app.services.print_scheduler.scheduler.wake") as wake:
+        response = await async_client.post(
+            "/api/v1/webhook/queue/add",
+            headers={"X-API-Key": api_key},
+            json={"printer_id": printer.id, "archive_id": archive.id},
+        )
+
+    assert response.status_code == 200, response.text
+    wake.assert_called_once()

@@ -745,6 +745,33 @@ class TestLibraryAddToQueueAPI:
 
     @pytest.mark.asyncio
     @pytest.mark.integration
+    async def test_bulk_queue_wakes_the_scheduler_only_when_a_file_was_added(
+        self, async_client: AsyncClient, library_file_factory, tmp_path
+    ):
+        """Queued library files start a scheduler pass instead of waiting for the poll (#418)."""
+        from unittest.mock import patch
+
+        source = tmp_path / "bulk-wake.gcode.3mf"
+        with zipfile.ZipFile(source, "w") as zf:
+            zf.writestr(
+                "Metadata/slice_info.config",
+                '<config><plate><filament id="1" type="PETG" color="#0000FF" used_g="5"/></plate></config>',
+            )
+        library_file = await library_file_factory(filename=source.name, file_path=str(source))
+
+        with patch("backend.app.services.print_scheduler.scheduler.wake") as wake:
+            response = await async_client.post("/api/v1/library/files/add-to-queue", json={"file_ids": [9999]})
+            assert response.status_code == 200 and response.json()["added"] == []
+            wake.assert_not_called()
+
+            response = await async_client.post(
+                "/api/v1/library/files/add-to-queue", json={"file_ids": [library_file.id]}
+            )
+            assert response.status_code == 200 and len(response.json()["added"]) == 1
+            wake.assert_called_once()
+
+    @pytest.mark.asyncio
+    @pytest.mark.integration
     async def test_bulk_queue_rejects_the_removed_job_level_fields(self, async_client: AsyncClient):
         for field, value, replacement in (
             ("force_color_match", False, "force_series_match"),
