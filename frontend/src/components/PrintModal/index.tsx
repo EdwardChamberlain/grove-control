@@ -411,12 +411,14 @@ export function PrintModal({
   });
 
   // Get sliced_for_model from archive or library file
-  const slicedForModel = archiveDetails?.sliced_for_model || libraryFileDetails?.sliced_for_model || null;
+  // A queue item carries its own value, which outlives a library file that has since been trashed.
+  const slicedForModel = archiveDetails?.sliced_for_model || libraryFileDetails?.sliced_for_model
+    || editingItem?.sliced_for_model || null;
   // Until the file's details arrive, a null sliced model means "not known yet", not "any printer",
   // so no target is preselected and nothing can be submitted. Cross-model jobs carry a model per
   // candidate and do not depend on this.
   const sourceDetails = isLibraryFile ? libraryFileDetails : archiveDetails;
-  const awaitingSourceDetails = !isCrossModel && !!(archiveId || libraryFileId) && !sourceDetails;
+  const awaitingSourceDetails = !isEditing && !isCrossModel && !!(archiveId || libraryFileId) && !sourceDetails;
   const sourceDetailsFailed = awaitingSourceDetails
     && (isLibraryFile ? libraryFileDetailsError : archiveDetailsError);
 

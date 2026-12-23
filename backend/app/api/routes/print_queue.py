@@ -1028,8 +1028,16 @@ async def bulk_update_queue_items(
             skipped_count += 1
             continue
 
-        # One incompatible item refuses the whole request; nothing is committed.
+        # One item that cannot take the printer refuses the whole request; nothing is committed.
         if target_printer:
+            # Same rule as the single-item route: alternatives own the printer decision.
+            has_variants = await db.scalar(
+                select(PrintQueueVariant.id).where(PrintQueueVariant.queue_item_id == item.id).limit(1)
+            )
+            if has_variants:
+                raise HTTPException(
+                    400, "This job has printer alternatives — remove them before assigning a printer or model"
+                )
             archive = await db.get(PrintArchive, item.archive_id) if item.archive_id else None
             library_file = await db.get(LibraryFile, item.library_file_id) if item.library_file_id else None
             _require_compatible_target(archive, library_file, target_printer, None)

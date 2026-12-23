@@ -278,12 +278,13 @@ export function PrinterSelector({
     // While loading, the sliced model may not be known yet.
     if (isLoading || assignmentMode !== 'model' || !onTargetModelChange || !defaultModel) return;
 
-    // Replace a fallback if sliced metadata arrives after the printer list.
-    if (!targetModel || targetModel === autoSelectedModel.current) {
+    // Replace a fallback if sliced metadata arrives after the printer list, and a
+    // saved model the file cannot run on.
+    if (!targetModel || targetModel === autoSelectedModel.current || !isGcodeCompatible(slicedForModel, targetModel)) {
       autoSelectedModel.current = defaultModel;
       if (targetModel !== defaultModel) onTargetModelChange(defaultModel);
     }
-  }, [isLoading, assignmentMode, defaultModel, onTargetModelChange, targetModel]);
+  }, [isLoading, assignmentMode, defaultModel, onTargetModelChange, slicedForModel, targetModel]);
 
   // A printer may not have a model until it has reported one. Keep those
   // printers selectable instead of leaving a new job in an unusable model

@@ -241,6 +241,29 @@ describe('PrintModal', () => {
       await waitFor(() => expect(screen.getByRole('button', { name: /^print$/i })).toBeEnabled());
     });
 
+    it.each([
+      ['library file', { libraryFileId: 5 }, '/api/v1/library/files/:id'],
+      ['specific printer', { archiveId: 1, initialSelectedPrinterIds: [1] }, '/api/v1/archives/:id'],
+    ])('blocks printing until the details arrive: %s', async (_name, props, path) => {
+      let release!: () => void;
+      const pending = new Promise<void>((resolve) => { release = resolve; });
+      server.use(
+        http.get(path, async () => {
+          await pending;
+          return HttpResponse.json({ sliced_for_model: 'X1C' });
+        }),
+        http.get('/api/v1/library/files/:id/plates', () => HttpResponse.json({ is_multi_plate: false, plates: [] })),
+        http.get('/api/v1/library/files/:id/filament-requirements', () => HttpResponse.json({ filaments: [] })),
+      );
+
+      render(<PrintModal mode="create" {...props} archiveName="Benchy" onClose={mockOnClose} />);
+
+      const print = screen.getByRole('button', { name: /^print$/i });
+      expect(print).toBeDisabled();
+      release();
+      await waitFor(() => expect(print).toBeEnabled());
+    });
+
     it('blocks printing and explains why when the file details cannot be loaded', async () => {
       server.use(http.get('/api/v1/archives/:id', () => new HttpResponse(null, { status: 500 })));
 
@@ -1505,6 +1528,34 @@ describe('PrintModal', () => {
   });
 
   describe('edit-queue-item mode', () => {
+    const queuedItem = {
+      id: 1, printer_id: null, target_model: 'P1S', archive_id: null, library_file_id: 5, position: 1,
+      status: 'pending', sliced_for_model: 'P1S',
+    } as unknown as PrintQueueItem;
+
+    it('can still edit a job whose library file is in the trash', async () => {
+      server.use(http.get('/api/v1/library/files/:id', () => new HttpResponse(null, { status: 404 })));
+
+      render(<PrintModal mode="edit-queue-item" libraryFileId={5} queueItem={queuedItem} archiveName="Benchy" onClose={mockOnClose} />);
+
+      await waitFor(() => expect(screen.getByRole('button', { name: /save/i })).toBeEnabled());
+      expect(screen.queryByText(/could not read which printer/i)).not.toBeInTheDocument();
+    });
+
+    it('replaces a saved model the file cannot run on', async () => {
+      render(
+        <PrintModal
+          mode="edit-queue-item"
+          libraryFileId={5}
+          queueItem={{ ...queuedItem, target_model: 'X1C', sliced_for_model: 'A1M' }}
+          archiveName="Benchy"
+          onClose={mockOnClose}
+        />
+      );
+
+      expect(await screen.findByRole('button', { name: 'Any A1M' })).toHaveClass('border-bambu-green');
+    });
+
     it('renders the modal title', () => {
       const item = createMockQueueItem();
 
