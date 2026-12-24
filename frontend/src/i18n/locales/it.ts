@@ -4535,6 +4535,8 @@ export default {
 
   // Print modal
   printModal: {
+    noCompatiblePrinter: 'Questo file è stato elaborato per {{slicedFor}} e nessuna stampante attiva può eseguirlo.',
+    sourceDetailsFailed: 'Impossibile leggere per quale stampante è stato elaborato questo file. Chiudi questa finestra e riprova.',
     variants: {
       editNote: 'Queste alternative sono state definite al momento dell\'accodamento. Annulla e riaccoda per modificarle.',
       title: 'Alternative di stampante',

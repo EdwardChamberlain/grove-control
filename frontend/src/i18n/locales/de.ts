@@ -4547,6 +4547,8 @@ export default {
 
   // Print modal
   printModal: {
+    noCompatiblePrinter: 'Diese Datei wurde für {{slicedFor}} gesliced und kein aktiver Drucker kann sie ausführen.',
+    sourceDetailsFailed: 'Es konnte nicht gelesen werden, für welchen Drucker diese Datei gesliced wurde. Schließe diesen Dialog und versuche es erneut.',
     variants: {
       editNote: 'Diese Alternativen wurden beim Einreihen festgelegt. Zum Ändern abbrechen und neu einreihen.',
       title: 'Drucker-Alternativen',

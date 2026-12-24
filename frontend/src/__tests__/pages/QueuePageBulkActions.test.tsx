@@ -176,6 +176,23 @@ describe('QueuePage selection and bulk actions', () => {
     await waitFor(() => expect(captured.bulk).toEqual([{ item_ids: [1, 2, 3], printer_id: null }]));
   });
 
+  it('bulk edit shows why the server refused it', async () => {
+    useQueue(pending);
+    const detail = 'File was sliced for P1S and cannot be dispatched to H2D printers';
+    server.use(http.patch('/api/v1/queue/bulk', () => HttpResponse.json({ detail }, { status: 400 })));
+    const user = userEvent.setup();
+    render(<QueuePage />);
+
+    await user.click(await screen.findByTestId('select-mode-toggle'));
+    await user.click(await screen.findByRole('button', { name: 'Select All' }));
+    await user.click(screen.getByRole('button', { name: /Edit Selected/ }));
+    await user.click(screen.getByRole('combobox'));
+    await user.click(screen.getByRole('option', { name: 'Office H2D' }));
+    await user.click(screen.getByRole('button', { name: 'Apply Changes' }));
+
+    expect(await screen.findByText(detail)).toBeInTheDocument();
+  });
+
   it('bulk cancel cancels each selected item', async () => {
     const captured = useQueue(pending);
     const user = userEvent.setup();
