@@ -578,6 +578,23 @@ def _variant_values(
     }
 
 
+def _require_compatible_target(
+    archive: PrintArchive | None,
+    library_file: LibraryFile | None,
+    printer: Printer | None,
+    target_model: str | None,
+) -> None:
+    """Refuse to assign a file to a printer or model it was not sliced for."""
+    sliced_for = None
+    if archive:
+        sliced_for = archive.sliced_for_model
+    elif library_file:
+        sliced_for = (library_file.file_metadata or {}).get("sliced_for_model")
+    model = printer.model if printer else target_model
+    if not is_gcode_compatible(sliced_for, model):
+        raise HTTPException(400, f"File was sliced for {sliced_for} and cannot be dispatched to {model} printers")
+
+
 @router.post("/", response_model=PrintQueueItemCreateResponse)
 async def add_to_queue(
     data: PrintQueueItemCreate,
@@ -709,20 +726,9 @@ async def add_to_queue(
         except InvalidFilenameError as e:
             raise HTTPException(400, str(e)) from e
 
-    # Explicit printer assignment must respect the same slice compatibility
-    # boundary as model-based queueing. The scheduler repeats this check for
-    # older rows and printer-model changes after queue creation.
-    if target_printer:
-        sliced_for_model = None
-        if archive:
-            sliced_for_model = archive.sliced_for_model
-        elif library_file:
-            sliced_for_model = (library_file.file_metadata or {}).get("sliced_for_model")
-        if sliced_for_model and not is_gcode_compatible(sliced_for_model, target_printer.model):
-            raise HTTPException(
-                400,
-                f"File was sliced for {sliced_for_model} and cannot be dispatched to {target_printer.model} printers",
-            )
+    # The scheduler repeats this check for older rows and printer-model changes
+    # after queue creation.
+    _require_compatible_target(archive, library_file, target_printer, target_model_norm if not data.variants else None)
 
     # Resolve the source once for both default force-colour overrides and
     # model-based material validation.
@@ -997,9 +1003,11 @@ async def bulk_update_queue_items(
         raise HTTPException(400, "No fields to update")
 
     # Validate printer_id if being changed
+    target_printer = None
     if "printer_id" in update_data and update_data["printer_id"] is not None:
         result = await db.execute(select(Printer).where(Printer.id == update_data["printer_id"]))
-        if not result.scalar_one_or_none():
+        target_printer = result.scalar_one_or_none()
+        if not target_printer:
             raise HTTPException(400, "Printer not found")
 
     # Fetch all items
@@ -1019,6 +1027,20 @@ async def bulk_update_queue_items(
         if not can_modify_all and item.created_by_id != user.id:
             skipped_count += 1
             continue
+
+        # One item that cannot take the printer refuses the whole request; nothing is committed.
+        if target_printer:
+            # Same rule as the single-item route: alternatives own the printer decision.
+            has_variants = await db.scalar(
+                select(PrintQueueVariant.id).where(PrintQueueVariant.queue_item_id == item.id).limit(1)
+            )
+            if has_variants:
+                raise HTTPException(
+                    400, "This job has printer alternatives — remove them before assigning a printer or model"
+                )
+            archive = await db.get(PrintArchive, item.archive_id) if item.archive_id else None
+            library_file = await db.get(LibraryFile, item.library_file_id) if item.library_file_id else None
+            _require_compatible_target(archive, library_file, target_printer, None)
 
         for field, value in update_data.items():
             setattr(item, field, value)
@@ -1175,9 +1197,11 @@ async def update_queue_item(
         raise HTTPException(400, "Cannot specify both printer_id and target_model")
 
     # Validate new printer_id if being changed (and not None)
+    target_printer = None
     if "printer_id" in update_data and update_data["printer_id"] is not None:
         result = await db.execute(select(Printer).where(Printer.id == update_data["printer_id"]))
-        if not result.scalar_one_or_none():
+        target_printer = result.scalar_one_or_none()
+        if not target_printer:
             raise HTTPException(400, "Printer not found")
 
     # Validate target_model has active printers
@@ -1187,6 +1211,11 @@ async def update_queue_item(
         )
         if not result.scalars().first():
             raise HTTPException(400, f"No active printers for model: {update_data['target_model']}")
+
+    if target_printer or update_data.get("target_model"):
+        archive = await db.get(PrintArchive, item.archive_id) if item.archive_id else None
+        library_file = await db.get(LibraryFile, item.library_file_id) if item.library_file_id else None
+        _require_compatible_target(archive, library_file, target_printer, update_data.get("target_model"))
 
     # "Print Anyway" acknowledged while editing: persist it and clear any
     # existing deficit block, as the start route does, so the scheduler does

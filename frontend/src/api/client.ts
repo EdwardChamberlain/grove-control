@@ -2311,6 +2311,8 @@ export interface PrintQueueItem {
   cleanup_library_after_dispatch?: boolean;
   /** Returned by POST /queue/; includes every row created for quantity. */
   created_queue_item_ids?: number[];
+  /** Printer model the source file was sliced for; null when it declares none. */
+  sliced_for_model?: string | null;
 }
 
 export type PrintQueueItemCreateResponse = PrintQueueItem & {

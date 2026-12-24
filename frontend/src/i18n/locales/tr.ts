@@ -4524,6 +4524,8 @@ export default {
 
   // Baskı modali
   printModal: {
+    noCompatiblePrinter: 'Bu dosya {{slicedFor}} için dilimlendi ve onu çalıştırabilecek etkin bir yazıcı yok.',
+    sourceDetailsFailed: 'Bu dosyanın hangi yazıcı için dilimlendiği okunamadı. Bu pencereyi kapatıp yeniden deneyin.',
     variants: {
       editNote: 'Bu alternatifler iş kuyruğa alınırken belirlendi. Değiştirmek için iptal edip yeniden kuyruğa alın.',
       title: 'Yazıcı alternatifleri',

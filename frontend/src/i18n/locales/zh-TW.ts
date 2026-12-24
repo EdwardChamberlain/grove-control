@@ -4534,6 +4534,8 @@ export default {
 
   // Print modal
   printModal: {
+    noCompatiblePrinter: '此檔案是為 {{slicedFor}} 切片的，沒有可執行它的啟用中印表機。',
+    sourceDetailsFailed: '無法讀取此檔案是為哪台印表機切片的。請關閉此對話框後再試一次。',
     variants: {
       editNote: '這些備選在工作加入佇列時確定。如需變更，請取消後重新加入佇列。',
       title: '印表機備選',

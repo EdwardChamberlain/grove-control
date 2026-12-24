@@ -12,6 +12,12 @@
   with `{"held": true}`.
 - Queue: the summary bar no longer shows the History count, which the History tab already shows. On phones it shows the
   remaining counts as icons and numbers, and Add Job has its own row (#338).
+- Print dialog: no target model or printer is preselected, and Print stays disabled, until the file's sliced model has
+  loaded, so a job can no longer be submitted against the wrong model while the dialog is still loading (#491).
+- Queue API: adding, editing and bulk-editing queue items now reject a printer or target model the file was not sliced
+  for with a 400. A bulk edit containing any such item, or assigning a printer to a job with printer alternatives,
+  changes nothing. Editing a job already queued for an incompatible model now preselects a compatible one; saving
+  then clears its filament overrides, as changing the model always has (#491).
 - Queue: the scheduler now runs as soon as a job is added to the queue or a
   printer's plate is cleared (#418), instead of waiting for its next 30 second
   check, so a new job starts straight away on an available printer. The

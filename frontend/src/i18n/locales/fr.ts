@@ -4536,6 +4536,8 @@ export default {
 
   // Print modal
   printModal: {
+    noCompatiblePrinter: 'Ce fichier a été découpé pour {{slicedFor}} et aucune imprimante active ne peut l’exécuter.',
+    sourceDetailsFailed: 'Impossible de lire pour quelle imprimante ce fichier a été découpé. Fermez cette fenêtre et réessayez.',
     variants: {
       editNote: 'Ces alternatives ont été définies lors de la mise en file. Annulez et remettez en file pour les modifier.',
       title: 'Alternatives d\'imprimante',

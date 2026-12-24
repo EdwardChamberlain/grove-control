@@ -407,6 +407,16 @@ export const handlers = [
   // Archives
   // ========================================================================
 
+  // The print dialog stays blocked until it has the file's details. A file that declares no sliced model is the
+  // neutral default; tests about compatibility override these.
+  http.get('/api/v1/archives/:id', ({ params }) =>
+    HttpResponse.json({ id: Number(params.id), sliced_for_model: null }),
+  ),
+
+  http.get('/api/v1/library/files/:id', ({ params }) =>
+    HttpResponse.json({ id: Number(params.id), sliced_for_model: null }),
+  ),
+
   http.get('/api/v1/archives/:id/plates', ({ params }) => {
     const archiveId = Number(params.id);
     return HttpResponse.json({

@@ -4324,6 +4324,8 @@ export default {
     emptySlotReset: '필라멘트가 할당되지 않음'
   },
   printModal: {
+    noCompatiblePrinter: '이 파일은 {{slicedFor}}용으로 슬라이스되었으며 실행할 수 있는 활성 프린터가 없습니다.',
+    sourceDetailsFailed: '이 파일이 어떤 프린터용으로 슬라이스되었는지 읽을 수 없습니다. 이 대화 상자를 닫고 다시 시도하세요.',
     variants: {
       editNote: '이 대안은 대기열에 추가할 때 정해집니다. 변경하려면 취소 후 다시 추가하세요.',
       title: '프린터 대안',
