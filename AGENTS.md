@@ -105,9 +105,10 @@ the start of the review process, not the end of it.
 
 - **When:** push your branch, have it reviewed, then open the PR and post the
   review on it. Review again whenever you push a commit after the last reviewed
-  one. A merge of `dev` that Git completed on its own does not count; one with
-  hand-resolved conflicts or other edits does (`git show --remerge-diff <sha>`
-  prints nothing for a clean merge). Review the whole branch diff against
+  one. A merge of the base branch that Git completed on its own does not count;
+  one with hand-resolved conflicts or other edits does
+  (`git show --remerge-diff --format= <sha>` prints nothing for a clean merge).
+  Review the whole branch diff against
   `origin/dev`, not only the latest commit. A PR is ready for a human only when
   the latest posted review covers every change since `dev` that `dev` does not
   already have.
