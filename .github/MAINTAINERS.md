@@ -33,7 +33,6 @@ Feature and fix PRs target `dev`. Required status checks:
 - [ ] Require approvals
 - [ ] Require conversation resolution before merging
 - [ ] Require signed commits
-- [ ] Require linear history
 
 ## CI Workflows
 
