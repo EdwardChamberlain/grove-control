@@ -224,6 +224,10 @@ export function QueueJobLine({
         ? t('heatSoak.remaining', { time: formatHeatSoakCountdown(heatSoakRemainingSeconds) })
         : t('heatSoak.waitingForConfirmation'))
     : null;
+  // The wait for the heater is too long for a phone's strip. The kiosk has no button beside it and keeps it whole.
+  const shortHeatSoakText = !k && item.status === 'preheating' && heatSoakRemainingSeconds === null
+    ? t('heatSoak.waitingForConfirmationShort')
+    : null;
 
   const bed = getBedTypeInfo(item.bed_type);
   const showStartButton = isPending && item.manual_start;
@@ -441,9 +445,10 @@ export function QueueJobLine({
             )}
             {/* The gutter already says Staged unless a waiting reason or filament flag took its place. */}
             {item.manual_start && (showWaitingReason || showFilamentShort) && (
-              <span className="flex items-center gap-1.5">
+              <span className="flex items-center gap-1.5" title={t('queue.badges.staged')}>
                 <Hand className="h-3 w-3" />
-                {t('queue.badges.staged')}
+                {/* Phones show the hand alone: in some languages the word would push the strip onto two lines. */}
+                <span className={k ? undefined : 'sr-only sm:not-sr-only'}>{t('queue.badges.staged')}</span>
               </span>
             )}
           </FooterStrip>
@@ -495,7 +500,14 @@ export function QueueJobLine({
         {item.status === 'preheating' && (
           <FooterStrip tone={tone.footer} contentClassName={`gap-2 ${footerPad}`} action={skipHeatSoakAction}>
             <Timer className={`flex-shrink-0 ${footerIcon}`} />
-            <span className="flex-1">{heatSoakText}</span>
+            <span className="flex-1">
+              {shortHeatSoakText ? (
+                <>
+                  <span className="sm:hidden">{shortHeatSoakText}</span>
+                  <span className="hidden sm:inline">{heatSoakText}</span>
+                </>
+              ) : heatSoakText}
+            </span>
           </FooterStrip>
         )}
 

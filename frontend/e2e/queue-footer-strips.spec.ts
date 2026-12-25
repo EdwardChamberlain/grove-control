@@ -26,7 +26,7 @@ const queue = [
   job(4, { status: 'preheating', chamber_heat_soak: true, heat_soak_minutes: 10, preheat_started_at: null }),
 ];
 
-async function mockApi(page: Page) {
+async function mockApi(page: Page, items: unknown[] = queue) {
   await page.route('**/api/v1/**', async (route) => {
     const { pathname } = new URL(route.request().url());
     let json: unknown = [];
@@ -36,9 +36,36 @@ async function mockApi(page: Page) {
     else if (pathname.endsWith('/updates/check')) json = { update_available: false };
     else if (/\/printers\/?$/.test(pathname)) json = printers;
     else if (/\/printers\/1\/status/.test(pathname)) json = { connected: true, state: 'IDLE' };
-    else if (/\/queue\/?$/.test(pathname)) json = queue;
+    else if (/\/queue\/?$/.test(pathname)) json = items;
     await route.fulfill({ json });
   });
+}
+
+// Each language with its short Start label, which also proves the page really is in that language.
+const languages = {
+  en: 'Start', de: 'Starten', es: 'Iniciar', fr: 'Démarrer', it: 'Avvia', ja: '開始', ko: '시작',
+  'pt-BR': 'Iniciar', tr: 'Başlat', 'zh-CN': '开始', 'zh-TW': '開始',
+};
+
+// Labels differ in length by language, and a long countdown is wider than a short one. Check the narrow widths in
+// every language, both while waiting for the heater and with the longest soak counting down.
+for (const width of [390, 360]) {
+  for (const [language, startLabel] of Object.entries(languages)) {
+    test(`queue footer strips stay level at ${width}px in ${language}`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await page.addInitScript((value) => localStorage.setItem('bambutrack_language', value), language);
+      await stubWebSocket(page);
+      for (const startedAt of [null, new Date().toISOString()]) {
+        await mockApi(page, [...queue.slice(0, -1), { ...queue[3], heat_soak_minutes: 120, preheat_started_at: startedAt }]);
+        await page.goto('/queue');
+        const strips = page.getByTestId('queue-footer-strip');
+        await expect(strips).toHaveCount(queue.length);
+        await expect(strips.locator('button', { hasText: startLabel }).first()).toHaveText(startLabel, { useInnerText: true });
+        const heights = await strips.evaluateAll((els) => els.map((el) => el.getBoundingClientRect().height));
+        expect(Math.max(...heights) - Math.min(...heights)).toBeLessThan(0.5);
+      }
+    });
+  }
 }
 
 // jsdom cannot see layout or hit testing, so check both in a real browser (#365).

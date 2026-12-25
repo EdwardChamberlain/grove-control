@@ -1703,7 +1703,7 @@ describe('QueuePage', () => {
       only({ status: 'preheating', chamber_heat_soak: true, heat_soak_minutes: 10, preheat_started_at: null });
       render(<QueuePage />);
 
-      expect(await screen.findByText('Waiting for heater')).toBeInTheDocument();
+      expect(await screen.findByText('Waiting for heater confirmation')).toBeInTheDocument();
     });
 
     it('shows 0% for a running print that has not progressed', async () => {
