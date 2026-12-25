@@ -77,6 +77,9 @@ import { ToolbarDropdown, ReactSelect, toolbarIconButtonClass } from '../compone
 const FOOTER_ACTION =
   'relative flex flex-none items-center justify-center gap-1.5 border-l transition-colors before:absolute before:inset-x-0 before:bottom-0 before:h-[max(100%,34px)] focus-visible:outline-2 focus-visible:-outline-offset-2 disabled:cursor-not-allowed disabled:opacity-50';
 
+// Dropped 1px, like the strip's alert lines, so the glyphs sit level with the middle of the icon.
+const FOOTER_ACTION_LABEL = 'translate-y-px';
+
 /** The square cancel/stop button at the right of a queue card. */
 function QueueActionButton({
   onClick,
@@ -592,7 +595,7 @@ function SortableQueueItem({
           className={`${FOOTER_ACTION} border-bambu-green bg-bambu-green/25 px-4 text-xs font-semibold text-green-700 dark:text-green-400 hover:bg-bambu-green/35`}
         >
           <Play className="h-3 w-3 fill-current" />
-          {t('queue.startNow')}
+          <span className={FOOTER_ACTION_LABEL}>{t('queue.startNow')}</span>
         </button>
       )}
       skipHeatSoakAction={onSkipHeatSoak ? (
@@ -600,11 +603,11 @@ function SortableQueueItem({
           type="button"
           onClick={onSkipHeatSoak}
           disabled={isSkippingHeatSoak || !canUpdate}
-          aria-label={t('heatSoak.skip')}
           title={!canUpdate ? t('queue.permissions.noStopPrint') : t('heatSoak.skip')}
-          className={`${FOOTER_ACTION} w-14 border-amber-400/40 bg-amber-400/25 text-amber-800 dark:text-amber-200 hover:bg-amber-400/35`}
+          className={`${FOOTER_ACTION} border-amber-400/40 bg-amber-400/25 px-4 text-xs font-semibold text-amber-800 dark:text-amber-200 hover:bg-amber-400/35`}
         >
-          <SkipForward className="h-3.5 w-3.5" />
+          <SkipForward className="h-3 w-3" />
+          <span className={FOOTER_ACTION_LABEL}>{t('heatSoak.skip')}</span>
         </button>
       ) : undefined}
     />
