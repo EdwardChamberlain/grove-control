@@ -85,6 +85,21 @@ test.describe('queue footer strips', () => {
       expect(Math.max(...heights) - Math.min(...heights)).toBeLessThan(0.5);
 
       const buttons = page.locator('[data-testid="queue-footer-strip"] > button');
+      // Phones read the short wording and wider screens the full one.
+      const phone = width < 640;
+      await expect(buttons).toHaveText(
+        phone ? ['Skip', 'Start', 'Start'] : ['Skip soaking', 'Start Now', 'Start Now'],
+        { useInnerText: true },
+      );
+      await expect(strips.first()).toContainText(phone ? 'Waiting for heater' : 'Waiting for heater confirmation', {
+        useInnerText: true,
+      });
+      if (phone) await expect(strips.first()).not.toContainText('confirmation', { useInnerText: true });
+      // The word beside the hand icon stays in the page for screen readers, so measure what it takes up on screen.
+      const staged = strips.getByText('Staged', { exact: true });
+      const stagedWidth = (await staged.boundingBox())!.width;
+      if (phone) expect(stagedWidth).toBeLessThanOrEqual(1);
+      else expect(stagedWidth).toBeGreaterThan(20);
       await expect(buttons).toHaveCount(3);
       for (const button of await buttons.all()) {
         await button.scrollIntoViewIfNeeded();
