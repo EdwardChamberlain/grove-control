@@ -1,0 +1,84 @@
+import { expect, test, type Page } from '@playwright/test';
+import { stubWebSocket } from './mockWebSocket';
+
+const printers = [
+  { id: 1, name: 'P1S', serial_number: 'S1', ip_address: '10.0.0.1', access_code: 'x', model: 'P1S', is_active: true },
+];
+
+const job = (id: number, fields: Record<string, unknown>) => ({
+  id,
+  printer_id: 1,
+  printer_name: 'P1S',
+  position: id,
+  status: 'pending',
+  library_file_id: id,
+  library_file_name: `Job ${id}`,
+  manual_start: false,
+  created_at: '2026-01-01T00:00:00Z',
+  ...fields,
+});
+
+// One strip of each kind: a plain waiting reason, a staged job and a heat soak.
+const queue = [
+  job(1, { waiting_reason: 'Printer busy' }),
+  job(2, { manual_start: true, waiting_reason: 'Printer busy' }),
+  job(3, { manual_start: true }),
+  job(4, { status: 'preheating', chamber_heat_soak: true, heat_soak_minutes: 10, preheat_started_at: null }),
+];
+
+async function mockApi(page: Page) {
+  await page.route('**/api/v1/**', async (route) => {
+    const { pathname } = new URL(route.request().url());
+    let json: unknown = [];
+    if (pathname.endsWith('/auth/status')) json = { auth_enabled: false, requires_setup: false };
+    else if (pathname.endsWith('/settings/')) json = { currency: 'USD', time_format: 'system', date_format: 'system' };
+    else if (pathname.endsWith('/queue/hold')) json = { held: false };
+    else if (pathname.endsWith('/updates/check')) json = { update_available: false };
+    else if (/\/printers\/?$/.test(pathname)) json = printers;
+    else if (/\/printers\/1\/status/.test(pathname)) json = { connected: true, state: 'IDLE' };
+    else if (/\/queue\/?$/.test(pathname)) json = queue;
+    await route.fulfill({ json });
+  });
+}
+
+// jsdom cannot see layout or hit testing, so check both in a real browser (#365).
+test.describe('queue footer strips', () => {
+  test.use({ hasTouch: true });
+
+  for (const width of [1440, 390]) {
+    test(`match in height and give their buttons a touch target at ${width}px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await stubWebSocket(page);
+      await mockApi(page);
+      await page.goto('/queue');
+
+      const strips = page.getByTestId('queue-footer-strip');
+      await expect(strips).toHaveCount(queue.length);
+      const heights = await strips.evaluateAll((els) => els.map((el) => el.getBoundingClientRect().height));
+      expect(Math.max(...heights) - Math.min(...heights)).toBeLessThan(0.5);
+
+      const buttons = page.locator('[data-testid="queue-footer-strip"] > button');
+      await expect(buttons).toHaveCount(3);
+      for (const button of await buttons.all()) {
+        await button.scrollIntoViewIfNeeded();
+        // Probe the screen as a finger would: how far up from the strip's lower edge does a tap still land?
+        const reach = await button.evaluate((el) => {
+          const box = el.getBoundingClientRect();
+          const x = box.left + box.width / 2;
+          let pixels = 0;
+          while (document.elementFromPoint(x, box.bottom - 0.5 - pixels)?.closest('button') === el) pixels += 1;
+          // The row's own buttons must keep their whole area.
+          const card = el.closest('[data-testid="queue-footer-strip"]')!.parentElement!;
+          const covered = [...card.querySelectorAll('button')].filter((other) => {
+            if (other === el) return false;
+            const r = other.getBoundingClientRect();
+            return r.width > 0 && r.bottom > box.bottom - pixels && r.left < box.right && r.right > box.left;
+          }).length;
+          return { pixels, covered };
+        });
+        expect(reach.pixels).toBeGreaterThanOrEqual(32);
+        expect(reach.covered).toBe(0);
+      }
+    });
+  }
+});

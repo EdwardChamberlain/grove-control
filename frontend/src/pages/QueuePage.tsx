@@ -72,6 +72,12 @@ import { jobProgressFromStatus, pauseReasonKeyFor, resolveQueueTone } from '../c
 import { ToolbarDropdown, ReactSelect, toolbarIconButtonClass } from '../components/ToolbarControls';
 
 /** The square cancel/stop button at the right of a queue card. */
+// A button that fills the end of a job card's footer strip. The strip is shorter than a comfortable touch target and
+// the card clips whatever hangs below it, so the hit area (the ::before) reaches upwards: 34px, which stays clear of
+// the row's own buttons.
+const FOOTER_ACTION =
+  'relative flex flex-none items-center justify-center gap-1.5 border-l transition-colors before:absolute before:inset-x-0 before:bottom-0 before:h-[max(100%,34px)] focus-visible:outline-2 focus-visible:-outline-offset-2 disabled:cursor-not-allowed disabled:opacity-50';
+
 function QueueActionButton({
   onClick,
   disabled,
@@ -583,7 +589,7 @@ function SortableQueueItem({
           onClick={onStart}
           disabled={!canUpdate}
           title={!canUpdate ? t('queue.permissions.noStartPrint') : t('queue.actions.startPrint')}
-          className="-my-0.5 inline-flex h-5 items-center gap-1.5 rounded-md border border-bambu-green bg-bambu-green/15 px-2.5 text-xs font-semibold text-green-700 dark:text-green-400 transition-colors hover:bg-bambu-green/25 disabled:cursor-not-allowed disabled:opacity-50"
+          className={`${FOOTER_ACTION} border-bambu-green bg-bambu-green/25 px-4 text-xs font-semibold text-green-700 dark:text-green-400 hover:bg-bambu-green/35`}
         >
           <Play className="h-3 w-3 fill-current" />
           {t('queue.startNow')}
@@ -596,7 +602,7 @@ function SortableQueueItem({
           disabled={isSkippingHeatSoak || !canUpdate}
           aria-label={t('heatSoak.skip')}
           title={!canUpdate ? t('queue.permissions.noStopPrint') : t('heatSoak.skip')}
-          className="-my-0.5 inline-flex h-5 items-center gap-1.5 rounded-md border border-amber-400/40 bg-amber-400/15 px-2 text-amber-800 dark:text-amber-200 transition-colors hover:bg-amber-400/25 disabled:cursor-not-allowed disabled:opacity-50"
+          className={`${FOOTER_ACTION} w-14 border-amber-400/40 bg-amber-400/25 text-amber-800 dark:text-amber-200 hover:bg-amber-400/35`}
         >
           <SkipForward className="h-3.5 w-3.5" />
         </button>

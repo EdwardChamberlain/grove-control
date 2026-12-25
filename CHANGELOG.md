@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Queue: the Start Now and Skip heat soak buttons now fill the end of their job card's footer strip, with a larger
+  touch target that is easier to hit on a touch screen (#365).
 - Queue: the postpone date and time fields now appear directly below the Postpone print toggle, not below the
   location filter (#490).
 - Cancelling a job, holding the queue and other queue changes no longer fail with "database is locked" while a file from the library is uploading to a printer.
