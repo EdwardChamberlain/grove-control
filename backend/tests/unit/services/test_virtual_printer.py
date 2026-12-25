@@ -12,6 +12,14 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 
+def _mock_db() -> AsyncMock:
+    """A mocked session that answers the queue insert: SQLite, and an empty queue."""
+    db = AsyncMock()
+    db.get_bind = MagicMock()
+    db.execute.return_value = MagicMock(scalar=MagicMock(return_value=None))
+    return db
+
+
 def _write_3mf_with_filaments(file_path: Path, filaments: list[dict], plate_index: int = 1) -> None:
     """Build a minimal 3MF zip with `Metadata/slice_info.config` carrying the
     given per-slot filament entries. Each `filaments` dict needs `id`, `type`,
@@ -330,7 +338,7 @@ class TestVirtualPrinterInstance:
         skip the broadcast entirely."""
         from backend.app.services.virtual_printer.manager import VirtualPrinterInstance
 
-        mock_db = AsyncMock()
+        mock_db = _mock_db()
         mock_db.commit = AsyncMock()
         mock_session_factory = MagicMock()
         mock_session_ctx = AsyncMock()
@@ -407,7 +415,7 @@ class TestVirtualPrinterInstance:
         """Verify queue items have manual_start=False when auto_dispatch=True."""
         from backend.app.services.virtual_printer.manager import VirtualPrinterInstance
 
-        mock_db = AsyncMock()
+        mock_db = _mock_db()
         added_items = []
 
         def capture_add(item):
@@ -453,8 +461,16 @@ class TestVirtualPrinterInstance:
                 new_callable=AsyncMock,
                 return_value=mock_archive,
             ),
+            patch(
+                "backend.app.core.websocket.ws_manager.send_queue_work_changed",
+                new_callable=AsyncMock,
+            ) as broadcast,
+            patch("backend.app.services.print_scheduler.scheduler.wake") as wake,
         ):
             await inst._add_to_print_queue(file_path, "192.168.1.100")
+
+        broadcast.assert_awaited_once()
+        wake.assert_called_once()
 
         assert len(added_items) == 1
         queue_item = added_items[0]
@@ -467,7 +483,7 @@ class TestVirtualPrinterInstance:
         refreshed when the user manually switched tabs."""
         from backend.app.services.virtual_printer.manager import VirtualPrinterInstance
 
-        mock_db = AsyncMock()
+        mock_db = _mock_db()
         mock_db.add = MagicMock()
         mock_db.commit = AsyncMock()
         mock_session_factory = MagicMock()
@@ -527,7 +543,7 @@ class TestVirtualPrinterInstance:
         """Verify queue items have manual_start=True when auto_dispatch=False."""
         from backend.app.services.virtual_printer.manager import VirtualPrinterInstance
 
-        mock_db = AsyncMock()
+        mock_db = _mock_db()
         added_items = []
 
         def capture_add(item):
@@ -585,7 +601,7 @@ class TestVirtualPrinterInstance:
         """#1516: queue items opt into injection when the VP has gcode_injection=True."""
         from backend.app.services.virtual_printer.manager import VirtualPrinterInstance
 
-        mock_db = AsyncMock()
+        mock_db = _mock_db()
         added_items = []
         mock_db.add = MagicMock(side_effect=added_items.append)
         mock_db.commit = AsyncMock()
@@ -637,7 +653,7 @@ class TestVirtualPrinterInstance:
         """#1516: queue items do NOT inject when the VP leaves gcode_injection at its default."""
         from backend.app.services.virtual_printer.manager import VirtualPrinterInstance
 
-        mock_db = AsyncMock()
+        mock_db = _mock_db()
         added_items = []
         mock_db.add = MagicMock(side_effect=added_items.append)
         mock_db.commit = AsyncMock()
@@ -695,7 +711,7 @@ class TestVirtualPrinterInstance:
         from backend.app.services.virtual_printer.manager import VirtualPrinterInstance
 
         added_items = []
-        mock_db = AsyncMock()
+        mock_db = _mock_db()
         mock_db.add = MagicMock(side_effect=added_items.append)
         mock_db.commit = AsyncMock()
         mock_session_factory = MagicMock()
@@ -769,7 +785,7 @@ class TestVirtualPrinterInstance:
         from backend.app.services.virtual_printer.manager import VirtualPrinterInstance
 
         added_items = []
-        mock_db = AsyncMock()
+        mock_db = _mock_db()
         mock_db.add = MagicMock(side_effect=added_items.append)
         mock_db.commit = AsyncMock()
         mock_session_factory = MagicMock()
@@ -834,7 +850,7 @@ class TestVirtualPrinterInstance:
         from backend.app.services.virtual_printer.manager import VirtualPrinterInstance
 
         added_items = []
-        mock_db = AsyncMock()
+        mock_db = _mock_db()
         mock_db.add = MagicMock(side_effect=added_items.append)
         mock_db.commit = AsyncMock()
         mock_session_factory = MagicMock()
@@ -922,7 +938,7 @@ class TestVirtualPrinterInstance:
         from backend.app.services.virtual_printer.manager import VirtualPrinterInstance
 
         added_items = []
-        mock_db = AsyncMock()
+        mock_db = _mock_db()
         mock_db.add = MagicMock(side_effect=added_items.append)
         mock_db.commit = AsyncMock()
         mock_session_factory = MagicMock()
@@ -985,7 +1001,7 @@ class TestVirtualPrinterInstance:
         from backend.app.services.virtual_printer.manager import VirtualPrinterInstance
 
         added_items = []
-        mock_db = AsyncMock()
+        mock_db = _mock_db()
         mock_db.add = MagicMock(side_effect=added_items.append)
         mock_db.commit = AsyncMock()
         mock_session_factory = MagicMock()
@@ -1059,7 +1075,7 @@ class TestVirtualPrinterInstance:
         from backend.app.services.virtual_printer.manager import VirtualPrinterInstance
 
         added_items = []
-        mock_db = AsyncMock()
+        mock_db = _mock_db()
         mock_db.add = MagicMock(side_effect=added_items.append)
         mock_db.commit = AsyncMock()
         mock_session_factory = MagicMock()
@@ -1132,7 +1148,7 @@ class TestVirtualPrinterInstance:
         from backend.app.services.virtual_printer.manager import VirtualPrinterInstance
 
         added_items = []
-        mock_db = AsyncMock()
+        mock_db = _mock_db()
         mock_db.add = MagicMock(side_effect=added_items.append)
         mock_db.commit = AsyncMock()
         mock_session_factory = MagicMock()
@@ -1200,7 +1216,7 @@ class TestVirtualPrinterInstance:
         from backend.app.services.virtual_printer.manager import VirtualPrinterInstance
 
         added_items = []
-        mock_db = AsyncMock()
+        mock_db = _mock_db()
         mock_db.add = MagicMock(side_effect=added_items.append)
         mock_db.commit = AsyncMock()
         mock_session_factory = MagicMock()
@@ -1269,7 +1285,7 @@ class TestVirtualPrinterInstance:
         prefer_filename_for_name=True only when it equals 'filename' (#1152)."""
         from backend.app.services.virtual_printer.manager import VirtualPrinterInstance
 
-        mock_db = AsyncMock()
+        mock_db = _mock_db()
         mock_session_factory = MagicMock()
         mock_session_ctx = AsyncMock()
         mock_session_ctx.__aenter__ = AsyncMock(return_value=mock_db)
@@ -1331,7 +1347,7 @@ class TestVirtualPrinterInstance:
         and the upload_dir would accumulate ghost files."""
         from backend.app.services.virtual_printer.manager import VirtualPrinterInstance
 
-        mock_db = AsyncMock()
+        mock_db = _mock_db()
         mock_session_factory = MagicMock()
         mock_session_ctx = AsyncMock()
         mock_session_ctx.__aenter__ = AsyncMock(return_value=mock_db)
@@ -1375,7 +1391,7 @@ class TestVirtualPrinterInstance:
         insert must not leak the in-flight marker or the temp file."""
         from backend.app.services.virtual_printer.manager import VirtualPrinterInstance
 
-        mock_db = AsyncMock()
+        mock_db = _mock_db()
         # Commit raises — emulating a DB connectivity error.
         mock_db.add = MagicMock()
         mock_db.commit = AsyncMock(side_effect=RuntimeError("db unreachable"))
@@ -1410,7 +1426,7 @@ class TestVirtualPrinterInstance:
         failure must not leak the in-flight marker or the temp file."""
         from backend.app.services.virtual_printer.manager import VirtualPrinterInstance
 
-        mock_db = AsyncMock()
+        mock_db = _mock_db()
         mock_db.add = MagicMock()
         mock_db.commit = AsyncMock()
         mock_db.execute = AsyncMock(side_effect=RuntimeError("queue insert blew up"))
@@ -1465,6 +1481,7 @@ class TestVirtualPrinterInstance:
             def __init__(self):
                 self.add = lambda item: added_items.append(item)
                 self.commit = AsyncMock()
+                self.get_bind = MagicMock()
 
             async def execute(self, query):  # noqa: ARG002
                 """Return a stub result whose `.scalar()` reports the existing
@@ -1543,28 +1560,18 @@ class TestVirtualPrinterInstance:
 
         class _RecordingDb:
             def __init__(self):
-                # Capture inserted items as they're added; assign a fake .id
-                # on flush so the manager's logger doesn't see None.
-                self._next_id = 1000
-
                 def _add(item):
                     added_items.append(item)
 
                 self.add = _add
                 self.commit = AsyncMock()
+                self.get_bind = MagicMock()
 
             async def execute(self, query):  # noqa: ARG002
                 """Return MAX(position) = 0 so plate items land at 1, 2, 3."""
                 result = MagicMock()
                 result.scalar = MagicMock(return_value=0)
                 return result
-
-            async def flush(self):
-                # Mimic the FK populate so queue_item.id is available after add().
-                for item in added_items:
-                    if getattr(item, "id", None) is None:
-                        item.id = self._next_id
-                        self._next_id += 1
 
         mock_db = _RecordingDb()
         mock_session_factory = MagicMock()
@@ -1678,7 +1685,7 @@ class TestVirtualPrinterInstance:
         from backend.app.services.virtual_printer.manager import VirtualPrinterInstance
 
         added_items = []
-        mock_db = AsyncMock()
+        mock_db = _mock_db()
         mock_db.add = MagicMock(side_effect=added_items.append)
         mock_db.commit = AsyncMock()
         mock_session_factory = MagicMock()
@@ -1748,7 +1755,7 @@ class TestVirtualPrinterInstance:
         from backend.app.services.virtual_printer.manager import VirtualPrinterInstance
 
         added_items = []
-        mock_db = AsyncMock()
+        mock_db = _mock_db()
         mock_db.add = MagicMock(side_effect=added_items.append)
         mock_db.commit = AsyncMock()
         mock_session_factory = MagicMock()
@@ -1811,12 +1818,8 @@ class TestVirtualPrinterInstance:
         from backend.app.services.virtual_printer.manager import VirtualPrinterInstance
 
         added_items = []
-        mock_db = AsyncMock()
+        mock_db = _mock_db()
         mock_db.add = MagicMock(side_effect=added_items.append)
-        mock_db.flush = AsyncMock()
-        mock_db.commit = AsyncMock()
-        mock_db.execute = AsyncMock()
-        mock_db.execute.return_value.scalar.return_value = None
         mock_session_factory = MagicMock()
         mock_session_ctx = AsyncMock()
         mock_session_ctx.__aenter__ = AsyncMock(return_value=mock_db)
@@ -1884,7 +1887,7 @@ class TestVirtualPrinterInstance:
         from backend.app.services.virtual_printer.manager import VirtualPrinterInstance
 
         added_items: list = []
-        mock_db = AsyncMock()
+        mock_db = _mock_db()
         mock_db.add = MagicMock(
             side_effect=lambda item: (added_items.append(item), setattr(item, "id", 100 + len(added_items)))[0]
         )
@@ -1995,7 +1998,7 @@ class TestVirtualPrinterInstance:
         from backend.app.services.virtual_printer.manager import VirtualPrinterInstance
 
         added_items: list = []
-        mock_db = AsyncMock()
+        mock_db = _mock_db()
         mock_db.add = MagicMock(
             side_effect=lambda item: (added_items.append(item), setattr(item, "id", 300 + len(added_items)))[0]
         )
@@ -2094,7 +2097,7 @@ class TestVirtualPrinterInstance:
         """
         from backend.app.services.virtual_printer.manager import VirtualPrinterInstance
 
-        mock_db = AsyncMock()
+        mock_db = _mock_db()
         # The eligible-pending SELECT returns nothing — item is no longer pending.
         empty_result = MagicMock()
         empty_result.all = MagicMock(return_value=[])
@@ -2324,7 +2327,7 @@ class TestVirtualPrinterManager:
         mock_result = MagicMock()
         mock_result.scalars.return_value.all.return_value = enabled_vps
 
-        mock_db = AsyncMock()
+        mock_db = _mock_db()
         mock_db.execute = AsyncMock(return_value=mock_result)
         mock_db.__aenter__ = AsyncMock(return_value=mock_db)
         mock_db.__aexit__ = AsyncMock(return_value=False)
