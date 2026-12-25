@@ -1,4 +1,3 @@
-import json
 import logging
 from pathlib import Path
 
@@ -10,17 +9,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from backend.app.core.auth import check_permission, check_printer_access, get_api_key
 from backend.app.core.config import settings
 from backend.app.core.database import get_db
-from backend.app.core.websocket import ws_manager
 from backend.app.models.api_key import APIKey
 from backend.app.models.archive import PrintArchive
 from backend.app.models.print_queue import PrintQueueItem
 from backend.app.models.printer import Printer
 from backend.app.schemas.print_queue import FilamentOverride, RejectRemovedMatchFields
-from backend.app.services.filament_requirements import (
-    build_queue_filament_overrides,
-    extract_filament_requirements,
-)
 from backend.app.services.printer_manager import printer_manager
+from backend.app.services.queue_add import QueueJob, enqueue_items
 
 logger = logging.getLogger(__name__)
 
@@ -95,19 +90,6 @@ async def webhook_add_to_queue(
     if not printer:
         raise HTTPException(status_code=404, detail="Printer not found")
 
-    # Get next position
-    result = await db.execute(
-        select(PrintQueueItem.position)
-        .where(
-            PrintQueueItem.printer_id == data.printer_id,
-            PrintQueueItem.status == "pending",
-        )
-        .order_by(PrintQueueItem.position.desc())
-        .limit(1)
-    )
-    max_position = result.scalar()
-    next_position = (max_position or 0) + 1
-
     # Parse scheduled time if provided
     scheduled_time = None
     if data.scheduled_time:
@@ -122,35 +104,24 @@ async def webhook_add_to_queue(
     source_path = (
         archive_path if archive_path.is_absolute() else settings.base_dir / archive_path
     )  # SEC-PATH-OK: archive.file_path is DB-stored and internally generated; legacy rows may be absolute
-    requirements = extract_filament_requirements(source_path) if source_path.exists() else []
+    job = QueueJob(
+        source_path=source_path,
+        requested_overrides=[override.model_dump(exclude_unset=True) for override in data.filament_overrides]
+        if data.filament_overrides
+        else None,
+        values={
+            "archive_id": data.archive_id,
+            "project_id": data.project_id,
+            "scheduled_time": scheduled_time,
+            "require_previous_success": data.require_previous_success,
+            "auto_off_after": data.auto_off_after,
+        },
+    )
     try:
-        overrides = build_queue_filament_overrides(
-            requirements,
-            [override.model_dump(exclude_unset=True) for override in data.filament_overrides]
-            if data.filament_overrides
-            else None,
-        )
+        [queue_item] = await enqueue_items(db, [job], printer_id=data.printer_id)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
 
-    # Create queue item
-    queue_item = PrintQueueItem(
-        printer_id=data.printer_id,
-        archive_id=data.archive_id,
-        project_id=data.project_id,
-        position=next_position,
-        scheduled_time=scheduled_time,
-        require_previous_success=data.require_previous_success,
-        auto_off_after=data.auto_off_after,
-        filament_overrides=json.dumps(overrides) if overrides else None,
-    )
-    db.add(queue_item)
-    await db.commit()
-    await ws_manager.send_queue_work_changed()
-    # Don't make a new job wait out the scheduler's poll interval.
-    from backend.app.services.print_scheduler import scheduler
-
-    scheduler.wake()
     await db.refresh(queue_item)
 
     return QueueAddResponse(

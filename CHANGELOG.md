@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Library: files added to the queue from the library are now numbered after the other unassigned pending jobs, as in
+  the print dialog, instead of after the highest position of any job (any printer, finished ones included) (#485).
 - Queue: the postpone date and time fields now appear directly below the Postpone print toggle, not below the
   location filter (#490).
 - Cancelling a job, holding the queue and other queue changes no longer fail with "database is locked" while a file from the library is uploading to a printer.
