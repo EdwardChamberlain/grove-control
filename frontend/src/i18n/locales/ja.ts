@@ -11,8 +11,8 @@ export default {
     waitingForConfirmationShort: 'ヒーター待ち',
     skip: '予熱をスキップ',
     skipShort: 'スキップ',
-    skipped: 'チャンバー予熱をスキップしました',
-    skipFailed: 'チャンバー予熱をスキップできませんでした',
+    skipped: '予熱をスキップしました',
+    skipFailed: '予熱をスキップできませんでした',
   },
   // Navigation
   nav: {

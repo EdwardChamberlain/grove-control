@@ -405,7 +405,7 @@ describe('QueuePage', () => {
       await user.click(skipButton);
 
       await waitFor(() => {
-        expect(screen.getByText('Heat soak skipped')).toBeInTheDocument();
+        expect(screen.getByText('Soaking skipped')).toBeInTheDocument();
       });
     });
 

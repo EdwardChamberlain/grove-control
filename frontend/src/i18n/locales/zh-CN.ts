@@ -11,8 +11,8 @@ export default {
     waitingForConfirmationShort: '等待加热器',
     skip: '跳过预热',
     skipShort: '跳过',
-    skipped: '已跳过腔体预热',
-    skipFailed: '无法跳过腔体预热',
+    skipped: '已跳过预热',
+    skipFailed: '跳过预热失败',
   },
   // Navigation
   nav: {

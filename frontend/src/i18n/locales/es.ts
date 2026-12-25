@@ -11,8 +11,8 @@ export default {
     waitingForConfirmationShort: 'Esperando calor',
     skip: 'Omitir calentamiento',
     skipShort: 'Omitir',
-    skipped: 'Calentamiento de cámara omitido',
-    skipFailed: 'No se pudo omitir el calentamiento de la cámara',
+    skipped: 'Calentamiento omitido',
+    skipFailed: 'No se pudo omitir el calentamiento',
   },
   // Navigation
   nav: {

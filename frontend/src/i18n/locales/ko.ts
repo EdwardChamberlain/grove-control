@@ -11,8 +11,8 @@ export default {
     waitingForConfirmationShort: '히터 대기 중',
     skip: '예열 건너뛰기',
     skipShort: '건너뛰기',
-    skipped: '챔버 예열을 건너뛰었습니다',
-    skipFailed: '챔버 예열을 건너뛰지 못했습니다',
+    skipped: '예열을 건너뛰었습니다',
+    skipFailed: '예열을 건너뛰지 못했습니다',
   },
   nav: {
     printers: '프린터',

@@ -68,6 +68,32 @@ for (const width of [390, 360]) {
   }
 }
 
+test('both footer actions share the accent colour', async ({ page }) => {
+  await stubWebSocket(page);
+  await mockApi(page);
+  await page.goto('/queue');
+
+  const buttons = page.locator('[data-testid="queue-footer-strip"] > button');
+  await expect(buttons).toHaveCount(3);
+  const colours = (accent: string) =>
+    buttons.evaluateAll((els, name) => {
+      document.documentElement.classList.remove('accent-green', 'accent-blue');
+      document.documentElement.classList.add(name);
+      return els.map((el) => {
+        // Read the settled colours, not a frame of the hover transition.
+        (el as HTMLElement).style.transition = 'none';
+        const style = getComputedStyle(el);
+        return [style.color, style.backgroundColor, style.borderLeftColor].join(' ');
+      });
+    }, accent);
+
+  const green = await colours('accent-green');
+  const blue = await colours('accent-blue');
+  expect(new Set(green).size).toBe(1);
+  expect(new Set(blue).size).toBe(1);
+  expect(blue[0]).not.toBe(green[0]);
+});
+
 // jsdom cannot see layout or hit testing, so check both in a real browser (#365).
 test.describe('queue footer strips', () => {
   test.use({ hasTouch: true });

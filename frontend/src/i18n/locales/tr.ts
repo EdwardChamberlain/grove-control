@@ -11,8 +11,8 @@ export default {
     waitingForConfirmationShort: 'Isıtıcı bekleniyor',
     skip: 'Isıtmayı atla',
     skipShort: 'Atla',
-    skipped: 'Hazne ön ısıtması atlandı',
-    skipFailed: 'Hazne ön ısıtması atlanamadı',
+    skipped: 'Isıtma atlandı',
+    skipFailed: 'Isıtma atlanamadı',
   },
   // Navigasyon
   nav: {

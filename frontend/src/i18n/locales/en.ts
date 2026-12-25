@@ -11,8 +11,8 @@ export default {
     waitingForConfirmationShort: 'Waiting for heater',
     skip: 'Skip soaking',
     skipShort: 'Skip',
-    skipped: 'Heat soak skipped',
-    skipFailed: 'Failed to skip heat soak',
+    skipped: 'Soaking skipped',
+    skipFailed: 'Failed to skip soaking',
   },
   // Navigation
   nav: {

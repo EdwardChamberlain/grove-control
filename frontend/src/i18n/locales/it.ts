@@ -11,8 +11,8 @@ export default {
     waitingForConfirmationShort: 'Attesa riscaldo',
     skip: 'Salta riscaldamento',
     skipShort: 'Salta',
-    skipped: 'Preriscaldamento della camera saltato',
-    skipFailed: 'Impossibile saltare il preriscaldamento della camera',
+    skipped: 'Riscaldamento saltato',
+    skipFailed: 'Impossibile saltare il riscaldamento',
   },
   // Navigation
   nav: {

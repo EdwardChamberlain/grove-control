@@ -11,8 +11,8 @@ export default {
     waitingForConfirmationShort: 'Attente chauffe',
     skip: 'Ignorer la chauffe',
     skipShort: 'Ignorer',
-    skipped: 'Préchauffage de la chambre ignoré',
-    skipFailed: 'Impossible d’ignorer le préchauffage de la chambre',
+    skipped: 'Chauffe ignorée',
+    skipFailed: 'Impossible d’ignorer la chauffe',
   },
   // Navigation
   nav: {

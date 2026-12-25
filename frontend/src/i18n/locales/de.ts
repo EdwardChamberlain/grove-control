@@ -11,8 +11,8 @@ export default {
     waitingForConfirmationShort: 'Warte auf Heizung',
     skip: 'Aufheizen überspringen',
     skipShort: 'Überspringen',
-    skipped: 'Kammeraufheizung übersprungen',
-    skipFailed: 'Kammeraufheizung konnte nicht übersprungen werden',
+    skipped: 'Aufheizen übersprungen',
+    skipFailed: 'Aufheizen konnte nicht übersprungen werden',
   },
   // Navigation
   nav: {

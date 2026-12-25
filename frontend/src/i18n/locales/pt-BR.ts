@@ -11,8 +11,8 @@ export default {
     waitingForConfirmationShort: 'Aguardando calor',
     skip: 'Pular aquecimento',
     skipShort: 'Pular',
-    skipped: 'Aquecimento da câmara ignorado',
-    skipFailed: 'Não foi possível ignorar o aquecimento da câmara',
+    skipped: 'Aquecimento pulado',
+    skipFailed: 'Falha ao pular o aquecimento',
   },
   // Navigation
   nav: {
