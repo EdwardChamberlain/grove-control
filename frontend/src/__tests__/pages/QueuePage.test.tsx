@@ -1699,6 +1699,14 @@ describe('QueuePage', () => {
       expect(await screen.findByText('ASAP')).toBeInTheDocument();
     });
 
+    it('tags a staged job as staged when a waiting reason takes the gutter label', async () => {
+      only({ manual_start: true, waiting_reason: 'Printer busy' });
+      render(<QueuePage />);
+
+      // The hand icon stands alone on phones, so the tag keeps its name as a tooltip.
+      expect(await screen.findByTitle('Staged')).toHaveTextContent('Staged');
+    });
+
     it('waits for heater confirmation when the heat soak has not started', async () => {
       only({ status: 'preheating', chamber_heat_soak: true, heat_soak_minutes: 10, preheat_started_at: null });
       render(<QueuePage />);
