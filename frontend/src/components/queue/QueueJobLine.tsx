@@ -445,7 +445,7 @@ export function QueueJobLine({
             )}
             {/* The gutter already says Staged unless a waiting reason or filament flag took its place. */}
             {item.manual_start && (showWaitingReason || showFilamentShort) && (
-              <span className="flex items-center gap-1.5" title={t('queue.badges.staged')}>
+              <span className="flex items-center gap-1.5">
                 <Hand className="h-3 w-3" />
                 {/* Phones show the hand alone: in some languages the word would push the strip onto two lines. */}
                 <span className={k ? undefined : 'sr-only sm:not-sr-only'}>{t('queue.badges.staged')}</span>

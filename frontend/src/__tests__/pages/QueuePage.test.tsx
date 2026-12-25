@@ -1703,8 +1703,8 @@ describe('QueuePage', () => {
       only({ manual_start: true, waiting_reason: 'Printer busy' });
       render(<QueuePage />);
 
-      // The hand icon stands alone on phones, so the tag keeps its name as a tooltip.
-      expect(await screen.findByTitle('Staged')).toHaveTextContent('Staged');
+      // The word is in the page at every width; phones only hide it visually. The gutter says Waiting.
+      expect(await screen.findByText('Staged')).toBeInTheDocument();
     });
 
     it('waits for heater confirmation when the heat soak has not started', async () => {

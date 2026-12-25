@@ -13,10 +13,18 @@ const stagedAndWaiting = {
 
 function renderLine(size: 'queue' | 'kiosk') {
   render(<QueueJobLine item={stagedAndWaiting} displayName="Job" size={size} t={i18n.t as TFunction} />);
-  return screen.getByText('Staged', { selector: '[title="Staged"] > span' });
+  return screen.getByText('Staged');
 }
 
 describe('QueueJobLine staged tag', () => {
+  // A tooltip of its own would replace the strip's filament-short explanation on hover.
+  it('leaves the strip tooltip in place over the tag', () => {
+    const item = { ...stagedAndWaiting, waiting_reason: null, filament_short: true };
+    render(<QueueJobLine item={item} displayName="Job" t={i18n.t as TFunction} startAction={<button type="button">Go</button>} />);
+
+    expect(screen.getByText('Staged').closest('[title]')).toBe(screen.getByTestId('queue-footer-strip'));
+  });
+
   // The kiosk has no button competing for the strip, so it shows the word at every width.
   it('shows the word on the kiosk', () => {
     expect(renderLine('kiosk')).not.toHaveClass('sr-only');
