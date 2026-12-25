@@ -101,16 +101,17 @@ export interface QueueJobLineProps {
  * A footer strip that can end in an action. The action stretches to the strip's height and adds none of its own,
  * so strips with and without one are the same height.
  */
-function FooterStrip({ tone, padding, title, action, children }: {
+function FooterStrip({ tone, contentClassName, title, action, children }: {
   tone: string;
-  padding: string;
+  /** Padding, text size and spacing of everything but the action. */
+  contentClassName: string;
   title?: string;
   action?: ReactNode;
   children: ReactNode;
 }) {
   return (
     <div data-testid="queue-footer-strip" className={`flex items-stretch border-t ${tone}`} title={title}>
-      <div className={`flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1.5 ${padding}`}>{children}</div>
+      <div className={`flex min-w-0 flex-1 items-center ${contentClassName}`}>{children}</div>
       {action}
     </div>
   );
@@ -419,7 +420,7 @@ export function QueueJobLine({
         {showStagedFooter && (
           <FooterStrip
             tone={tone.footer}
-            padding={footerPad}
+            contentClassName={`flex-wrap gap-x-3 gap-y-1.5 ${footerPad}`}
             // Covers the whole strip, as the stand-alone filament-short strip did; the Start button keeps its own title.
             // With a waiting reason in the strip it moves to the filament line, so it does not describe the wrong text.
             title={showFilamentShort && !showWaitingReason ? t('queue.filamentShort.rowTooltip') : undefined}
@@ -492,7 +493,7 @@ export function QueueJobLine({
         )}
 
         {item.status === 'preheating' && (
-          <FooterStrip tone={tone.footer} padding={footerPad} action={skipHeatSoakAction}>
+          <FooterStrip tone={tone.footer} contentClassName={`gap-2 ${footerPad}`} action={skipHeatSoakAction}>
             <Timer className={`flex-shrink-0 ${footerIcon}`} />
             <span className="flex-1">{heatSoakText}</span>
           </FooterStrip>

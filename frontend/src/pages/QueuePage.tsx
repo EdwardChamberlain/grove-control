@@ -71,13 +71,13 @@ import { formatWeight } from '../components/queue/format';
 import { jobProgressFromStatus, pauseReasonKeyFor, resolveQueueTone } from '../components/queue/queueTones';
 import { ToolbarDropdown, ReactSelect, toolbarIconButtonClass } from '../components/ToolbarControls';
 
-/** The square cancel/stop button at the right of a queue card. */
 // A button that fills the end of a job card's footer strip. The strip is shorter than a comfortable touch target and
 // the card clips whatever hangs below it, so the hit area (the ::before) reaches upwards: 34px, which stays clear of
 // the row's own buttons.
 const FOOTER_ACTION =
   'relative flex flex-none items-center justify-center gap-1.5 border-l transition-colors before:absolute before:inset-x-0 before:bottom-0 before:h-[max(100%,34px)] focus-visible:outline-2 focus-visible:-outline-offset-2 disabled:cursor-not-allowed disabled:opacity-50';
 
+/** The square cancel/stop button at the right of a queue card. */
 function QueueActionButton({
   onClick,
   disabled,
