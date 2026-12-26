@@ -8,9 +8,11 @@ export default {
     bedOnly: "!! Esta máquina no tiene calefactor de cámara. Solo se utilizará la cama para calentar.",
     remaining: 'Restante: {{time}}',
     waitingForConfirmation: 'Esperando la confirmación del calentador',
-    skip: 'Omitir el calentamiento de la cámara',
-    skipped: 'Calentamiento de cámara omitido',
-    skipFailed: 'No se pudo omitir el calentamiento de la cámara',
+    waitingForConfirmationShort: 'Esperando calor',
+    skip: 'Omitir calentamiento',
+    skipShort: 'Omitir',
+    skipped: 'Calentamiento omitido',
+    skipFailed: 'No se pudo omitir el calentamiento',
   },
   // Navigation
   nav: {
@@ -1176,6 +1178,7 @@ export default {
     moveUp: 'Subir',
     moveDown: 'Bajar',
     startNow: 'Iniciar ahora',
+    startShort: 'Iniciar',
     printingInProgress: 'Impresión en curso...',
     viewArchive: 'Ver archivo',
     viewInFileManager: 'Ver en el gestor de archivos',

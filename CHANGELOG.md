@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Queue: the Start Now and Skip heat soak buttons now fill the end of their job card's footer strip, with a larger
+  touch target that is easier to hit on a touch screen. Skip heat soak is now labelled "Skip soaking"
+  instead of showing only an icon. On phones the buttons read "Start" and "Skip", and the heater wait reads "Waiting
+  for heater"; the "Staged" tag in the strip shows as its hand icon. Both buttons now follow your accent colour, and the
+  messages after skipping use the same "soaking" wording (#365).
 - Queue: the postpone date and time fields now appear directly below the Postpone print toggle, not below the
   location filter (#490).
 - Cancelling a job, holding the queue and other queue changes no longer fail with "database is locked" while a file from the library is uploading to a printer.

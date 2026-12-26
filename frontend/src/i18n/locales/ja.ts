@@ -8,9 +8,11 @@ export default {
     bedOnly: "!! この機種にはチャンバーヒーターがありません。ベッドのみで加熱します。",
     remaining: '残り: {{time}}',
     waitingForConfirmation: 'ヒーターの確認を待っています',
-    skip: 'チャンバー予熱をスキップ',
-    skipped: 'チャンバー予熱をスキップしました',
-    skipFailed: 'チャンバー予熱をスキップできませんでした',
+    waitingForConfirmationShort: 'ヒーター待ち',
+    skip: '予熱をスキップ',
+    skipShort: 'スキップ',
+    skipped: '予熱をスキップしました',
+    skipFailed: '予熱をスキップできませんでした',
   },
   // Navigation
   nav: {
@@ -1175,6 +1177,7 @@ export default {
     moveUp: '上に移動',
     moveDown: '下に移動',
     startNow: '今すぐ開始',
+    startShort: '開始',
     printingInProgress: '印刷中...',
     viewArchive: 'アーカイブを表示',
     viewInFileManager: 'ファイルマネージャーで表示',

@@ -8,9 +8,11 @@ export default {
     bedOnly: "!! 此机型没有腔体加热器。将仅使用热床加热。",
     remaining: '剩余：{{time}}',
     waitingForConfirmation: '等待加热器确认',
-    skip: '跳过腔体预热',
-    skipped: '已跳过腔体预热',
-    skipFailed: '无法跳过腔体预热',
+    waitingForConfirmationShort: '等待加热器',
+    skip: '跳过预热',
+    skipShort: '跳过',
+    skipped: '已跳过预热',
+    skipFailed: '跳过预热失败',
   },
   // Navigation
   nav: {
@@ -1176,6 +1178,7 @@ export default {
     moveUp: '上移',
     moveDown: '下移',
     startNow: '立即开始',
+    startShort: '开始',
     printingInProgress: '打印进行中...',
     viewArchive: '查看归档',
     viewInFileManager: '在文件管理器中查看',

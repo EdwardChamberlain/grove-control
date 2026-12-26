@@ -8,9 +8,11 @@ export default {
     bedOnly: "!! Riscaldatore della camera non disponibile su questa macchina. Il riscaldamento utilizzerà solo il piano.",
     remaining: 'Rimanente: {{time}}',
     waitingForConfirmation: 'In attesa della conferma del riscaldamento',
-    skip: 'Salta il preriscaldamento della camera',
-    skipped: 'Preriscaldamento della camera saltato',
-    skipFailed: 'Impossibile saltare il preriscaldamento della camera',
+    waitingForConfirmationShort: 'Attesa riscaldo',
+    skip: 'Salta riscaldamento',
+    skipShort: 'Salta',
+    skipped: 'Riscaldamento saltato',
+    skipFailed: 'Impossibile saltare il riscaldamento',
   },
   // Navigation
   nav: {
@@ -1176,6 +1178,7 @@ export default {
     moveUp: 'Sposta su',
     moveDown: 'Sposta giù',
     startNow: 'Avvia ora',
+    startShort: 'Avvia',
     printingInProgress: 'Stampa in corso...',
     viewArchive: 'Vedi archivio',
     viewInFileManager: 'Vedi nel Gestore file',

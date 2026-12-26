@@ -8,9 +8,11 @@ export default {
     bedOnly: "!! Aquecedor de câmara indisponível nesta máquina. O aquecimento será feito somente pela mesa.",
     remaining: 'Restante: {{time}}',
     waitingForConfirmation: 'Aguardando confirmação do aquecedor',
-    skip: 'Pular o aquecimento da câmara',
-    skipped: 'Aquecimento da câmara ignorado',
-    skipFailed: 'Não foi possível ignorar o aquecimento da câmara',
+    waitingForConfirmationShort: 'Aguardando calor',
+    skip: 'Pular aquecimento',
+    skipShort: 'Pular',
+    skipped: 'Aquecimento pulado',
+    skipFailed: 'Falha ao pular o aquecimento',
   },
   // Navigation
   nav: {
@@ -1176,6 +1178,7 @@ export default {
     moveUp: 'Mover para Cima',
     moveDown: 'Mover para Baixo',
     startNow: 'Iniciar Agora',
+    startShort: 'Iniciar',
     printingInProgress: 'Impressão em andamento...',
     viewArchive: 'Ver Arquivo',
     viewInFileManager: 'Ver no Gerenciador de Arquivos',

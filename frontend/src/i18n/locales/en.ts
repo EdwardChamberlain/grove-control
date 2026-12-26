@@ -8,9 +8,11 @@ export default {
     bedOnly: "!! Chamber Heater not available on this machine. Heating will be completed using only the bed",
     remaining: 'Remaining: {{time}}',
     waitingForConfirmation: 'Waiting for heater confirmation',
-    skip: 'Skip heat soak',
-    skipped: 'Heat soak skipped',
-    skipFailed: 'Failed to skip heat soak',
+    waitingForConfirmationShort: 'Waiting for heater',
+    skip: 'Skip soaking',
+    skipShort: 'Skip',
+    skipped: 'Soaking skipped',
+    skipFailed: 'Failed to skip soaking',
   },
   // Navigation
   nav: {
@@ -1190,6 +1192,7 @@ export default {
     moveUp: 'Move Up',
     moveDown: 'Move Down',
     startNow: 'Start Now',
+    startShort: 'Start',
     printingInProgress: 'Printing in progress...',
     viewArchive: 'View archive',
     viewInFileManager: 'View in File Manager',

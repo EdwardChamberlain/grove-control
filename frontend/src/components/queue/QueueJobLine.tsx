@@ -91,10 +91,30 @@ export interface QueueJobLineProps {
   titleAdornments?: ReactNode;
   /** Right-hand action buttons. */
   actions?: ReactNode;
-  /** Start button for a staged job. */
+  /** Start button for a staged job, filling the end of its footer strip. */
   startAction?: ReactNode;
-  /** Skip button while heat soaking. */
+  /** Skip button while heat soaking, filling the end of its footer strip. */
   skipHeatSoakAction?: ReactNode;
+}
+
+/**
+ * A footer strip that can end in an action. The action stretches to the strip's height and adds none of its own,
+ * so strips with and without one are the same height.
+ */
+function FooterStrip({ tone, contentClassName, title, action, children }: {
+  tone: string;
+  /** Padding, text size and spacing of everything but the action. */
+  contentClassName: string;
+  title?: string;
+  action?: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <div data-testid="queue-footer-strip" className={`flex items-stretch border-t ${tone}`} title={title}>
+      <div className={`flex min-w-0 flex-1 items-center ${contentClassName}`}>{children}</div>
+      {action}
+    </div>
+  );
 }
 
 /** Icons for the print options set on a queue item. */
@@ -203,6 +223,10 @@ export function QueueJobLine({
     ? (heatSoakRemainingSeconds !== null
         ? t('heatSoak.remaining', { time: formatHeatSoakCountdown(heatSoakRemainingSeconds) })
         : t('heatSoak.waitingForConfirmation'))
+    : null;
+  // The wait for the heater is too long for a phone's strip. The kiosk has no button beside it and keeps it whole.
+  const shortHeatSoakText = !k && item.status === 'preheating' && heatSoakRemainingSeconds === null
+    ? t('heatSoak.waitingForConfirmationShort')
     : null;
 
   const bed = getBedTypeInfo(item.bed_type);
@@ -398,11 +422,13 @@ export function QueueJobLine({
         )}
 
         {showStagedFooter && (
-          <div
-            className={`flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t ${footerPad} ${tone.footer}`}
+          <FooterStrip
+            tone={tone.footer}
+            contentClassName={`flex-wrap gap-x-3 gap-y-1.5 ${footerPad}`}
             // Covers the whole strip, as the stand-alone filament-short strip did; the Start button keeps its own title.
             // With a waiting reason in the strip it moves to the filament line, so it does not describe the wrong text.
             title={showFilamentShort && !showWaitingReason ? t('queue.filamentShort.rowTooltip') : undefined}
+            action={showStartButton ? startAction : undefined}
           >
             {showWaitingReason || showFilamentShort ? (
               <span className="flex min-w-0 flex-1 flex-col gap-1">
@@ -414,17 +440,18 @@ export function QueueJobLine({
                   )}
               </span>
             ) : (
-              <span className="flex-1" />
+              // A zero-width space: with nothing to say, the strip still holds one line of text and matches the others.
+              <span className="flex-1">{'\u200b'}</span>
             )}
             {/* The gutter already says Staged unless a waiting reason or filament flag took its place. */}
             {item.manual_start && (showWaitingReason || showFilamentShort) && (
               <span className="flex items-center gap-1.5">
                 <Hand className="h-3 w-3" />
-                {t('queue.badges.staged')}
+                {/* Phones show the hand alone: in some languages the word would push the strip onto two lines. */}
+                <span className={k ? undefined : 'sr-only sm:not-sr-only'}>{t('queue.badges.staged')}</span>
               </span>
             )}
-            {showStartButton && startAction}
-          </div>
+          </FooterStrip>
         )}
 
         {/* Filament-short flag on its own strip when no staged footer can carry it. */}
@@ -471,11 +498,17 @@ export function QueueJobLine({
         )}
 
         {item.status === 'preheating' && (
-          <div className={`flex items-center gap-2 border-t ${footerPad} ${tone.footer}`}>
+          <FooterStrip tone={tone.footer} contentClassName={`gap-2 ${footerPad}`} action={skipHeatSoakAction}>
             <Timer className={`flex-shrink-0 ${footerIcon}`} />
-            <span className="flex-1">{heatSoakText}</span>
-            {skipHeatSoakAction}
-          </div>
+            <span className="flex-1">
+              {shortHeatSoakText ? (
+                <>
+                  <span className="sm:hidden">{shortHeatSoakText}</span>
+                  <span className="hidden sm:inline">{heatSoakText}</span>
+                </>
+              ) : heatSoakText}
+            </span>
+          </FooterStrip>
         )}
 
         {/* Error message */}

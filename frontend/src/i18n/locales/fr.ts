@@ -8,9 +8,11 @@ export default {
     bedOnly: "!! Chauffage de chambre indisponible sur cette machine. Seul le plateau sera utilisé pour chauffer.",
     remaining: 'Restant : {{time}}',
     waitingForConfirmation: 'En attente de la confirmation du chauffage',
-    skip: 'Ignorer le préchauffage de la chambre',
-    skipped: 'Préchauffage de la chambre ignoré',
-    skipFailed: 'Impossible d’ignorer le préchauffage de la chambre',
+    waitingForConfirmationShort: 'Attente chauffe',
+    skip: 'Ignorer la chauffe',
+    skipShort: 'Ignorer',
+    skipped: 'Chauffe ignorée',
+    skipFailed: 'Impossible d’ignorer la chauffe',
   },
   // Navigation
   nav: {
@@ -1176,6 +1178,7 @@ export default {
     moveUp: 'Monter',
     moveDown: 'Descendre',
     startNow: 'Démarrer maintenant',
+    startShort: 'Démarrer',
     printingInProgress: 'Impression en cours...',
     viewArchive: 'Voir l\'archive',
     viewInFileManager: 'Voir dans le gestionnaire',

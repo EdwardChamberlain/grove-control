@@ -8,9 +8,11 @@ export default {
     bedOnly: "!! 此機型沒有腔體加熱器。將僅使用熱床加熱。",
     remaining: '剩餘：{{time}}',
     waitingForConfirmation: '等待加熱器確認',
-    skip: '略過腔體預熱',
-    skipped: '已略過腔體預熱',
-    skipFailed: '無法略過腔體預熱',
+    waitingForConfirmationShort: '等待加熱器',
+    skip: '略過預熱',
+    skipShort: '略過',
+    skipped: '已略過預熱',
+    skipFailed: '略過預熱失敗',
   },
   // Navigation
   nav: {
@@ -1176,6 +1178,7 @@ export default {
     moveUp: '上移',
     moveDown: '下移',
     startNow: '立即開始',
+    startShort: '開始',
     printingInProgress: '列印進行中...',
     viewArchive: '檢視歸檔',
     viewInFileManager: '在檔案管理器中檢視',

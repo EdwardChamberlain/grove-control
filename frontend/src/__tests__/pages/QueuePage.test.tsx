@@ -379,7 +379,7 @@ describe('QueuePage', () => {
         expect(screen.getByTestId('queue-stat-queued')).toHaveTextContent(/1\s*Queued/);
         expect(screen.getAllByTitle('Stop Print')).toHaveLength(2);
         expect(screen.getByText(/Remaining: 8:\d{2}/)).toBeInTheDocument();
-        expect(screen.getByTitle('Skip heat soak')).toBeInTheDocument();
+        expect(screen.getByTitle('Skip soaking')).toBeInTheDocument();
       });
     });
 
@@ -401,11 +401,11 @@ describe('QueuePage', () => {
 
       render(<QueuePage />);
 
-      const skipButton = await screen.findByTitle('Skip heat soak');
+      const skipButton = await screen.findByTitle('Skip soaking');
       await user.click(skipButton);
 
       await waitFor(() => {
-        expect(screen.getByText('Heat soak skipped')).toBeInTheDocument();
+        expect(screen.getByText('Soaking skipped')).toBeInTheDocument();
       });
     });
 
@@ -1699,6 +1699,14 @@ describe('QueuePage', () => {
       expect(await screen.findByText('ASAP')).toBeInTheDocument();
     });
 
+    it('tags a staged job as staged when a waiting reason takes the gutter label', async () => {
+      only({ manual_start: true, waiting_reason: 'Printer busy' });
+      render(<QueuePage />);
+
+      // The word is in the page at every width; phones only hide it visually. The gutter says Waiting.
+      expect(await screen.findByText('Staged')).toBeInTheDocument();
+    });
+
     it('waits for heater confirmation when the heat soak has not started', async () => {
       only({ status: 'preheating', chamber_heat_soak: true, heat_soak_minutes: 10, preheat_started_at: null });
       render(<QueuePage />);
@@ -1770,7 +1778,7 @@ describe('QueuePage', () => {
       only({ status: 'preheating', chamber_heat_soak: true, heat_soak_minutes: 10, preheat_started_at: new Date().toISOString() });
       render(<QueuePage />);
 
-      const skip = await screen.findByRole('button', { name: 'Skip heat soak' });
+      const skip = await screen.findByRole('button', { name: 'Skip soaking' });
       expect(skip).toBeDisabled();
       expect(skip).toHaveAttribute('title', 'You do not have permission to stop prints');
     });
