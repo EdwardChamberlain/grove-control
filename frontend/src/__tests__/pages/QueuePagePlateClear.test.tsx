@@ -85,7 +85,7 @@ describe('QueuePage plate clear', () => {
     const line = await screen.findByTestId('plate-clear-1');
     const button = within(line).getByRole('button', { name: 'Mark plate as cleared' });
     expect(button.parentElement).toBe(within(line).getByTestId('queue-footer-strip'));
-    expect(button).toHaveTextContent('Cleared');
+    expect(button).toHaveTextContent('Clear');
     expect(button).toHaveClass('border-yellow-400');
   });
 

@@ -151,7 +151,7 @@ for (const width of [1440, 390, 360]) {
       expect(box.reach).toBe(true);
       expect(box.overflow).toBeLessThanOrEqual(0);
       if (language === 'en') {
-        await expect(button).toHaveText(width < 640 ? 'Cleared' : 'Mark plate as cleared', { useInnerText: true });
+        await expect(button).toHaveText(width < 640 ? 'Clear' : 'Mark plate as cleared', { useInnerText: true });
       }
     });
   }

@@ -416,7 +416,7 @@ export default {
     },
     plateStatus: {
       markCleared: 'Mark plate as cleared',
-      markClearedShort: 'Cleared',
+      markClearedShort: 'Clear',
       cleared: 'Plate Clear',
       notCleared: 'Plate not Clear',
       inUse: 'Plate in Use',
