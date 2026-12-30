@@ -413,7 +413,7 @@ export default {
     },
     plateStatus: {
       markCleared: '將列印板標記為已清理',
-      markClearedShort: '已清理',
+      markClearedShort: '清理',
       cleared: '列印板已清理',
       notCleared: '列印板未清理',
       inUse: '列印板使用中',
