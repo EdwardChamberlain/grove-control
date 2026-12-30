@@ -412,6 +412,7 @@ export default {
     },
     plateStatus: {
       markCleared: 'プレートをクリア済みにする',
+      markClearedShort: 'クリア済み',
       cleared: 'プレートクリア済み',
       notCleared: 'プレート未クリア',
       inUse: 'プレート使用中',

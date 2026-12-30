@@ -94,6 +94,22 @@ test('both footer actions share the accent colour', async ({ page }) => {
   expect(blue[0]).not.toBe(green[0]);
 });
 
+test('gutters and footer actions are white in the dark theme', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('theme-mode', 'dark'));
+  await stubWebSocket(page);
+  await mockApi(page);
+  await page.goto('/queue');
+  await expect(page.getByTestId('queue-footer-strip')).toHaveCount(queue.length);
+
+  // Three waiting or staged cards (purple) and one heat soaking (green).
+  const gutters = page.locator('div.border-r[data-no-card-click]');
+  await expect(gutters).toHaveCount(queue.length);
+  for (const gutter of await gutters.all()) await expect(gutter).toHaveCSS('color', 'rgb(255, 255, 255)');
+  for (const button of await page.locator('[data-testid="queue-footer-strip"] > button').all()) {
+    await expect(button).toHaveCSS('color', 'rgb(255, 255, 255)');
+  }
+});
+
 // jsdom cannot see layout or hit testing, so check both in a real browser (#365).
 test.describe('queue footer strips', () => {
   test.use({ hasTouch: true });

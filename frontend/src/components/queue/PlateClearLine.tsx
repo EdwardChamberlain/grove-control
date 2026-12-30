@@ -6,6 +6,7 @@ import { api, type Printer, type PrinterStatus } from '../../api/client';
 import { useToast } from '../../contexts/ToastContext';
 import { formatPrintName } from '../../utils/printName';
 import { PlateClearedIcon } from '../icons/PlateClearedIcon';
+import { FooterAction } from './FooterAction';
 import { QueueJobLine, type QueueJobLineItem, type QueueJobLineStatus } from './QueueJobLine';
 import { QUEUE_TONES } from './queueTones';
 import type { TimeFormat } from '../../utils/date';
@@ -90,19 +91,19 @@ export function PlateClearLine({ printer, status, nextJobName, canClearPlate, ti
               {t('kiosk.clearPlateHint')}
               {nextJobName ? ` ${t('kiosk.nextJob', { name: nextJobName })}` : ''}
             </span>
-            <button
-              type="button"
-              onClick={() => clearPlateMutation.mutate()}
-              disabled={clearPlateMutation.isPending || !canClearPlate}
-              title={clearTitle}
-              className="-my-0.5 inline-flex h-5 items-center gap-1.5 rounded-md border border-yellow-400 bg-yellow-400/15 px-2.5 text-xs font-semibold text-yellow-700 transition-colors hover:bg-yellow-400/25 disabled:cursor-not-allowed disabled:opacity-50 dark:text-yellow-300"
-            >
-              {clearPlateMutation.isPending
-                ? <Spinner className="h-3 w-3" />
-                : <PlateClearedIcon className="h-3 w-3" />}
-              {t('printers.plateStatus.markCleared')}
-            </button>
           </>
+        )}
+        extraFooterAction={(
+          <FooterAction
+            onClick={() => clearPlateMutation.mutate()}
+            disabled={clearPlateMutation.isPending || !canClearPlate}
+            title={clearTitle}
+            icon={clearPlateMutation.isPending
+              ? <Spinner className="h-3 w-3" />
+              : <PlateClearedIcon className="h-3 w-3" />}
+            label={t('printers.plateStatus.markCleared')}
+            shortLabel={t('printers.plateStatus.markClearedShort')}
+          />
         )}
       />
     </div>

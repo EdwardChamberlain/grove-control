@@ -413,6 +413,7 @@ export default {
     },
     plateStatus: {
       markCleared: 'Marcar placa como liberada',
+      markClearedShort: 'Liberada',
       cleared: 'Placa liberada',
       notCleared: 'Placa não liberada',
       inUse: 'Placa em uso',
