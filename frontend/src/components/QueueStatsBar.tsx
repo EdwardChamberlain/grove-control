@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Play, Clock, Timer, Weight, CirclePause } from 'lucide-react';
+import { Play, Clock, Timer, Weight } from 'lucide-react';
 import { formatDuration } from '../utils/date';
 import { NextFinishing } from './NextFinishing';
 import { Toggle } from './Toggle';
@@ -45,74 +45,58 @@ export function QueueStatsBar({
   // Logical utilities (border-s, -ms-px, ms-auto) keep it mirrored in
   // right-to-left layouts.
   return (
-    <>
-      <div
-        data-testid="queue-stats-bar"
-        className={`bg-bambu-dark-secondary rounded-xl border mb-6 overflow-hidden ${
-          hold.held ? 'border-amber-500/70' : 'border-bambu-dark-tertiary'
-        }`}
-      >
-        <div className="-ms-px -mt-px flex flex-wrap items-stretch">
-          <div className="flex min-h-[calc(3rem+1px)] flex-auto items-center overflow-hidden py-1.5 sm:flex-none">
-            <div className="-ms-px flex flex-wrap items-center gap-y-1">
-              {stats.map((stat) => (
-                <div
-                  key={stat.key}
-                  data-testid={`queue-stat-${stat.key}`}
-                  title={stat.label}
-                  className="flex min-h-9 items-center gap-1 px-1.5 sm:gap-1.5 sm:border-s sm:border-bambu-dark-tertiary sm:px-4 first:ps-3 sm:first:ps-4"
-                >
-                  <stat.icon className={`w-4 h-4 ${stat.color}`} aria-hidden="true" />
-                  <span className="text-sm font-semibold text-white">{stat.value}</span>
-                  <span className="sr-only sm:not-sr-only sm:text-sm sm:text-bambu-gray">{stat.label}</span>
-                </div>
-              ))}
-            </div>
+    <div
+      data-testid="queue-stats-bar"
+      className={`bg-bambu-dark-secondary rounded-xl border mb-6 overflow-hidden ${
+        hold.held ? 'border-amber-500/70' : 'border-bambu-dark-tertiary'
+      }`}
+    >
+      <div className="-ms-px -mt-px flex flex-wrap items-stretch">
+        <div className="flex min-h-[calc(3rem+1px)] flex-auto items-center overflow-hidden py-1.5 sm:flex-none">
+          <div className="-ms-px flex flex-wrap items-center gap-y-1">
+            {stats.map((stat) => (
+              <div
+                key={stat.key}
+                data-testid={`queue-stat-${stat.key}`}
+                title={stat.label}
+                className="flex min-h-9 items-center gap-1 px-1.5 sm:gap-1.5 sm:border-s sm:border-bambu-dark-tertiary sm:px-4 first:ps-3 sm:first:ps-4"
+              >
+                <stat.icon className={`w-4 h-4 ${stat.color}`} aria-hidden="true" />
+                <span className="text-sm font-semibold text-white">{stat.value}</span>
+                <span className="sr-only sm:not-sr-only sm:text-sm sm:text-bambu-gray">{stat.label}</span>
+              </div>
+            ))}
           </div>
-          <div className="contents sm:flex sm:min-h-12 sm:flex-auto sm:items-center sm:py-1.5">
-            {nextFinish && (
-              <div className="order-2 flex min-h-9 w-full min-w-0 items-center border-t border-bambu-dark-tertiary px-4 py-3 text-sm sm:order-none sm:w-auto sm:whitespace-nowrap sm:border-s sm:border-t-0 sm:py-0 [&>*]:w-full sm:[&>*]:w-auto">
-                <NextFinishing nextFinish={nextFinish} muted />
+        </div>
+        <div className="contents sm:flex sm:min-h-12 sm:flex-auto sm:items-center sm:py-1.5">
+          {nextFinish && (
+            <div className="order-2 flex min-h-9 w-full min-w-0 items-center border-t border-bambu-dark-tertiary px-4 py-3 text-sm sm:order-none sm:w-auto sm:whitespace-nowrap sm:border-s sm:border-t-0 sm:py-0 [&>*]:w-full sm:[&>*]:w-auto">
+              <NextFinishing nextFinish={nextFinish} muted />
+            </div>
+          )}
+          <div className="contents sm:ms-auto sm:flex sm:items-center sm:gap-4 sm:px-4">
+            <label
+              className={`order-1 ms-auto flex min-h-[44px] items-center gap-2 whitespace-nowrap pe-3 text-sm font-medium text-white sm:order-none sm:ms-0 sm:min-h-9 sm:pe-0 ${
+                hold.canChange ? 'cursor-pointer' : 'cursor-not-allowed'
+              }`}
+              title={hold.canChange ? undefined : t('queue.hold.noPermission')}
+            >
+              {t('queue.hold.label')}
+              <Toggle
+                checked={hold.held}
+                onChange={hold.onChange}
+                disabled={!hold.canChange || hold.pending}
+                aria-label={t('queue.hold.label')}
+              />
+            </label>
+            {action && (
+              <div className="order-3 w-full px-3 pb-3 sm:order-none sm:w-auto sm:p-0 [&>button]:w-full sm:[&>button]:w-auto">
+                {action}
               </div>
             )}
-            <div className="contents sm:ms-auto sm:flex sm:items-center sm:gap-4 sm:px-4">
-              <label
-                className={`order-1 ms-auto flex min-h-[44px] items-center gap-2 whitespace-nowrap pe-3 text-sm font-medium text-white sm:order-none sm:ms-0 sm:min-h-9 sm:pe-0 ${
-                  hold.canChange ? 'cursor-pointer' : 'cursor-not-allowed'
-                }`}
-                title={hold.canChange ? undefined : t('queue.hold.noPermission')}
-              >
-                {t('queue.hold.label')}
-                <Toggle
-                  checked={hold.held}
-                  onChange={hold.onChange}
-                  disabled={!hold.canChange || hold.pending}
-                  aria-label={t('queue.hold.label')}
-                />
-              </label>
-              {action && (
-                <div className="order-3 w-full px-3 pb-3 sm:order-none sm:w-auto sm:p-0 [&>button]:w-full sm:[&>button]:w-auto">
-                  {action}
-                </div>
-              )}
-            </div>
           </div>
         </div>
       </div>
-      {hold.held && (
-        <div
-          role="status"
-          className="mb-6 flex items-center gap-3 rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-3"
-        >
-          <CirclePause className="w-5 h-5 flex-shrink-0 text-amber-500" aria-hidden="true" />
-          <div className="min-w-0">
-            <div className="text-sm font-semibold text-white">{t('queue.hold.bannerTitle')}</div>
-            <div className="text-xs text-bambu-gray mt-0.5">
-              {t(hold.canChange ? 'queue.hold.bannerHint' : 'queue.hold.bannerHintNoPermission')}
-            </div>
-          </div>
-        </div>
-      )}
-    </>
+    </div>
   );
 }

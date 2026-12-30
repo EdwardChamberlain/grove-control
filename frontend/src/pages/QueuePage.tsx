@@ -58,6 +58,7 @@ import { PrintModal } from '../components/PrintModal';
 import { DirectPrintUploadModal } from '../components/DirectPrintUploadModal';
 import { useToast } from '../contexts/ToastContext';
 import { useAuth } from '../contexts/AuthContext';
+import { QueueHoldNotice } from '../components/QueueHoldNotice';
 import { QueueStatsBar } from '../components/QueueStatsBar';
 import { pickNextFinish } from '../utils/nextFinish';
 import { printerBucket } from '../utils/printerStatus';
@@ -1665,32 +1666,35 @@ export function QueuePage() {
 
       {/* Tab strip — Active queue is the main view; History and Timeline
           live in their own tabs so the queue page stays focused. */}
-      <div className="flex gap-1 border-b border-bambu-dark-tertiary mb-6 overflow-x-auto">
-        {([
-          { id: 'queue' as const, label: t('queue.tabs.queue'), icon: Clock, count: pendingItems.length + activeItems.length },
-          { id: 'history' as const, label: t('queue.tabs.history'), icon: ListOrdered, count: historyItems.length },
-          { id: 'timeline' as const, label: t('queue.tabs.timeline'), icon: GanttChart, count: null as number | null },
-        ]).map(({ id, label, icon: Icon, count }) => (
-          <button
-            key={id}
-            onClick={() => setActiveTab(id)}
-            className={`px-4 py-2.5 text-sm flex items-center gap-2 border-b-2 -mb-px transition-colors whitespace-nowrap ${
-              activeTab === id
-                ? 'text-white border-bambu-green font-medium'
-                : 'text-bambu-gray border-transparent hover:text-white'
-            }`}
-          >
-            <Icon className="w-4 h-4" />
-            {label}
-            {count !== null && count > 0 && (
-              <span className={`text-xs px-1.5 py-0.5 rounded-full ${
-                activeTab === id ? 'bg-bambu-green/20 text-bambu-green' : 'bg-bambu-dark-tertiary text-bambu-gray'
-              }`}>
-                {count}
-              </span>
-            )}
-          </button>
-        ))}
+      <div className="flex flex-wrap items-center gap-x-4 border-b border-bambu-dark-tertiary mb-6">
+        <div className="-mb-px flex max-w-full gap-1 self-end overflow-x-auto">
+          {([
+            { id: 'queue' as const, label: t('queue.tabs.queue'), icon: Clock, count: pendingItems.length + activeItems.length },
+            { id: 'history' as const, label: t('queue.tabs.history'), icon: ListOrdered, count: historyItems.length },
+            { id: 'timeline' as const, label: t('queue.tabs.timeline'), icon: GanttChart, count: null as number | null },
+          ]).map(({ id, label, icon: Icon, count }) => (
+            <button
+              key={id}
+              onClick={() => setActiveTab(id)}
+              className={`px-4 py-2.5 text-sm flex items-center gap-2 border-b-2 transition-colors whitespace-nowrap ${
+                activeTab === id
+                  ? 'text-white border-bambu-green font-medium'
+                  : 'text-bambu-gray border-transparent hover:text-white'
+              }`}
+            >
+              <Icon className="w-4 h-4" />
+              {label}
+              {count !== null && count > 0 && (
+                <span className={`text-xs px-1.5 py-0.5 rounded-full ${
+                  activeTab === id ? 'bg-bambu-green/20 text-bambu-green' : 'bg-bambu-dark-tertiary text-bambu-gray'
+                }`}>
+                  {count}
+                </span>
+              )}
+            </button>
+          ))}
+        </div>
+        {queueHold?.held && <QueueHoldNotice canChange={hasPermission('queue:update_all')} />}
       </div>
 
       {/* Summary Stats — about the print queue. */}
