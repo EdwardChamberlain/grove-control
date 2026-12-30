@@ -86,6 +86,7 @@ describe('QueuePage plate clear', () => {
     const button = within(line).getByRole('button', { name: 'Mark plate as cleared' });
     expect(button.parentElement).toBe(within(line).getByTestId('queue-footer-strip'));
     expect(button).toHaveTextContent('Cleared');
+    expect(button).toHaveClass('border-yellow-400');
   });
 
   it('hides the line when plate-clear confirmation is off', async () => {

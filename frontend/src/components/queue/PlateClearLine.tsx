@@ -95,6 +95,7 @@ export function PlateClearLine({ printer, status, nextJobName, canClearPlate, ti
         )}
         extraFooterAction={(
           <FooterAction
+            tone="plateClear"
             onClick={() => clearPlateMutation.mutate()}
             disabled={clearPlateMutation.isPending || !canClearPlate}
             title={clearTitle}
