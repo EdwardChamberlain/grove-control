@@ -157,6 +157,25 @@ for (const width of [1440, 390, 360]) {
   }
 }
 
+test('a long next job name wraps beside the plate-clear button', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 900 });
+  await stubWebSocket(page);
+  const name = 'Gridfinity_baseplate_6x4_magnet_holes_0.2mm_PETG_v3';
+  await mockApi(page, [job(1, { printer_id: 2, library_file_name: name })]);
+  await mockPlateClear(page);
+  await page.goto('/queue');
+
+  const strip = page.getByTestId('plate-clear-2').getByTestId('queue-footer-strip');
+  await expect(strip).toContainText(name);
+  const overlap = await strip.evaluate((el) => {
+    const range = document.createRange();
+    range.selectNodeContents(el.querySelector('div > span')!);
+    const textRight = Math.max(...[...range.getClientRects()].map((r) => r.right));
+    return textRight - el.querySelector('button')!.getBoundingClientRect().left;
+  });
+  expect(overlap).toBeLessThanOrEqual(0);
+});
+
 // jsdom cannot see layout or hit testing, so check both in a real browser (#365).
 test.describe('queue footer strips', () => {
   test.use({ hasTouch: true });

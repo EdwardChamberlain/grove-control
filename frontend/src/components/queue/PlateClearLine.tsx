@@ -87,7 +87,8 @@ export function PlateClearLine({ printer, status, nextJobName, canClearPlate, ti
         extraFooter={(
           <>
             <Hand className="h-3 w-3 flex-shrink-0" />
-            <span className="flex-1">
+            {/* A file name with no spaces must still wrap, or it runs behind the button. */}
+            <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
               {t('kiosk.clearPlateHint')}
               {nextJobName ? ` ${t('kiosk.nextJob', { name: nextJobName })}` : ''}
             </span>
