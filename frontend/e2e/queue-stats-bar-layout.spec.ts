@@ -1,3 +1,4 @@
+import { readdirSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 import { stubWebSocket } from './mockWebSocket';
 
@@ -5,11 +6,14 @@ const printers = [
   { id: 1, name: 'P1S - 2', serial_number: 'S1', ip_address: '10.0.0.1', access_code: 'x', model: 'P1S', is_active: true },
 ];
 
-async function mockApi(page: Page, { held = false } = {}) {
+async function mockApi(page: Page, { held = false, readOnly = false } = {}) {
   await page.route('**/api/v1/**', async (route) => {
     const { pathname } = new URL(route.request().url());
     let json: unknown = [];
-    if (pathname.endsWith('/auth/status')) json = { auth_enabled: false, requires_setup: false };
+    if (readOnly && pathname.endsWith('/auth/me')) {
+      return route.fulfill({ json: { id: 2, username: 'viewer', role: 'user', is_active: true, is_admin: false, groups: [], permissions: ['queue:read'] } });
+    }
+    if (pathname.endsWith('/auth/status')) json = { auth_enabled: readOnly, requires_setup: false };
     else if (pathname.endsWith('/settings/')) json = { currency: 'USD', time_format: 'system', date_format: 'system' };
     else if (pathname.endsWith('/queue/hold')) json = { held };
     else if (pathname.endsWith('/updates/check')) json = { update_available: false };
@@ -70,18 +74,33 @@ test('on a phone the hold shares the counts row and Add Job has its own', async 
   expect(add.width).toBeGreaterThan(bar.width * 0.85);
 });
 
-test('holding the queue does not push the summary bar down', async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 800 });
-  await stubWebSocket(page);
-  await mockApi(page);
-  await page.goto('/queue');
-  const bar = page.getByTestId('queue-stats-bar');
-  await expect(page.getByRole('switch', { name: 'Hold Queue' })).toBeEnabled();
-  const before = (await bar.boundingBox())!;
+// The notice must not add height on desktop (#504). Checked in every language
+// with the longer, no-permission hint, since longer strings are what wrap.
+const locales = readdirSync(new URL('../src/i18n/locales', import.meta.url)).map((file) => file.replace('.ts', ''));
+// 1024 is where the notice moves beside the tabs; 1144 is where the sidebar expands.
+// Both leave it the least room.
+for (const width of [1024, 1144]) {
+  test(`holding the queue does not push the summary bar down at ${width}px`, async ({ page }) => {
+    test.setTimeout(240_000); // every language, held and not, on the dev server
+    await page.setViewportSize({ width, height: 800 });
+    await stubWebSocket(page);
+    await page.addInitScript(() => localStorage.setItem('auth_token', 'x'));
+    const bar = page.getByTestId('queue-stats-bar');
+    const notice = page.getByTestId('queue-hold-notice');
 
-  await mockApi(page, { held: true });
-  await page.reload();
-  await expect(page.getByTestId('queue-hold-notice')).toBeVisible();
-  const after = (await bar.boundingBox())!;
-  expect(after.y).toBe(before.y);
-});
+    for (const locale of locales) {
+      const top = async (held: boolean) => {
+        await mockApi(page, { held, readOnly: true });
+        await page.goto('/queue');
+        await page.evaluate((lng) => localStorage.setItem('bambutrack_language', lng), locale);
+        await page.reload();
+        await expect(page.getByRole('switch')).toBeVisible();
+        if (held) await expect(notice).toBeVisible();
+        await page.evaluate(() => document.fonts.ready);
+        return (await bar.boundingBox())!.y;
+      };
+      const before = await top(false);
+      expect(await top(true), locale).toBe(before);
+    }
+  });
+}
