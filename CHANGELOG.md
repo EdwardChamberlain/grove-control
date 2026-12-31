@@ -5,7 +5,7 @@
 - **Breaking:** the virtual printer has been removed, including its Archive, Review, Queue and Proxy modes (#512).
   Grove can no longer be added as a printer in Bambu Studio or OrcaSlicer. To send a sliced job to Grove, upload the
   `.3mf` file in Files; to print straight from your slicer, connect it to the printer itself.
-- **Breaking:** on upgrade, uploads still awaiting review are added to Archives, then the virtual printer's settings
+- **Breaking:** on upgrade, uploads still awaiting review are added to History, then the virtual printer's settings
   and `virtual_printer/` data folder (certificates and upload cache) are deleted. Take a backup first. An upload that
   cannot be archived, or whose folder is missing, is kept and retried at the next start. One whose file had already
   been deleted is dropped and named in the log (#512).

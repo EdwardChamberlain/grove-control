@@ -252,10 +252,12 @@ docker compose up -d
 
 It is SQLite-only. A timestamped `.backup` is retained beside the database;
 keep it until the rebuilt installation has been verified. BambuBuddy-only
-pipeline, bug-report, and sponsor UI tables are also exported to a timestamped
+pipeline, bug-report, sponsor UI, virtual printer and pending upload tables are also exported to a timestamped
 `*.bambuddy-unsupported.json` file beside the backup. Any unknown source-only
 table, row-count mismatch, or foreign-key failure aborts without replacing the
-live database.
+live database. The export can hold virtual printer access codes, so delete it once
+you no longer need it. Uploads still awaiting review are added to History at the
+next start.
 
 Legacy databases may contain dangling references because SQLite foreign-key
 checks were historically disabled on some connections. During conversion,
