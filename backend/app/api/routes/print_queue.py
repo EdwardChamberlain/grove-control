@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy import and_, func, inspect, or_, select, update
+from sqlalchemy import and_, func, inspect, or_, select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -49,6 +49,7 @@ from backend.app.services.filament_requirements import (
     overrides_for_plate,
 )
 from backend.app.services.notification_service import notification_service
+from backend.app.services.queue_add import QueueJob, enqueue_items
 from backend.app.services.queue_hold import is_queue_held, set_queue_held
 from backend.app.services.queue_waiting import waiting_reason_needs_action
 from backend.app.utils.printer_models import is_gcode_compatible
@@ -730,8 +731,7 @@ async def add_to_queue(
     # after queue creation.
     _require_compatible_target(archive, library_file, target_printer, target_model_norm if not data.variants else None)
 
-    # Resolve the source once for both default force-colour overrides and
-    # model-based material validation.
+    # The sliced file the job's filament overrides are read from.
     file_path = None
     if archive:
         archive_path = Path(archive.file_path)
@@ -744,81 +744,8 @@ async def add_to_queue(
             library_path if library_path.is_absolute() else settings.base_dir / library_path
         )  # SEC-PATH-OK: library_file.file_path is DB-stored and internally generated; external-library rows may be absolute
 
-    requirements = extract_filament_requirements(file_path, data.plate_id) if file_path and file_path.exists() else []
-
-    try:
-        resolved_overrides = build_queue_filament_overrides(
-            requirements,
-            overrides_for_plate(
-                [override.model_dump(exclude_unset=True) for override in data.filament_overrides]
-                if data.filament_overrides
-                else None,
-                file_path,
-                data.plate_id,
-                plate_requirements=requirements,
-                keep_unknown=True,
-            ),
-        )
-    except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e)) from e
-    filament_overrides_json = json.dumps(resolved_overrides) if resolved_overrides else None
-
     # Validate quantity
     quantity = max(1, data.quantity)
-
-    # Get queue scope for this printer (or for unassigned/model-based items).
-    if data.printer_id is not None:
-        queue_scope = (
-            PrintQueueItem.printer_id == data.printer_id,
-            PrintQueueItem.status == "pending",
-        )
-    else:
-        # For unassigned/model-based items, scope across all unassigned.
-        queue_scope = (
-            PrintQueueItem.printer_id.is_(None),
-            PrintQueueItem.status == "pending",
-        )
-
-    # Serialize concurrent queue inserts to the same scope (#1625-followup).
-    # The race: two concurrent ASAP inserts both compute MAX(position) before
-    # either commits; in an empty scope, both INSERT at position 1 (duplicate).
-    # In a non-empty scope, Postgres's row-level locks on the UPDATE shift
-    # serialize naturally, but the empty-scope path has no rows to lock.
-    # A transaction-scoped advisory lock keyed on the printer_id closes that
-    # window; the lock is released automatically at commit/rollback. Different
-    # printers don't contend. SQLite serializes writes implicitly so this is a
-    # no-op there.
-    #
-    # Dialect is checked against the actual session binding, NOT the
-    # `is_sqlite()` helper, because the test fixture overrides `get_db` with a
-    # SQLite engine while `settings.database_url` still points at Postgres
-    # (the helper reads settings). Inspecting the connection directly is the
-    # right shape for any code that mutates SQL based on the live dialect.
-    from sqlalchemy import text
-
-    bind = db.get_bind()
-    if bind.dialect.name == "postgresql":
-        scope_key = data.printer_id if data.printer_id is not None else 0
-        # 1625 namespaces the lock so it can't collide with other advisory
-        # locks elsewhere in the codebase.
-        await db.execute(text("SELECT pg_advisory_xact_lock(1625, :k)"), {"k": scope_key})
-
-    insert_position = max(1, data.insert_position or 1)
-    if data.insert_at_top or data.insert_position is not None:
-        result = await db.execute(select(func.max(PrintQueueItem.position)).where(*queue_scope))
-        max_pos = result.scalar() or 0
-        insert_position = min(insert_position, max_pos + 1)
-        await db.execute(
-            update(PrintQueueItem)
-            .where(*queue_scope)
-            .where(PrintQueueItem.position >= insert_position)
-            .values(position=PrintQueueItem.position + quantity)
-        )
-        start_position = insert_position
-    else:
-        result = await db.execute(select(func.max(PrintQueueItem.position)).where(*queue_scope))
-        max_pos = result.scalar() or 0
-        start_position = max_pos + 1
 
     # Resolve print_time_seconds (cache on item at creation)
     cached_print_time = None
@@ -847,66 +774,69 @@ async def add_to_queue(
         if not project_result.scalar_one_or_none():
             raise HTTPException(status_code=404, detail="Project not found")
 
-    items = []
-    for i in range(quantity):
-        item = PrintQueueItem(
-            printer_id=data.printer_id,
-            target_model=target_model_norm,
-            target_location=data.target_location,
-            filament_overrides=filament_overrides_json,
-            archive_id=data.archive_id,
-            library_file_id=data.library_file_id,
-            scheduled_time=data.scheduled_time,
-            require_previous_success=data.require_previous_success,
-            auto_off_after=data.auto_off_after,
-            manual_start=data.manual_start,
-            wait_for_drying_complete=data.wait_for_drying_complete,
-            chamber_heat_soak=data.chamber_heat_soak,
-            heat_soak_temperature=data.heat_soak_temperature,
-            heat_soak_minutes=data.heat_soak_minutes,
-            skip_filament_check=data.skip_filament_check,
-            plate_id=data.plate_id,
-            bed_levelling=data.bed_levelling,
-            flow_cali=data.flow_cali,
-            vibration_cali=data.vibration_cali,
-            layer_inspect=data.layer_inspect,
-            timelapse=data.timelapse,
-            use_ams=data.use_ams,
-            nozzle_offset_cali=data.nozzle_offset_cali,
-            gcode_injection=data.gcode_injection,
-            project_id=data.project_id,
-            position=start_position + i,
-            status="pending",
-            created_by_id=actor.id if actor else None,
-            print_time_seconds=cached_print_time,
-        )
-        db.add(item)
-        items.append(item)
-
-    if variant_specs:
-        variant_values = [
-            _variant_values(spec, library_file, model, position)
-            for position, (spec, library_file, model) in enumerate(variant_specs)
-        ]
+    variant_values = [
+        _variant_values(spec, library_file, model, position)
+        for position, (spec, library_file, model) in enumerate(variant_specs)
+    ]
+    if variant_values:
         # The Timeline needs an estimate before any printer is known, so the row
         # carries the shortest candidate's estimate. Resolution replaces it with the one
         # that actually runs.
         estimates = [v["print_time_seconds"] for v in variant_values if v["print_time_seconds"]]
-        for item in items:
-            # Each copy gets its own candidate rows — attempt counts are
-            # per-item, and copies must be free to land on different printers.
-            item.variants.extend(PrintQueueVariant(**values) for values in variant_values)
-            item.print_time_seconds = min(estimates) if estimates else None
+        cached_print_time = min(estimates) if estimates else None
 
+    job = QueueJob(
+        source_path=file_path,
+        plate_id=data.plate_id,
+        requested_overrides=[override.model_dump(exclude_unset=True) for override in data.filament_overrides]
+        if data.filament_overrides
+        else None,
+        quantity=quantity,
+        variants=variant_values,
+        values={
+            "target_model": target_model_norm,
+            "target_location": data.target_location,
+            "archive_id": data.archive_id,
+            "library_file_id": data.library_file_id,
+            "scheduled_time": data.scheduled_time,
+            "require_previous_success": data.require_previous_success,
+            "auto_off_after": data.auto_off_after,
+            "manual_start": data.manual_start,
+            "wait_for_drying_complete": data.wait_for_drying_complete,
+            "chamber_heat_soak": data.chamber_heat_soak,
+            "heat_soak_temperature": data.heat_soak_temperature,
+            "heat_soak_minutes": data.heat_soak_minutes,
+            "skip_filament_check": data.skip_filament_check,
+            "bed_levelling": data.bed_levelling,
+            "flow_cali": data.flow_cali,
+            "vibration_cali": data.vibration_cali,
+            "layer_inspect": data.layer_inspect,
+            "timelapse": data.timelapse,
+            "use_ams": data.use_ams,
+            "nozzle_offset_cali": data.nozzle_offset_cali,
+            "gcode_injection": data.gcode_injection,
+            "project_id": data.project_id,
+            "created_by_id": actor.id if actor else None,
+            "print_time_seconds": cached_print_time,
+        },
+    )
     try:
-        await db.commit()
-        await ws_manager.send_queue_work_changed()
+        items = await enqueue_items(
+            db,
+            [job],
+            printer_id=data.printer_id,
+            insert_position=(data.insert_position or 1)
+            if data.insert_at_top or data.insert_position is not None
+            else None,
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
     except SQLAlchemyError:
         # Keep a compact queue-specific breadcrumb alongside the traceback
         # emitted by the HTTP exception boundary. IDs are enough to identify
         # the operation; avoid logging the request body or source filenames.
         logger.error(
-            "Queue insert database commit failed "
+            "Queue insert database write failed "
             "(archive_id=%s, library_file_id=%s, printer_id=%s, target_model=%s, quantity=%s)",
             data.archive_id,
             data.library_file_id,
@@ -915,12 +845,6 @@ async def add_to_queue(
             quantity,
         )
         raise
-
-    # Don't make a new job wait out the scheduler's poll interval. Outside the
-    # try above so it only runs once the commit has succeeded.
-    from backend.app.services.print_scheduler import scheduler
-
-    scheduler.wake()
 
     # Refresh the first item for the response
     item = items[0]
