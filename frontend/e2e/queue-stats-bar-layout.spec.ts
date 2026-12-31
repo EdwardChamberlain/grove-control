@@ -75,16 +75,16 @@ test('on a phone the hold shares the counts row and Add Job has its own', async 
   expect(add.width).toBeGreaterThan(bar.width * 0.85);
 });
 
-// Holding the queue must not move the jobs down (#504). Checked in every language with the longer,
+// Holding the queue must not move the switch or the jobs (#504). Checked in every language with the longer,
 // no-permission note, since longer strings are what wrap.
 const locales = readdirSync(new URL('../src/i18n/locales', import.meta.url)).map((file) => file.replace('.ts', ''));
 const pending = {
   id: 1, printer_id: 1, printer_name: 'P1S - 2', position: 1, status: 'pending', library_file_id: 1,
   library_file_name: 'Job 1', manual_start: false, created_at: '2026-01-01T00:00:00Z',
 };
-// 390 is a phone, 1024 the narrowest desktop layout and 1144 where the sidebar expands.
-for (const width of [390, 1024, 1144]) {
-  test(`holding the queue does not push the jobs down at ${width}px`, async ({ page }) => {
+// Two widths where the bar is tight. Kept to two because CI caps the browser-test step at five minutes.
+for (const width of [640, 1024]) {
+  test(`holding the queue moves neither the switch nor the jobs at ${width}px`, async ({ page }) => {
     test.setTimeout(120_000); // every language, held and not, on the dev server
     await page.setViewportSize({ width, height: 800 });
     await stubWebSocket(page);
@@ -102,14 +102,12 @@ for (const width of [390, 1024, 1144]) {
         if (held) await expect(page.getByTestId('queue-hold-status')).toBeVisible();
         await expect(heading).toBeVisible();
         await page.evaluate(() => document.fonts.ready);
+        const toggle = (await page.getByRole('switch').boundingBox())!;
         const box = (await heading.boundingBox())!;
-        return [box.y, box.height];
+        return { switchX: toggle.x, switchY: toggle.y, headingY: box.y, headingHeight: box.height };
       };
       const before = await measure(false);
-      const after = await measure(true);
-      // Never lower. A shorter "On hold" label may let a wrapped bar close up, which is fine.
-      expect(after[0], locale).toBeLessThanOrEqual(before[0]);
-      expect(after[1], locale).toBe(before[1]);
+      expect(await measure(true), locale).toEqual(before);
     }
   });
 }

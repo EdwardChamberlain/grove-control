@@ -83,13 +83,23 @@ export function QueueStatsBar({
                   hold.canChange ? undefined : t(hold.held ? 'queue.hold.noticeNoPermission' : 'queue.hold.noPermission')
                 }
             >
-              {hold.held ? (
-                <span role="status" data-testid="queue-hold-status" className="font-semibold text-amber-700 dark:text-amber-400">
-                  {t('queue.hold.onHold')}
+              {/* Both wordings share one cell, so the label keeps its width and the switch stays under the pointer. */}
+              <span className="grid justify-items-end">
+                <span className={`col-start-1 row-start-1 ${hold.held ? 'invisible' : ''}`}>{t('queue.hold.label')}</span>
+                {/* Always mounted, so screen readers hear the change, with the whole message on every tab. */}
+                <span
+                  role="status"
+                  data-testid="queue-hold-status"
+                  className="col-start-1 row-start-1 font-semibold text-amber-700 dark:text-amber-400"
+                >
+                  {hold.held && (
+                    <>
+                      <span aria-hidden="true">{t('queue.hold.onHold')}</span>
+                      <span className="sr-only">{t(hold.canChange ? 'queue.hold.notice' : 'queue.hold.noticeNoPermission')}</span>
+                    </>
+                  )}
                 </span>
-              ) : (
-                t('queue.hold.label')
-              )}
+              </span>
               <Toggle
                 checked={hold.held}
                 onChange={hold.onChange}
