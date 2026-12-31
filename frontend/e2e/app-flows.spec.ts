@@ -304,8 +304,8 @@ test('postponed print submits its UTC start time and is shown as scheduled in th
 });
 
 // Chromium's native time input takes its format from the browser's own language,
-// not the context locale, so these run with the default 12-hour field. It is the
-// widest form, and the one that was clipped (#499).
+// not the context locale. playwright.config.ts pins it to en_US, so these see the
+// 12-hour field: the widest form, and the one that was clipped (#499).
 test('postpone time field is wide enough to show the whole time', async ({ page }) => {
   await mockApi(page, []);
 
