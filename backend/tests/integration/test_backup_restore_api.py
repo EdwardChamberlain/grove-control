@@ -54,6 +54,8 @@ class TestBackup:
         (data / "icons").mkdir()
         (data / "icons/logo.png").write_bytes(b"png")
         (data / "keys/.mfa_encryption_key").write_bytes(b"secret-key")
+        (data / "virtual_printer").mkdir()  # uploads the #512 upgrade has still to archive
+        (data / "virtual_printer/waiting.3mf").write_bytes(b"upload")
         engine = create_async_engine(f"sqlite+aiosqlite:///{data / 'live.db'}")
 
         try:
@@ -69,6 +71,7 @@ class TestBackup:
             backup_db = data / "extracted.db"
             backup_db.write_bytes(zf.read("bambuddy.db"))
         assert {"bambuddy.db", "archive/old.txt", "icons/logo.png", ".mfa_encryption_key"} <= names
+        assert "virtual_printer/waiting.3mf" in names
         assert _marker(backup_db) == "live"
 
     async def test_failure_returns_500(self, async_client: AsyncClient, data):
@@ -111,6 +114,17 @@ def restore_infra():
 class TestRestore:
     async def _restore(self, client, content, name="backup.zip"):
         return await client.post("/api/v1/settings/restore", files={"file": (name, content, "application/zip")})
+
+    async def test_restores_virtual_printer_uploads_for_the_upgrade_to_archive(
+        self, async_client: AsyncClient, data, restore_infra
+    ):
+        content = _backup_zip(data, {"virtual_printer/uploads/1/a.3mf": b"upload"})
+
+        response = await self._restore(async_client, content)
+
+        assert response.json()["success"] is True
+        assert (data / "virtual_printer/uploads/1/a.3mf").read_bytes() == b"upload"
+        restore_infra["init_db"].assert_awaited_once()
 
     async def test_replaces_database_data_and_mfa_key(self, async_client: AsyncClient, data, restore_infra):
         content = _backup_zip(

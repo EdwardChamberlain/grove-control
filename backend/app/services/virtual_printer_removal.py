@@ -36,6 +36,23 @@ _pending_uploads = Table(
 )
 
 
+async def export_pending_uploads(source: AsyncConnection, target: sqlite3.Connection) -> None:
+    """Keep uploads still awaiting a retry in a PostgreSQL backup.
+
+    The export only writes tables that still have a model.
+    """
+    if not await source.run_sync(lambda conn: inspect(conn).has_table("pending_uploads")):
+        return
+    columns = _pending_uploads.columns.keys()
+    result = await source.execute(text("SELECT * FROM pending_uploads WHERE status = 'pending'"))
+    rows = [tuple(row.get(name) for name in columns) for row in result.mappings()]
+    target.execute(
+        "CREATE TABLE pending_uploads (id INTEGER PRIMARY KEY, filename VARCHAR(255), file_path VARCHAR(500),"
+        " status VARCHAR(20), tags TEXT, notes TEXT, project_id INTEGER)"
+    )
+    target.executemany("INSERT INTO pending_uploads VALUES (?, ?, ?, ?, ?, ?, ?)", rows)
+
+
 async def copy_pending_uploads(source: sqlite3.Connection, target: AsyncConnection) -> None:
     """Carry pending uploads across a SQLite backup to PostgreSQL restore.
 

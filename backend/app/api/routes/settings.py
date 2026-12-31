@@ -665,6 +665,7 @@ async def create_backup_zip(output_path: Path | None = None) -> tuple[Path, str]
             from sqlalchemy import create_engine as create_sync_engine
 
             from backend.app.core.database import Base, engine
+            from backend.app.services.virtual_printer_removal import export_pending_uploads
 
             backup_db_path = temp_path / "bambuddy.db"
             metadata = Base.metadata
@@ -697,6 +698,8 @@ async def create_backup_zip(output_path: Path | None = None) -> tuple[Path, str]
 
                     dst.executemany(insert_sql, [_serialize_row(row) for row in rows])
 
+                await export_pending_uploads(conn, dst)
+
             dst.commit()
             dst.close()
             logger.info("PostgreSQL backup exported to portable SQLite format")
@@ -704,6 +707,8 @@ async def create_backup_zip(output_path: Path | None = None) -> tuple[Path, str]
         # Copy data directories (if they exist)
         dirs_to_backup = [
             ("archive", base_dir / "archive"),
+            # Only exists while the #512 upgrade still has uploads it could not archive.
+            ("virtual_printer", base_dir / "virtual_printer"),
             ("plate_calibration", app_settings.plate_calibration_dir),
             ("icons", base_dir / "icons"),
             ("projects", base_dir / "projects"),
@@ -1175,8 +1180,8 @@ async def restore_backup(
             # For Docker compatibility: clear contents then copy (don't delete mount points)
             dirs_to_restore = [
                 ("archive", base_dir / "archive"),
-                # Not part of current backups. A backup from before #512 has it, and init_db()
-                # below archives its pending uploads from here, then deletes the folder.
+                # Present in a backup from before #512, or one with uploads still to be archived.
+                # init_db() below archives them from here, then deletes the folder.
                 ("virtual_printer", base_dir / "virtual_printer"),
                 ("plate_calibration", app_settings.plate_calibration_dir),
                 ("icons", base_dir / "icons"),

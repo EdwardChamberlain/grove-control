@@ -3,15 +3,22 @@
 import sqlite3
 import zipfile
 from pathlib import Path
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from sqlalchemy import inspect, select, text
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
+from backend.app.core import database
 from backend.app.core.config import settings
 from backend.app.models.archive import PrintArchive
 from backend.app.models.project import Project
 from backend.app.services.archive import ArchiveService
-from backend.app.services.virtual_printer_removal import copy_pending_uploads, remove_virtual_printer_data
+from backend.app.services.virtual_printer_removal import (
+    copy_pending_uploads,
+    export_pending_uploads,
+    remove_virtual_printer_data,
+)
 
 
 @pytest.fixture
@@ -176,3 +183,83 @@ async def test_copy_skips_a_backup_without_pending_uploads(db_session, tmp_path)
 
     assert "pending_uploads" not in await _tables(db_session)
     source.close()
+
+
+async def test_same_named_uploads_each_keep_their_own_file(db_session, data_dir):
+    await _legacy_tables(db_session)
+    contents = []
+    for printer in ("1", "2"):
+        folder = data_dir / "virtual_printer" / "uploads" / printer
+        folder.mkdir(exist_ok=True)
+        with zipfile.ZipFile(folder / "Benchy.3mf", "w") as zf:
+            zf.writestr("printer.txt", printer)
+        contents.append((folder / "Benchy.3mf").read_bytes())
+        await _pending(db_session, folder / "Benchy.3mf")
+
+    await remove_virtual_printer_data(db_session)
+
+    archives = sorted(await _archives(db_session), key=lambda a: a.id)
+    assert len({a.file_path for a in archives}) == 2
+    assert [(data_dir / a.file_path).read_bytes() for a in archives] == contents
+
+
+async def test_startup_runs_the_upgrade(data_dir, tmp_path, monkeypatch):
+    engine = create_async_engine(f"sqlite+aiosqlite:///{tmp_path / 'install.db'}")
+    sessions = async_sessionmaker(engine, expire_on_commit=False)
+    monkeypatch.setattr(database, "engine", engine)
+    monkeypatch.setattr(database, "async_session", sessions)
+    try:
+        await database.init_db()
+        async with sessions() as db:
+            await _legacy_tables(db)
+            await _pending(db, _make_3mf(data_dir / "virtual_printer" / "uploads" / "1" / "boot.3mf"))
+
+        await database.init_db()
+
+        async with sessions() as db:
+            assert len(await _archives(db)) == 1
+            assert "pending_uploads" not in await _tables(db)
+    finally:
+        await engine.dispose()
+
+
+async def test_postgres_backup_keeps_uploads_still_to_be_archived(db_session, tmp_path):
+    await _legacy_tables(db_session)
+    await _pending(db_session, "/data/virtual_printer/uploads/1/a.3mf", notes="keep")
+    await _pending(db_session, "/data/virtual_printer/uploads/1/b.3mf", status="archived")
+    target = sqlite3.connect(tmp_path / "backup.db")
+
+    await export_pending_uploads(await db_session.connection(), target)
+
+    assert target.execute("SELECT filename, notes FROM pending_uploads").fetchall() == [("a.3mf", "keep")]
+    target.close()
+
+
+async def test_postgres_backup_adds_nothing_once_upgraded(db_session, tmp_path):
+    target = sqlite3.connect(tmp_path / "backup.db")
+
+    await export_pending_uploads(await db_session.connection(), target)
+
+    assert target.execute("SELECT name FROM sqlite_master").fetchall() == []
+    target.close()
+
+
+async def test_postgres_restore_copies_pending_uploads(tmp_path):
+    from backend.app.api.routes.settings import _import_sqlite_to_postgres
+
+    source = sqlite3.connect(tmp_path / "backup.db")
+    source.execute("CREATE TABLE users (id INTEGER PRIMARY KEY, username TEXT)")
+    source.commit()
+    source.close()
+    conn = MagicMock(execute=AsyncMock(), run_sync=AsyncMock())
+    begin = MagicMock(__aenter__=AsyncMock(return_value=conn), __aexit__=AsyncMock(return_value=False))
+    engine = MagicMock(begin=MagicMock(return_value=begin), dispose=AsyncMock())
+
+    with (
+        patch.object(database, "_create_engine", return_value=engine),
+        patch("backend.app.services.virtual_printer_removal.copy_pending_uploads", AsyncMock()) as copy,
+    ):
+        await _import_sqlite_to_postgres(tmp_path / "backup.db", "postgresql+asyncpg://x/x")
+
+    copy.assert_awaited_once()
+    assert copy.await_args.args[1] is conn
