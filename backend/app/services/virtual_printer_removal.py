@@ -101,7 +101,11 @@ def carry_pending_uploads(source: sqlite3.Connection, target: sqlite3.Connection
 def _upload_path(stored_path: str) -> Path:
     """Locate an upload, including after the data directory has moved (restore, new host)."""
     path = Path(stored_path)
-    if path.is_file() or "virtual_printer" not in path.parts:
+    try:
+        found = path.is_file()
+    except OSError:
+        found = False  # an old location this install may not even look into
+    if found or "virtual_printer" not in path.parts:
         return path
     start = len(path.parts) - 1 - path.parts[::-1].index("virtual_printer")
     relative = Path(*path.parts[start:])
@@ -211,8 +215,9 @@ async def remove_virtual_printer_data(db: AsyncSession) -> None:
         await db.commit()
         return
 
+    # Before the tables go, so that an interrupted start comes back here.
+    _remove_data_folder()
     await db.execute(text("DROP TABLE IF EXISTS pending_uploads"))
     await db.execute(text("DELETE FROM settings WHERE key = :key"), {"key": _NAME_SOURCE_KEY})
     await db.commit()
-    _remove_data_folder()
     logger.info("Virtual printer data removed")

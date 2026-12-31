@@ -356,3 +356,38 @@ async def test_failed_copy_leaves_no_archive_folder(db_session, data_dir, monkey
     await remove_virtual_printer_data(db_session)
 
     assert list((data_dir / "archive" / "unassigned").iterdir()) == []
+
+
+async def test_old_location_that_cannot_be_read_still_finds_the_moved_upload(db_session, data_dir, monkeypatch):
+    await _legacy_tables(db_session)
+    _make_3mf(data_dir / "virtual_printer" / "uploads" / "1" / "a.3mf")
+    await _pending(db_session, "/old/virtual_printer/uploads/1/a.3mf")
+    real_is_file = Path.is_file
+
+    def refuse(path):
+        if path.parts[:2] == ("/", "old"):
+            raise PermissionError(13, "Permission denied", str(path))
+        return real_is_file(path)
+
+    monkeypatch.setattr(Path, "is_file", refuse)
+
+    await remove_virtual_printer_data(db_session)
+
+    assert len(await _archives(db_session)) == 1
+
+
+async def test_interrupted_folder_removal_is_finished_at_the_next_start(db_session, data_dir, monkeypatch):
+    await _legacy_tables(db_session)
+
+    def killed():
+        raise KeyboardInterrupt
+
+    with monkeypatch.context() as patched:
+        patched.setattr("backend.app.services.virtual_printer_removal._remove_data_folder", killed)
+        with pytest.raises(KeyboardInterrupt):
+            await remove_virtual_printer_data(db_session)
+    await db_session.rollback()
+
+    await remove_virtual_printer_data(db_session)
+
+    assert not (data_dir / "virtual_printer").exists()
