@@ -24,6 +24,11 @@ logger = logging.getLogger(__name__)
 _NAME_SOURCE_KEY = "virtual_printer_archive_name_source"
 
 
+_PENDING_UPLOADS_DDL = (
+    "CREATE TABLE pending_uploads (id INTEGER PRIMARY KEY, filename VARCHAR(255), file_path VARCHAR(500),"
+    " status VARCHAR(20), tags TEXT, notes TEXT, project_id INTEGER)"
+)
+
 # The parts of the removed table the migration reads, for a database that no longer has a model for it.
 _pending_uploads = Table(
     "pending_uploads",
@@ -48,11 +53,20 @@ async def export_pending_uploads(source: AsyncConnection, target: sqlite3.Connec
     columns = _pending_uploads.columns.keys()
     result = await source.execute(text("SELECT * FROM pending_uploads WHERE status = 'pending'"))
     rows = [tuple(row.get(name) for name in columns) for row in result.mappings()]
-    target.execute(
-        "CREATE TABLE pending_uploads (id INTEGER PRIMARY KEY, filename VARCHAR(255), file_path VARCHAR(500),"
-        " status VARCHAR(20), tags TEXT, notes TEXT, project_id INTEGER)"
-    )
+    target.execute(_PENDING_UPLOADS_DDL)
     target.executemany("INSERT INTO pending_uploads VALUES (?, ?, ?, ?, ?, ?, ?)", rows)
+
+
+def _has_pending_uploads(source: sqlite3.Connection) -> bool:
+    return bool(source.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='pending_uploads'").fetchone())
+
+
+def _pending_rows(source: sqlite3.Connection) -> list[dict]:
+    """The uploads still awaiting review in a SQLite database that has the table."""
+    cursor = source.execute("SELECT * FROM pending_uploads WHERE status = 'pending'")
+    names = [column[0] for column in cursor.description]
+    wanted = set(_pending_uploads.columns.keys())
+    return [{name: value for name, value in zip(names, row, strict=True) if name in wanted} for row in cursor]
 
 
 async def copy_pending_uploads(source: sqlite3.Connection, target: AsyncConnection) -> None:
@@ -61,15 +75,27 @@ async def copy_pending_uploads(source: sqlite3.Connection, target: AsyncConnecti
     The import only copies tables that still have a model, so without this an older
     backup's uploads would never reach ``remove_virtual_printer_data``.
     """
-    if not source.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='pending_uploads'").fetchone():
+    if not _has_pending_uploads(source):
         return
-    cursor = source.execute("SELECT * FROM pending_uploads WHERE status = 'pending'")
-    names = [column[0] for column in cursor.description]
-    wanted = set(_pending_uploads.columns.keys())
-    rows = [{name: value for name, value in zip(names, row, strict=True) if name in wanted} for row in cursor]
+    rows = _pending_rows(source)
     await target.run_sync(_pending_uploads.create, checkfirst=True)
     if rows:
         await target.execute(_pending_uploads.insert(), rows)
+
+
+def carry_pending_uploads(source: sqlite3.Connection, target: sqlite3.Connection) -> None:
+    """Carry pending uploads into a database rebuilt by ``scripts/rebuild_database.py``.
+
+    The table is created even when there are none, so the next start still removes
+    the virtual printer's settings and data folder.
+    """
+    rows = _pending_rows(source) if _has_pending_uploads(source) else []
+    target.execute(_PENDING_UPLOADS_DDL)
+    columns = _pending_uploads.columns.keys()
+    target.executemany(
+        "INSERT INTO pending_uploads VALUES (?, ?, ?, ?, ?, ?, ?)",
+        [tuple(row.get(name) for name in columns) for row in rows],
+    )
 
 
 def _upload_path(stored_path: str) -> Path:

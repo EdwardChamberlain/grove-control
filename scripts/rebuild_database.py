@@ -326,6 +326,11 @@ def _copy_compatible_data(source_path: Path, destination_path: Path) -> CopyResu
                     )
                     row_count += len(rows)
                 copied_counts[table] = row_count
+            if source_tables & {"virtual_printers", "pending_uploads"}:
+                # Leave the app's upgrade to archive these and remove the virtual printer (#512).
+                from backend.app.services.virtual_printer_removal import carry_pending_uploads
+
+                carry_pending_uploads(source, destination)
             destination.commit()
         except Exception:
             destination.rollback()

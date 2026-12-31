@@ -117,6 +117,16 @@ describe('SettingsPage settings search', () => {
     expect(await screen.findByText('No matching settings.')).toBeInTheDocument();
   });
 
+  it('names the tab each matching setting is on', async () => {
+    useSettings();
+    const user = userEvent.setup();
+    render(<SettingsPage />);
+    await waitFor(() => expect(screen.getByText('Date Format')).toBeInTheDocument());
+
+    await user.type(screen.getByPlaceholderText('Search settings…'), 'spaghetti');
+    expect(await screen.findByRole('button', { name: 'Failure Detection Failure Detection' })).toBeInTheDocument();
+  });
+
   it('jumps to the tab that holds a matching setting and clears the search', async () => {
     // The jump scrolls the card into view, which jsdom does not implement.
     Element.prototype.scrollIntoView = vi.fn();

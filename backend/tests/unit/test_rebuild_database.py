@@ -94,18 +94,24 @@ def test_export_source_tables_preserves_bambuddy_only_data(tmp_path):
     assert json.loads(export.read_text())["tables"]["pipeline_runs"]["rows"] == [{"id": 7, "name": "legacy pipeline"}]
 
 
-@pytest.mark.parametrize("table", ["virtual_printers", "pending_uploads"])
-def test_copy_compatible_data_exports_removed_virtual_printer_tables(tmp_path, table):
+def test_copy_compatible_data_carries_pending_uploads_for_the_upgrade(tmp_path):
     source = tmp_path / "source.db"
     destination = tmp_path / "destination.db"
     _create_database(source, include_legacy_column=True, include_fts_row=False, source=True)
     _create_database(destination, include_legacy_column=False, include_fts_row=False, source=False)
     with sqlite3.connect(source) as connection:
-        connection.execute(f"CREATE TABLE {table} (id INTEGER PRIMARY KEY)")
+        connection.execute("CREATE TABLE virtual_printers (id INTEGER PRIMARY KEY)")
+        connection.execute(
+            "CREATE TABLE pending_uploads (id INTEGER PRIMARY KEY, filename TEXT, file_path TEXT, status TEXT)"
+        )
+        connection.execute("INSERT INTO pending_uploads VALUES (1, 'a.3mf', '/x/a.3mf', 'pending')")
+        connection.execute("INSERT INTO pending_uploads VALUES (2, 'b.3mf', '/x/b.3mf', 'archived')")
 
     result = _copy_compatible_data(source, destination)
 
-    assert table in result.export_tables
+    assert {"virtual_printers", "pending_uploads"} <= result.export_tables
+    with sqlite3.connect(destination) as connection:
+        assert connection.execute("SELECT id, filename FROM pending_uploads").fetchall() == [(1, "a.3mf")]
 
 
 def test_copy_compatible_data_rejects_unknown_source_tables(tmp_path):

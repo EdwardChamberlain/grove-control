@@ -70,7 +70,7 @@ delete it by hand.
 
 If you shared the `virtual_printer/` folder with a native install on the same host, remove that volume from
 `docker-compose.yml` before upgrading unless the native install is finished with it: the upgrade empties the folder.
-Any uploads awaiting review there then stay in your old records until the folder is mounted again.
+Uploads still awaiting review there may not reach History; upload those `.3mf` files in Files afterwards.
 
 Otherwise, once the new version has started and your uploads appear in History, tidy up your install. Do not remove the
 `virtual_printer` volume before then.
