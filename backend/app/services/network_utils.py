@@ -81,8 +81,7 @@ def _get_network_interfaces_psutil() -> list[dict]:
                 }
             )
             # First IPv4 per interface is enough; matches Linux ioctl which
-            # returns only the primary IP (aliases land via get_all_interface_ips
-            # on Linux, which has no Windows analogue worth replicating).
+            # returns only the primary IP.
             break
 
     return interfaces

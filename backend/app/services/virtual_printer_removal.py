@@ -2,7 +2,8 @@
 
 Uploads that were still awaiting review are added to Archives, then the
 virtual printer's tables, settings and data folder are removed. An upload that
-cannot be archived keeps its row and file, and is retried at the next start.
+cannot be archived, including one whose file is missing, keeps its row and is
+retried at the next start.
 """
 
 import logging
@@ -93,31 +94,31 @@ async def _archive_pending_uploads(db: AsyncSession) -> int:
     failed = 0
     for row in [dict(row) for row in rows]:
         source = _upload_path(row["file_path"])
-        if not source.is_file():
-            logger.warning("Pending upload %s has no file on disk; nothing to archive", row["filename"])
-        else:
-            try:
-                archive = await ArchiveService(db).archive_print(
-                    printer_id=None,
-                    source_file=source,
-                    print_data={"status": "archived"},
-                    project_id=row.get("project_id"),
-                    prefer_filename_for_name=name_source == "filename",
-                )
-                if archive is None:
-                    raise RuntimeError("the file could not be copied into the archive")
-                archive.tags = row.get("tags")
-                archive.notes = row.get("notes")
-                logger.info("Archived pending upload %s as archive %s", row["filename"], archive.id)
-            except Exception:
-                await db.rollback()
-                logger.error(
-                    "Could not archive pending upload %s; keeping it and retrying at the next start",
-                    row["filename"],
-                    exc_info=True,
-                )
-                failed += 1
-                continue
+        try:
+            # A missing file may only be unmounted or not yet restored, so its row is kept too.
+            if not source.is_file():
+                raise FileNotFoundError(f"{source} is not there")
+            archive = await ArchiveService(db).archive_print(
+                printer_id=None,
+                source_file=source,
+                print_data={"status": "archived"},
+                project_id=row.get("project_id"),
+                prefer_filename_for_name=name_source == "filename",
+            )
+            if archive is None:
+                raise RuntimeError("the file could not be copied into the archive")
+            archive.tags = row.get("tags")
+            archive.notes = row.get("notes")
+            logger.info("Archived pending upload %s as archive %s", row["filename"], archive.id)
+        except Exception:
+            await db.rollback()
+            logger.error(
+                "Could not archive pending upload %s; keeping it and retrying at the next start",
+                row["filename"],
+                exc_info=True,
+            )
+            failed += 1
+            continue
         await db.execute(text("DELETE FROM pending_uploads WHERE id = :id"), {"id": row["id"]})
         await db.commit()
     return failed
