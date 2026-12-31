@@ -8,9 +8,11 @@ export default {
     bedOnly: "!! 此机型没有腔体加热器。将仅使用热床加热。",
     remaining: '剩余：{{time}}',
     waitingForConfirmation: '等待加热器确认',
-    skip: '跳过腔体预热',
-    skipped: '已跳过腔体预热',
-    skipFailed: '无法跳过腔体预热',
+    waitingForConfirmationShort: '等待加热器',
+    skip: '跳过预热',
+    skipShort: '跳过',
+    skipped: '已跳过预热',
+    skipFailed: '跳过预热失败',
   },
   // Navigation
   nav: {
@@ -411,6 +413,7 @@ export default {
     },
     plateStatus: {
       markCleared: '将打印板标记为已清理',
+      markClearedShort: '清理',
       cleared: '打印板已清理',
       notCleared: '打印板未清理',
       inUse: '打印板使用中',
@@ -1137,9 +1140,9 @@ export default {
   queue: {
     hold: {
       label: '暂停队列',
-      bannerTitle: '队列已暂停。排队任务不会开始。',
-      bannerHint: '已开始的任务会完成。关闭“暂停队列”即可恢复。',
-      bannerHintNoPermission: '已开始的任务会完成。只有有权限的用户可以解除暂停。',
+      onHold: '已暂停',
+      notice: '已暂停。排队任务不会开始。',
+      noticeNoPermission: '已暂停。只有有权限的用户可以解除。',
       noPermission: '您没有暂停队列的权限',
       failed: '无法更改队列暂停状态',
     },
@@ -1176,6 +1179,7 @@ export default {
     moveUp: '上移',
     moveDown: '下移',
     startNow: '立即开始',
+    startShort: '开始',
     printingInProgress: '打印进行中...',
     viewArchive: '查看归档',
     viewInFileManager: '在文件管理器中查看',

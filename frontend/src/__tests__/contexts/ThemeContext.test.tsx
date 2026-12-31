@@ -8,6 +8,7 @@ import { ThemeProvider, useTheme } from '../../contexts/ThemeContext';
 import { AuthProvider } from '../../contexts/AuthContext';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
+import indexHtml from '../../../index.html?raw';
 
 // Helper to create a controllable matchMedia mock for individual tests
 function mockMatchMedia(prefersDark: boolean) {
@@ -172,6 +173,30 @@ describe('ThemeContext', () => {
       act(() => result.current.setMode('dark'));
 
       expect(document.documentElement.classList.contains('dark')).toBe(true);
+    });
+  });
+
+  describe('color-scheme meta tag', () => {
+    it('is declared in index.html, dark like the default theme', () => {
+      const page = new DOMParser().parseFromString(indexHtml, 'text/html');
+      expect(page.querySelector('meta[name="color-scheme"]')?.getAttribute('content')).toBe('only dark');
+    });
+
+    it('opts out of browser recolouring and follows the active theme', () => {
+      mockMatchMedia(false);
+      const meta = document.createElement('meta');
+      meta.name = 'color-scheme';
+      document.head.appendChild(meta);
+
+      const { result } = renderHook(() => useTheme(), { wrapper });
+
+      act(() => result.current.setMode('light'));
+      expect(meta.content).toBe('only light');
+
+      act(() => result.current.setMode('dark'));
+      expect(meta.content).toBe('only dark');
+
+      meta.remove();
     });
   });
 

@@ -85,8 +85,9 @@ html {
   --glow-color: transparent;
 
   /* Native controls follow the active Grove theme rather than the browser's
-     default light appearance. */
-  color-scheme: light;
+     default light appearance. `only` also stops the browser recolouring the
+     page, such as Safari's Adaptive Dark Mode (#508). */
+  color-scheme: only light;
 
   font-family: 'Inter', system-ui, sans-serif;
   line-height: 1.5;
@@ -99,7 +100,7 @@ html {
 
 /* Dark mode base */
 .dark {
-  color-scheme: dark;
+  color-scheme: only dark;
 
   --bg-primary: #1a1a1a;
   --bg-secondary: #2d2d2d;

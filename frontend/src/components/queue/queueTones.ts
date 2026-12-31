@@ -5,6 +5,8 @@ import { parseUTCDate } from '../../utils/date';
 export type QueueTone = {
   /** Gutter label/icon colour. */
   text: string;
+  /** Gutter label/icon colour, where it differs from `text`. */
+  gutterText?: string;
   /** Gutter background + divider. */
   gutter: string;
   /** Card border colour. */
@@ -30,6 +32,7 @@ export type QueueTone = {
 export const QUEUE_TONES = {
   waiting: {
     text: 'text-purple-700 dark:text-purple-300',
+    gutterText: 'text-purple-700 dark:text-white',
     gutter: 'bg-purple-400/20 border-purple-400/40',
     border: 'border-purple-400/45',
     wash: 'bg-purple-400/[0.07]',
@@ -39,6 +42,7 @@ export const QUEUE_TONES = {
   },
   active: {
     text: 'text-green-700 dark:text-green-400',
+    gutterText: 'text-green-700 dark:text-white',
     gutter: 'bg-bambu-green/20 border-bambu-green/45',
     border: 'border-bambu-green/50',
     wash: 'bg-bambu-green/[0.07]',

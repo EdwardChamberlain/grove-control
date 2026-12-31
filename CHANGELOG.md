@@ -4,6 +4,22 @@
 
 - Library: files added to the queue from the library are now numbered after the other unassigned pending jobs, as in
   the print dialog, instead of after the highest position of any job (any printer, finished ones included) (#485).
+- Queue: the webhook queue-add now refuses, with a 400, a file sliced for a printer it cannot run on. Assigning a
+  printer to model-targeted jobs with bulk edit now replaces the model and location target instead of keeping both
+  (#493).
+- Appearance: Safari's Adaptive Dark Mode should no longer recolour Grove, which turned some white text black in the
+  dark theme. No browser setting needs changing (#508).
+- Queue: holding the queue no longer adds a box that pushes the queue down (#504). The switch is now labelled
+  "On hold" in orange, and the "Up next" heading says no queued jobs will start (not on phones). The page no longer
+  says that jobs already started will finish, or to turn off Hold Queue to resume; both still apply.
+- Queue: in the dark theme (on the Print Queue page and the kiosk), the labels and icons on the purple and green job card gutters and the footer button text
+  are now white. "Mark plate as cleared" now fills the end of its card's footer strip like the other footer buttons, still
+  in yellow, and reads "Clear" on phones (#502).
+- Queue: the Start Now and Skip heat soak buttons now fill the end of their job card's footer strip, with a larger
+  touch target that is easier to hit on a touch screen. Skip heat soak is now labelled "Skip soaking"
+  instead of showing only an icon. On phones the buttons read "Start" and "Skip", and the heater wait reads "Waiting
+  for heater"; the "Staged" tag in the strip shows as its hand icon. Both buttons now follow your accent colour, and the
+  messages after skipping use the same "soaking" wording (#365).
 - Queue: the postpone date and time fields now appear directly below the Postpone print toggle, not below the
   location filter (#490).
 - Cancelling a job, holding the queue and other queue changes no longer fail with "database is locked" while a file from the library is uploading to a printer.

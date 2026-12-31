@@ -8,9 +8,11 @@ export default {
     bedOnly: "!! Chauffage de chambre indisponible sur cette machine. Seul le plateau sera utilisé pour chauffer.",
     remaining: 'Restant : {{time}}',
     waitingForConfirmation: 'En attente de la confirmation du chauffage',
-    skip: 'Ignorer le préchauffage de la chambre',
-    skipped: 'Préchauffage de la chambre ignoré',
-    skipFailed: 'Impossible d’ignorer le préchauffage de la chambre',
+    waitingForConfirmationShort: 'Attente chauffe',
+    skip: 'Ignorer la chauffe',
+    skipShort: 'Ignorer',
+    skipped: 'Chauffe ignorée',
+    skipFailed: 'Impossible d’ignorer la chauffe',
   },
   // Navigation
   nav: {
@@ -411,6 +413,7 @@ export default {
     },
     plateStatus: {
       markCleared: 'Marquer le plateau comme dégagé',
+      markClearedShort: 'Dégagé',
       cleared: 'Plateau dégagé',
       notCleared: 'Plateau non dégagé',
       inUse: 'Plateau en cours d\'utilisation',
@@ -1137,9 +1140,9 @@ export default {
   queue: {
     hold: {
       label: 'Suspendre la file',
-      bannerTitle: 'File suspendue. Aucune tâche en attente ne démarrera.',
-      bannerHint: 'Les travaux déjà démarrés se termineront. Désactivez « Suspendre la file » pour reprendre.',
-      bannerHintNoPermission: 'Les travaux déjà démarrés se termineront. Seuls les utilisateurs autorisés peuvent relancer la file.',
+      onHold: 'Suspendue',
+      notice: 'File suspendue. Aucune tâche en attente ne démarrera.',
+      noticeNoPermission: 'File suspendue. Seuls les utilisateurs autorisés peuvent la relancer.',
       noPermission: 'Vous n\'avez pas la permission de suspendre la file',
       failed: 'Impossible de modifier la suspension de la file',
     },
@@ -1176,6 +1179,7 @@ export default {
     moveUp: 'Monter',
     moveDown: 'Descendre',
     startNow: 'Démarrer maintenant',
+    startShort: 'Démarrer',
     printingInProgress: 'Impression en cours...',
     viewArchive: 'Voir l\'archive',
     viewInFileManager: 'Voir dans le gestionnaire',

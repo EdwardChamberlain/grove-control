@@ -65,6 +65,7 @@ import { CompactHistoryRow } from '../components/CompactHistoryRow';
 import { QueueTimelineView } from '../components/QueueTimelineView';
 import { QueueJobLine, QueueOptionIcons } from '../components/queue/QueueJobLine';
 import { QueueSectionHeading } from '../components/queue/QueueSectionHeading';
+import { FooterAction } from '../components/queue/FooterAction';
 import { PlateClearLine } from '../components/queue/PlateClearLine';
 import { needsPlateClear } from '../utils/plateClear';
 import { formatWeight } from '../components/queue/format';
@@ -578,28 +579,24 @@ function SortableQueueItem({
         </>
       )}
       startAction={(
-        <button
-          type="button"
+        <FooterAction
           onClick={onStart}
           disabled={!canUpdate}
           title={!canUpdate ? t('queue.permissions.noStartPrint') : t('queue.actions.startPrint')}
-          className="-my-0.5 inline-flex h-5 items-center gap-1.5 rounded-md border border-bambu-green bg-bambu-green/15 px-2.5 text-xs font-semibold text-green-700 dark:text-green-400 transition-colors hover:bg-bambu-green/25 disabled:cursor-not-allowed disabled:opacity-50"
-        >
-          <Play className="h-3 w-3 fill-current" />
-          {t('queue.startNow')}
-        </button>
+          icon={<Play className="h-3 w-3 fill-current" />}
+          label={t('queue.startNow')}
+          shortLabel={t('queue.startShort')}
+        />
       )}
       skipHeatSoakAction={onSkipHeatSoak ? (
-        <button
-          type="button"
+        <FooterAction
           onClick={onSkipHeatSoak}
           disabled={isSkippingHeatSoak || !canUpdate}
-          aria-label={t('heatSoak.skip')}
           title={!canUpdate ? t('queue.permissions.noStopPrint') : t('heatSoak.skip')}
-          className="-my-0.5 inline-flex h-5 items-center gap-1.5 rounded-md border border-amber-400/40 bg-amber-400/15 px-2 text-amber-800 dark:text-amber-200 transition-colors hover:bg-amber-400/25 disabled:cursor-not-allowed disabled:opacity-50"
-        >
-          <SkipForward className="h-3.5 w-3.5" />
-        </button>
+          icon={<SkipForward className="h-3 w-3" />}
+          label={t('heatSoak.skip')}
+          shortLabel={t('heatSoak.skipShort')}
+        />
       ) : undefined}
     />
   );
@@ -2020,6 +2017,7 @@ export function QueuePage() {
                 testId="queue-section-up-next"
                 label={t('queue.sections.upNext')}
                 count={pendingItems.length}
+                note={queueHold?.held && t(hasPermission('queue:update_all') ? 'queue.hold.notice' : 'queue.hold.noticeNoPermission')}
                 className={`mb-2 sm:mb-3 ${activeItems.length > 0 ? 'mt-4 sm:mt-5' : ''}`}
               />
               <DndContext

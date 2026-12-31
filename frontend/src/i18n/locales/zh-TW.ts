@@ -8,9 +8,11 @@ export default {
     bedOnly: "!! 此機型沒有腔體加熱器。將僅使用熱床加熱。",
     remaining: '剩餘：{{time}}',
     waitingForConfirmation: '等待加熱器確認',
-    skip: '略過腔體預熱',
-    skipped: '已略過腔體預熱',
-    skipFailed: '無法略過腔體預熱',
+    waitingForConfirmationShort: '等待加熱器',
+    skip: '略過預熱',
+    skipShort: '略過',
+    skipped: '已略過預熱',
+    skipFailed: '略過預熱失敗',
   },
   // Navigation
   nav: {
@@ -411,6 +413,7 @@ export default {
     },
     plateStatus: {
       markCleared: '將列印板標記為已清理',
+      markClearedShort: '清理',
       cleared: '列印板已清理',
       notCleared: '列印板未清理',
       inUse: '列印板使用中',
@@ -1137,9 +1140,9 @@ export default {
   queue: {
     hold: {
       label: '暫停佇列',
-      bannerTitle: '佇列已暫停。排隊中的工作不會開始。',
-      bannerHint: '已開始的工作會完成。關閉「暫停佇列」即可恢復。',
-      bannerHintNoPermission: '已開始的工作會完成。只有具權限的使用者可以解除暫停。',
+      onHold: '已暫停',
+      notice: '已暫停。排隊中的工作不會開始。',
+      noticeNoPermission: '已暫停。只有具權限的使用者可以解除。',
       noPermission: '您沒有暫停佇列的權限',
       failed: '無法變更佇列暫停狀態',
     },
@@ -1176,6 +1179,7 @@ export default {
     moveUp: '上移',
     moveDown: '下移',
     startNow: '立即開始',
+    startShort: '開始',
     printingInProgress: '列印進行中...',
     viewArchive: '檢視歸檔',
     viewInFileManager: '在檔案管理器中檢視',

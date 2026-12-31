@@ -8,9 +8,11 @@ export default {
     bedOnly: "!! Aquecedor de câmara indisponível nesta máquina. O aquecimento será feito somente pela mesa.",
     remaining: 'Restante: {{time}}',
     waitingForConfirmation: 'Aguardando confirmação do aquecedor',
-    skip: 'Pular o aquecimento da câmara',
-    skipped: 'Aquecimento da câmara ignorado',
-    skipFailed: 'Não foi possível ignorar o aquecimento da câmara',
+    waitingForConfirmationShort: 'Aguardando calor',
+    skip: 'Pular aquecimento',
+    skipShort: 'Pular',
+    skipped: 'Aquecimento pulado',
+    skipFailed: 'Falha ao pular o aquecimento',
   },
   // Navigation
   nav: {
@@ -411,6 +413,7 @@ export default {
     },
     plateStatus: {
       markCleared: 'Marcar placa como liberada',
+      markClearedShort: 'Liberada',
       cleared: 'Placa liberada',
       notCleared: 'Placa não liberada',
       inUse: 'Placa em uso',
@@ -1137,9 +1140,9 @@ export default {
   queue: {
     hold: {
       label: 'Reter fila',
-      bannerTitle: 'Fila retida. Nenhum trabalho na fila será iniciado.',
-      bannerHint: 'Os trabalhos já iniciados serão concluídos. Desative “Reter fila” para retomar.',
-      bannerHintNoPermission: 'Os trabalhos já iniciados serão concluídos. Somente usuários com permissão podem liberar a fila.',
+      onHold: 'Retida',
+      notice: 'Fila retida. Nenhum trabalho na fila será iniciado.',
+      noticeNoPermission: 'Fila retida. Somente usuários com permissão podem liberá-la.',
       noPermission: 'Você não tem permissão para reter a fila',
       failed: 'Não foi possível alterar a retenção da fila',
     },
@@ -1176,6 +1179,7 @@ export default {
     moveUp: 'Mover para Cima',
     moveDown: 'Mover para Baixo',
     startNow: 'Iniciar Agora',
+    startShort: 'Iniciar',
     printingInProgress: 'Impressão em andamento...',
     viewArchive: 'Ver Arquivo',
     viewInFileManager: 'Ver no Gerenciador de Arquivos',
