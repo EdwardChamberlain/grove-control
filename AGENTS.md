@@ -90,9 +90,24 @@ description in the PR title instead.
 
 ## Pull requests
 
-- Open PRs as regular PRs, never as drafts, even if a tool or environment
-  defaults to draft. See
+Every change follows the same order: issue → draft PR → independent review →
+fix the findings → mark the PR ready → maintainer review and merge.
+
+- **The agent** raises the issue (if there is none), implements the solution,
+  opens the draft PR, gets the independent review, fixes its findings and marks
+  the PR ready.
+- **The maintainer** reviews the ready PR and merges it.
+- Open every PR as a draft. This replaces the "not a draft" rule for human
+  contributors in
   [Opening the Pull Request](CONTRIBUTING.md#opening-the-pull-request).
+- Mark the PR ready when you believe it is ready for human review: the work in
+  the issue is complete, the posted [review](#code-review) covers every change
+  and its findings are dealt with, any review comments from people are
+  addressed, CI is green and there are no conflicts with `dev`.
+- A ready PR should expect to be merged if the maintainer is satisfied with it,
+  so do not leave known work outstanding. If it stops being ready (more changes
+  are needed, CI fails or it conflicts with `dev`), convert it back to draft
+  before you do anything else.
 - Approve or merge a PR only when the user has explicitly asked you to do so for
   that PR. Consent for one PR does not carry over to the next.
 
@@ -103,7 +118,7 @@ rather than what is there. Have an independent subagent do a first-pass review
 before a human steps in. A single reviewer and a single pass is enough; this is
 the start of the review process, not the end of it.
 
-- **When:** push your branch, have it reviewed, then open the PR and post the
+- **When:** push your branch, open the draft PR, have it reviewed and post the
   review on it. Review again whenever you push a commit after the last reviewed
   one. A merge of the base branch that Git completed on its own does not count;
   one with hand-resolved conflicts or other edits does
@@ -137,10 +152,9 @@ the start of the review process, not the end of it.
   instead of ruling on them, and does not guess at intent the issue leaves
   unstated. If the issue is too vague to judge scope, that is itself a question
   for a human.
-- **Post the review on GitHub.** The subagent is read-only, so once the PR is
-  open, post its review verbatim as a PR comment, headed "Automated first-pass
-  review (independent subagent), commit `<sha>`" and followed by any
-  attribution footer your instructions require. Do not summarise it or leave
+- **Post the review on GitHub.** The subagent is read-only, so post its
+  review verbatim as a PR comment, headed "Automated first-pass review
+  (independent subagent), commit `<sha>`" and followed by any attribution footer your instructions require. Do not summarise it or leave
   findings out. Post each re-review as a new comment. This is the evidence that the
   review happened and is how it is traced.
 - **Act on the findings.** Verify each one before acting on it. Fix what is
@@ -162,9 +176,9 @@ The items agents most often miss:
   user-visible change ([Changelog](CONTRIBUTING.md#changelog)).
 - **User-facing strings:** add each new string to every locale file, never
   hardcode visible text ([i18n](CONTRIBUTING.md#internationalization-i18n)).
-- **Independent review:** before you open the PR, have a subagent review the
-  pushed branch, then post the review on the PR (see
-  [Code review](#code-review)).
+- **Independent review:** once the draft PR is open, have a subagent review the
+  pushed branch, post the review on the PR and fix the findings before you take
+  it out of draft (see [Code review](#code-review)).
 
 ## When to stop and ask
 

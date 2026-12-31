@@ -218,10 +218,13 @@ describe('QueuePage', () => {
         within(screen.getByTestId('queue-section-up-next')).getByText('On hold. No queued jobs will start.'),
       ).toBeInTheDocument();
       expect(held).toBe(true);
+      // Named by what it now shows, for voice control.
+      expect(holdSwitch).toHaveAccessibleName('On hold');
 
       await user.click(holdSwitch);
       await waitFor(() => expect(screen.queryByText(/On hold/)).not.toBeInTheDocument());
       expect(held).toBe(false);
+      expect(holdSwitch).toHaveAccessibleName('Hold Queue');
     });
 
     it('does not offer the switch while the hold state is unknown', async () => {
@@ -261,7 +264,7 @@ describe('QueuePage', () => {
       // Said beside Up next, so it does not depend on a hover tooltip.
       const heading = await screen.findByTestId('queue-section-up-next');
       expect(await within(heading).findByText('On hold. Only users with permission can release it.')).toBeInTheDocument();
-      expect(screen.getByRole('switch', { name: 'Hold Queue' })).toBeDisabled();
+      expect(screen.getByRole('switch', { name: 'On hold' })).toBeDisabled();
     });
 
     it('keeps Add Job in the queue summary bar and opens direct upload', async () => {
