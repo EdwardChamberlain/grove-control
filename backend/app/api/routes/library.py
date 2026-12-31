@@ -24,6 +24,7 @@ from backend.app.api.routes.cloud import resolve_api_key_cloud_owner
 from backend.app.core import database
 from backend.app.core.auth import (
     RequireCameraStreamTokenIfAuthEnabled,
+    optional_api_key_owner,
     require_ownership_permission,
     require_permission_if_auth_enabled,
     resolve_api_key_owner,
@@ -2637,7 +2638,8 @@ def is_sliced_file(filename: str) -> bool:
 async def add_files_to_queue(
     request: AddToQueueRequest,
     db: AsyncSession = Depends(get_db),
-    _: User | None = Depends(require_permission_if_auth_enabled(Permission.QUEUE_CREATE)),
+    current_user: User | None = Depends(require_permission_if_auth_enabled(Permission.QUEUE_CREATE)),
+    api_key_owner: User | None = Depends(optional_api_key_owner),
 ):
     """Add library files to the print queue.
 
@@ -2645,6 +2647,7 @@ async def add_files_to_queue(
     The archive will be created automatically when the print starts.
     """
     errors: list[AddToQueueError] = []
+    creator = current_user or api_key_owner
 
     # Get all requested files
     result = await db.execute(LibraryFile.active().where(LibraryFile.id.in_(request.file_ids)))
@@ -2683,7 +2686,8 @@ async def add_files_to_queue(
 
             # The queue item references the library file; the archive is created at print start.
             queueable.append(lib_file)
-            jobs.append(QueueJob(source_path=file_path, values={"library_file_id": file_id}))
+            values = {"library_file_id": file_id, "created_by_id": creator.id if creator else None}
+            jobs.append(QueueJob(source_path=file_path, values=values))
 
         except Exception as e:
             logger.exception("Error adding file %s to queue", file_id)

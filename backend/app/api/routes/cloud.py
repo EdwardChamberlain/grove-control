@@ -17,10 +17,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.app.core.auth import (
     RequirePermissionIfAuthEnabled,
-    _user_from_api_key,
     _validate_api_key,
     require_permission_if_auth_enabled,
     security,
+    user_from_api_key,
 )
 from backend.app.core.database import async_session, get_db
 from backend.app.core.permissions import Permission
@@ -97,7 +97,7 @@ async def _cloud_api_key_gate(
     # All fences passed. Stash the owner so cloud routes can resolve their
     # caller User without going through the auth gate (which intentionally
     # returns None for API keys to keep #1182 surface-bounded to /cloud/*).
-    request.state.api_key_owner = await _user_from_api_key(db, api_key)
+    request.state.api_key_owner = await user_from_api_key(db, api_key)
 
 
 def cloud_caller(*permissions: Permission):
@@ -160,7 +160,7 @@ async def resolve_api_key_cloud_owner(
     api_key = await _validate_api_key(db, api_key_value)
     if api_key is None or api_key.user_id is None or not api_key.can_access_cloud:
         return None
-    return await _user_from_api_key(db, api_key)
+    return await user_from_api_key(db, api_key)
 
 
 router = APIRouter(prefix="/cloud", tags=["cloud"], dependencies=[Depends(_cloud_api_key_gate)])

@@ -48,7 +48,6 @@ from backend.app.services.filament_requirements import (
     extract_filament_requirements,
     overrides_for_plate,
 )
-from backend.app.services.notification_service import notification_service
 from backend.app.services.queue_add import QueueJob, enqueue_items
 from backend.app.services.queue_hold import is_queue_held, set_queue_held
 from backend.app.services.queue_waiting import waiting_reason_needs_action
@@ -747,27 +746,6 @@ async def add_to_queue(
     # Validate quantity
     quantity = max(1, data.quantity)
 
-    # Resolve print_time_seconds (cache on item at creation)
-    cached_print_time = None
-    if archive:
-        cached_print_time = archive.print_time_seconds
-        if data.plate_id:
-            archive_path = settings.base_dir / archive.file_path
-            if archive_path.exists():
-                plate_time = _extract_print_time_from_3mf(archive_path, data.plate_id)
-                if plate_time is not None:
-                    cached_print_time = plate_time
-    elif library_file:
-        if library_file.file_metadata:
-            cached_print_time = library_file.file_metadata.get("print_time_seconds")
-        if data.plate_id:
-            lib_path = Path(library_file.file_path)
-            library_file_path = lib_path if lib_path.is_absolute() else settings.base_dir / library_file.file_path
-            if library_file_path.exists():
-                plate_time = _extract_print_time_from_3mf(library_file_path, data.plate_id)
-                if plate_time is not None:
-                    cached_print_time = plate_time
-
     # Validate project exists before insert so a bogus ID yields 404, not an FK-constraint 500
     if data.project_id is not None:
         project_result = await db.execute(select(Project).where(Project.id == data.project_id))
@@ -778,12 +756,6 @@ async def add_to_queue(
         _variant_values(spec, library_file, model, position)
         for position, (spec, library_file, model) in enumerate(variant_specs)
     ]
-    if variant_values:
-        # The Timeline needs an estimate before any printer is known, so the row
-        # carries the shortest candidate's estimate. Resolution replaces it with the one
-        # that actually runs.
-        estimates = [v["print_time_seconds"] for v in variant_values if v["print_time_seconds"]]
-        cached_print_time = min(estimates) if estimates else None
 
     job = QueueJob(
         source_path=file_path,
@@ -817,7 +789,6 @@ async def add_to_queue(
             "gcode_injection": data.gcode_injection,
             "project_id": data.project_id,
             "created_by_id": actor.id if actor else None,
-            "print_time_seconds": cached_print_time,
         },
     )
     try:
@@ -855,44 +826,6 @@ async def add_to_queue(
     target_desc = data.printer_id or (f"model {target_model_norm}" if target_model_norm else "unassigned")
     qty_desc = f" (×{quantity})" if quantity > 1 else ""
     logger.info("Added %s to queue for %s%s", source_name, target_desc, qty_desc)
-
-    # MQTT relay - publish queue job added
-    try:
-        from backend.app.services.mqtt_relay import mqtt_relay
-
-        await mqtt_relay.on_queue_job_added(
-            job_id=item.id,
-            filename=item.archive.filename if item.archive else "",
-            printer_id=item.printer_id,
-            printer_name=item.printer.name if item.printer else None,
-        )
-    except Exception:
-        pass  # Don't fail queue add if MQTT fails
-
-    # Send notification for job added
-    try:
-        job_name = (
-            item.archive.filename
-            if item.archive
-            else item.library_file.filename
-            if item.library_file
-            else f"Job #{item.id}"
-        )
-        job_name = job_name.replace(".gcode.3mf", "").replace(".3mf", "")
-        if quantity > 1:
-            job_name = f"{job_name} ×{quantity}"
-        target = (
-            item.printer.name if item.printer else (f"Any {item.target_model}" if target_model_norm else "Unassigned")
-        )
-        await notification_service.on_queue_job_added(
-            job_name=job_name,
-            target=target,
-            db=db,
-            printer_id=item.printer_id,
-            printer_name=item.printer.name if item.printer else None,
-        )
-    except Exception:
-        pass  # Don't fail queue add if notification fails
 
     return PrintQueueItemCreateResponse(
         **_enrich_response(item).model_dump(),

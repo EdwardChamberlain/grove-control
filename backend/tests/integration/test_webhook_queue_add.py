@@ -74,6 +74,33 @@ async def test_webhook_queue_defaults_both_slot_checks_on(async_client: AsyncCli
 
 @pytest.mark.asyncio
 @pytest.mark.integration
+async def test_webhook_queue_records_the_api_key_owner(async_client: AsyncClient, db_session, webhook_queue_setup):
+    from sqlalchemy import update
+
+    from backend.app.models.api_key import APIKey
+    from backend.app.models.print_queue import PrintQueueItem
+    from backend.app.models.user import User
+
+    api_key, printer, archive = webhook_queue_setup
+    owner = User(username="webhook-owner", password_hash="x")
+    db_session.add(owner)
+    await db_session.commit()
+    await db_session.execute(update(APIKey).values(user_id=owner.id))
+    await db_session.commit()
+
+    response = await async_client.post(
+        "/api/v1/webhook/queue/add",
+        headers={"X-API-Key": api_key},
+        json={"printer_id": printer.id, "archive_id": archive.id},
+    )
+
+    assert response.status_code == 200, response.text
+    item = await db_session.get(PrintQueueItem, response.json()["id"], populate_existing=True)
+    assert item.created_by_id == owner.id
+
+
+@pytest.mark.asyncio
+@pytest.mark.integration
 @pytest.mark.parametrize(
     ("field", "value", "replacement"),
     [
