@@ -65,29 +65,12 @@ import { CompactHistoryRow } from '../components/CompactHistoryRow';
 import { QueueTimelineView } from '../components/QueueTimelineView';
 import { QueueJobLine, QueueOptionIcons } from '../components/queue/QueueJobLine';
 import { QueueSectionHeading } from '../components/queue/QueueSectionHeading';
+import { FooterAction } from '../components/queue/FooterAction';
 import { PlateClearLine } from '../components/queue/PlateClearLine';
 import { needsPlateClear } from '../utils/plateClear';
 import { formatWeight } from '../components/queue/format';
 import { jobProgressFromStatus, pauseReasonKeyFor, resolveQueueTone } from '../components/queue/queueTones';
 import { ToolbarDropdown, ReactSelect, toolbarIconButtonClass } from '../components/ToolbarControls';
-
-// A button that fills the end of a job card's footer strip. The strip is shorter than a comfortable touch target and
-// the card clips whatever hangs below it, so the hit area (the ::before) reaches upwards: 34px, which stays clear of
-// the row's own buttons. Both actions start the print moving, so both take the accent colour; the text is the accent
-// darkened or lightened far enough to read on its tint with every accent choice.
-const FOOTER_ACTION =
-  'relative flex flex-none items-center justify-center gap-1.5 border-l border-bambu-green bg-bambu-green/25 px-4 text-xs font-semibold text-[color-mix(in_srgb,var(--accent)_55%,black)] hover:bg-bambu-green/35 dark:text-[color-mix(in_srgb,var(--accent)_40%,white)] transition-colors before:absolute before:inset-x-0 before:bottom-0 before:h-[max(100%,34px)] focus-visible:outline-2 focus-visible:-outline-offset-2 disabled:cursor-not-allowed disabled:opacity-50';
-
-// Phones get the short label so the strip's own text keeps room to stay on one line. Dropped 1px, like the strip's
-// alert lines, so the glyphs sit level with the middle of the icon.
-function FooterActionLabel({ full, short }: { full: string; short: string }) {
-  return (
-    <span className="translate-y-px">
-      <span className="sm:hidden">{short}</span>
-      <span className="hidden sm:inline">{full}</span>
-    </span>
-  );
-}
 
 /** The square cancel/stop button at the right of a queue card. */
 function QueueActionButton({
@@ -596,30 +579,24 @@ function SortableQueueItem({
         </>
       )}
       startAction={(
-        <button
-          type="button"
+        <FooterAction
           onClick={onStart}
           disabled={!canUpdate}
-          aria-label={t('queue.startNow')}
           title={!canUpdate ? t('queue.permissions.noStartPrint') : t('queue.actions.startPrint')}
-          className={FOOTER_ACTION}
-        >
-          <Play className="h-3 w-3 fill-current" />
-          <FooterActionLabel full={t('queue.startNow')} short={t('queue.startShort')} />
-        </button>
+          icon={<Play className="h-3 w-3 fill-current" />}
+          label={t('queue.startNow')}
+          shortLabel={t('queue.startShort')}
+        />
       )}
       skipHeatSoakAction={onSkipHeatSoak ? (
-        <button
-          type="button"
+        <FooterAction
           onClick={onSkipHeatSoak}
           disabled={isSkippingHeatSoak || !canUpdate}
-          aria-label={t('heatSoak.skip')}
           title={!canUpdate ? t('queue.permissions.noStopPrint') : t('heatSoak.skip')}
-          className={FOOTER_ACTION}
-        >
-          <SkipForward className="h-3 w-3" />
-          <FooterActionLabel full={t('heatSoak.skip')} short={t('heatSoak.skipShort')} />
-        </button>
+          icon={<SkipForward className="h-3 w-3" />}
+          label={t('heatSoak.skip')}
+          shortLabel={t('heatSoak.skipShort')}
+        />
       ) : undefined}
     />
   );

@@ -388,6 +388,7 @@ export default {
     },
     plateStatus: {
       markCleared: '플레이트 비움으로 표시',
+      markClearedShort: '비움',
       cleared: '플레이트 비워짐',
       notCleared: '플레이트 미비움',
       inUse: '플레이트 사용 중'

@@ -73,6 +73,8 @@ export interface QueueJobLineProps {
   alert?: boolean;
   /** Extra footer strip, laid out in the line's tone. */
   extraFooter?: ReactNode;
+  /** Button filling the end of the extra footer strip. */
+  extraFooterAction?: ReactNode;
   /** Draws the selection ring and thumbnail ring. */
   selected?: boolean;
 
@@ -189,6 +191,7 @@ export function QueueJobLine({
   status,
   alert = false,
   extraFooter,
+  extraFooterAction,
   selected = false,
   rootRef,
   rootStyle,
@@ -297,7 +300,7 @@ export function QueueJobLine({
 
       {/* Status gutter: status icon + label. The Queue page swaps in a drag handle. */}
       <div
-        className={`relative z-10 flex flex-none flex-col items-center justify-center border-r ${k ? 'w-[104px]' : 'w-12 sm:w-[80px]'} ${tone.gutter} ${tone.text}`}
+        className={`relative z-10 flex flex-none flex-col items-center justify-center border-r ${k ? 'w-[104px]' : 'w-12 sm:w-[80px]'} ${tone.gutter} ${tone.gutterText ?? tone.text}`}
         data-no-card-click
       >
         {gutter ?? (
@@ -416,9 +419,13 @@ export function QueueJobLine({
 
         {/* Footer strips: only rendered when there is something to say */}
         {extraFooter && (
-          <div className={`flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t ${footerPad} ${tone.footer}`}>
+          <FooterStrip
+            tone={tone.footer}
+            contentClassName={`flex-wrap gap-x-3 gap-y-1.5 ${footerPad}`}
+            action={extraFooterAction}
+          >
             {extraFooter}
-          </div>
+          </FooterStrip>
         )}
 
         {showStagedFooter && (
