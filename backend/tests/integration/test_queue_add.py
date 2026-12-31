@@ -1,6 +1,7 @@
 """The one way to add jobs to the queue (#485)."""
 
 import ast
+import asyncio
 import json
 import zipfile
 from pathlib import Path
@@ -8,11 +9,12 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from backend.app.models.archive import PrintArchive
 from backend.app.models.library import LibraryFile
 from backend.app.models.print_queue import PrintQueueItem
-from backend.app.services.queue_add import QueueJob, enqueue_items
+from backend.app.services.queue_add import QueueJob, _announce_jobs, enqueue_items
 
 APP_DIR = Path(__file__).resolve().parents[2] / "app"
 
@@ -27,10 +29,18 @@ def queue_events():
         yield broadcast, wake
 
 
+async def _events_sent() -> None:
+    """Wait for the background "job added" events."""
+    await asyncio.gather(*(t for t in asyncio.all_tasks() if t.get_name() == "queue-job-added"))
+
+
 @pytest.fixture
-def added_events():
+def added_events(test_engine):
     """The MQTT message and notification sent for each added job."""
+    sessions = async_sessionmaker(test_engine, class_=AsyncSession, expire_on_commit=False)
     with (
+        patch("backend.app.core.database.async_session", sessions),
+        patch("backend.app.services.queue_add._announce_jobs", _announce_jobs),
         patch("backend.app.services.mqtt_relay.mqtt_relay.on_queue_job_added", new_callable=AsyncMock) as mqtt,
         patch(
             "backend.app.services.notification_service.notification_service.on_queue_job_added",
@@ -171,6 +181,7 @@ async def test_each_job_is_announced_once(db_session, printer_factory, queue_eve
         ],
         printer_id=printer.id,
     )
+    await _events_sent()
 
     assert [(c.kwargs["job_id"], c.kwargs["filename"]) for c in mqtt.await_args_list] == [
         (items[0].id, "benchy.gcode.3mf"),
@@ -190,8 +201,28 @@ async def test_a_failed_event_does_not_fail_the_add(db_session, queue_events, ad
 
     items = await enqueue_items(db_session, [QueueJob(), QueueJob()], printer_id=None)
 
+    await _events_sent()
+
     assert len(items) == 2
     assert notify.await_count == 2
+
+
+@pytest.mark.asyncio
+@pytest.mark.integration
+async def test_adding_does_not_wait_for_the_events(db_session, queue_events, added_events):
+    _, notify = added_events
+    release = asyncio.Event()
+
+    async def slow_provider(**_kwargs):
+        await release.wait()
+
+    notify.side_effect = slow_provider
+
+    items = await asyncio.wait_for(enqueue_items(db_session, [QueueJob()], printer_id=None), timeout=5)
+
+    assert len(items) == 1
+    release.set()
+    await _events_sent()
 
 
 @pytest.mark.asyncio

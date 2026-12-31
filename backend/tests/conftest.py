@@ -211,6 +211,17 @@ async def test_engine(test_database_url):
     await asyncio.sleep(0)
 
 
+@pytest.fixture(autouse=True)
+def queue_job_announcements():
+    """Keep the background "job added" events out of unrelated tests.
+
+    They open their own database session, which would outlive a test's event
+    loop. Tests of the events themselves put the real function back.
+    """
+    with patch("backend.app.services.queue_add._announce_jobs", new_callable=AsyncMock) as announce:
+        yield announce
+
+
 @pytest.fixture
 async def db_session(test_engine) -> AsyncGenerator[AsyncSession, None]:
     """Create a test database session."""
