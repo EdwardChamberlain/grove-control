@@ -237,3 +237,27 @@ async def test_webhook_queue_add_wakes_the_scheduler(async_client: AsyncClient, 
 
     assert response.status_code == 200, response.text
     wake.assert_called_once()
+
+
+@pytest.mark.asyncio
+@pytest.mark.integration
+async def test_webhook_queue_rejects_file_sliced_for_another_printer(
+    async_client: AsyncClient, db_session, webhook_queue_setup
+):
+    from sqlalchemy import select
+
+    from backend.app.models.print_queue import PrintQueueItem
+
+    api_key, printer, archive = webhook_queue_setup
+    archive.sliced_for_model = "A1"
+    await db_session.commit()
+
+    response = await async_client.post(
+        "/api/v1/webhook/queue/add",
+        headers={"X-API-Key": api_key},
+        json={"archive_id": archive.id, "printer_id": printer.id},
+    )
+
+    assert response.status_code == 400
+    assert "sliced for A1" in response.json()["detail"]
+    assert (await db_session.execute(select(PrintQueueItem))).first() is None

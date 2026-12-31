@@ -8,9 +8,11 @@ export default {
     bedOnly: "!! Esta máquina no tiene calefactor de cámara. Solo se utilizará la cama para calentar.",
     remaining: 'Restante: {{time}}',
     waitingForConfirmation: 'Esperando la confirmación del calentador',
-    skip: 'Omitir el calentamiento de la cámara',
-    skipped: 'Calentamiento de cámara omitido',
-    skipFailed: 'No se pudo omitir el calentamiento de la cámara',
+    waitingForConfirmationShort: 'Esperando calor',
+    skip: 'Omitir calentamiento',
+    skipShort: 'Omitir',
+    skipped: 'Calentamiento omitido',
+    skipFailed: 'No se pudo omitir el calentamiento',
   },
   // Navigation
   nav: {
@@ -411,6 +413,7 @@ export default {
     },
     plateStatus: {
       markCleared: 'Marcar cama como despejada',
+      markClearedShort: 'Despejada',
       cleared: 'Cama despejada',
       notCleared: 'Cama no despejada',
       inUse: 'Cama en uso',
@@ -1137,9 +1140,9 @@ export default {
   queue: {
     hold: {
       label: 'Retener cola',
-      bannerTitle: 'Cola retenida. No se iniciará ningún trabajo en cola.',
-      bannerHint: 'Los trabajos ya iniciados terminarán. Desactiva «Retener cola» para reanudar.',
-      bannerHintNoPermission: 'Los trabajos ya iniciados terminarán. Solo los usuarios con permiso pueden liberar la cola.',
+      onHold: 'Retenida',
+      notice: 'Cola retenida. No se iniciará ningún trabajo en cola.',
+      noticeNoPermission: 'Cola retenida. Solo los usuarios con permiso pueden liberarla.',
       noPermission: 'No tienes permiso para retener la cola',
       failed: 'No se pudo cambiar la retención de la cola',
     },
@@ -1176,6 +1179,7 @@ export default {
     moveUp: 'Subir',
     moveDown: 'Bajar',
     startNow: 'Iniciar ahora',
+    startShort: 'Iniciar',
     printingInProgress: 'Impresión en curso...',
     viewArchive: 'Ver archivo',
     viewInFileManager: 'Ver en el gestor de archivos',

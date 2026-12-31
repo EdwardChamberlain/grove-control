@@ -8,9 +8,11 @@ export default {
     bedOnly: "!! この機種にはチャンバーヒーターがありません。ベッドのみで加熱します。",
     remaining: '残り: {{time}}',
     waitingForConfirmation: 'ヒーターの確認を待っています',
-    skip: 'チャンバー予熱をスキップ',
-    skipped: 'チャンバー予熱をスキップしました',
-    skipFailed: 'チャンバー予熱をスキップできませんでした',
+    waitingForConfirmationShort: 'ヒーター待ち',
+    skip: '予熱をスキップ',
+    skipShort: 'スキップ',
+    skipped: '予熱をスキップしました',
+    skipFailed: '予熱をスキップできませんでした',
   },
   // Navigation
   nav: {
@@ -410,6 +412,7 @@ export default {
     },
     plateStatus: {
       markCleared: 'プレートをクリア済みにする',
+      markClearedShort: 'クリア',
       cleared: 'プレートクリア済み',
       notCleared: 'プレート未クリア',
       inUse: 'プレート使用中',
@@ -1136,9 +1139,9 @@ export default {
   queue: {
     hold: {
       label: 'キューを保留',
-      bannerTitle: 'キューは保留中です。待機中のジョブは開始されません。',
-      bannerHint: '開始済みのジョブは完了します。再開するには「キューを保留」をオフにしてください。',
-      bannerHintNoPermission: '開始済みのジョブは完了します。保留を解除できるのは権限のあるユーザーのみです。',
+      onHold: '保留中',
+      notice: '保留中です。待機中のジョブは開始されません。',
+      noticeNoPermission: '保留中です。解除できるのは権限のあるユーザーのみです。',
       noPermission: 'キューを保留する権限がありません',
       failed: 'キューの保留状態を変更できませんでした',
     },
@@ -1175,6 +1178,7 @@ export default {
     moveUp: '上に移動',
     moveDown: '下に移動',
     startNow: '今すぐ開始',
+    startShort: '開始',
     printingInProgress: '印刷中...',
     viewArchive: 'アーカイブを表示',
     viewInFileManager: 'ファイルマネージャーで表示',

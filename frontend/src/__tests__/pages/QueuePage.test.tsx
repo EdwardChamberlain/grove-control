@@ -193,6 +193,9 @@ describe('QueuePage', () => {
       const user = userEvent.setup();
       let held = false;
       server.use(
+        http.get('*/api/v1/queue/', () =>
+          HttpResponse.json([{ id: 1, position: 1, status: 'pending', library_file_id: 1, library_file_name: 'Job 1' }]),
+        ),
         http.get('*/api/v1/queue/hold', () => HttpResponse.json({ held })),
         http.put('*/api/v1/queue/hold', async ({ request }) => {
           held = ((await request.json()) as { held: boolean }).held;
@@ -204,15 +207,20 @@ describe('QueuePage', () => {
       const holdSwitch = await screen.findByRole('switch', { name: 'Hold Queue' });
       await waitFor(() => expect(holdSwitch).toBeEnabled());
       expect(holdSwitch).not.toBeChecked();
-      expect(screen.queryByText(/Queue on hold/)).not.toBeInTheDocument();
+      expect(screen.queryByText(/On hold/)).not.toBeInTheDocument();
 
       await user.click(holdSwitch);
-      expect(await screen.findByText('Queue on hold. No queued jobs will start.')).toBeInTheDocument();
-      expect(screen.getByText(/Turn off Hold Queue to resume/)).toBeInTheDocument();
+      await waitFor(() =>
+        expect(screen.getByTestId('queue-hold-status')).toHaveTextContent('On hold. No queued jobs will start.'),
+      );
+      // Said beside Up next too, once there is a job waiting.
+      expect(
+        within(screen.getByTestId('queue-section-up-next')).getByText('On hold. No queued jobs will start.'),
+      ).toBeInTheDocument();
       expect(held).toBe(true);
 
       await user.click(holdSwitch);
-      await waitFor(() => expect(screen.queryByText(/Queue on hold/)).not.toBeInTheDocument());
+      await waitFor(() => expect(screen.queryByText(/On hold/)).not.toBeInTheDocument());
       expect(held).toBe(false);
     });
 
@@ -242,10 +250,17 @@ describe('QueuePage', () => {
           HttpResponse.json({ id: 7, username: 'operator', is_admin: false, permissions: ['queue:read', 'queue:update_own'] }),
         ),
       );
+      server.use(
+        http.get('*/api/v1/queue/', () =>
+          HttpResponse.json([{ id: 1, position: 1, status: 'pending', library_file_id: 1, library_file_name: 'Job 1' }]),
+        ),
+      );
       localStorage.setItem('auth_token', 'test-token');
       render(<QueuePage />);
 
-      expect(await screen.findByText(/Only users with permission can release the hold/)).toBeInTheDocument();
+      // Said beside Up next, so it does not depend on a hover tooltip.
+      const heading = await screen.findByTestId('queue-section-up-next');
+      expect(await within(heading).findByText('On hold. Only users with permission can release it.')).toBeInTheDocument();
       expect(screen.getByRole('switch', { name: 'Hold Queue' })).toBeDisabled();
     });
 
@@ -379,7 +394,7 @@ describe('QueuePage', () => {
         expect(screen.getByTestId('queue-stat-queued')).toHaveTextContent(/1\s*Queued/);
         expect(screen.getAllByTitle('Stop Print')).toHaveLength(2);
         expect(screen.getByText(/Remaining: 8:\d{2}/)).toBeInTheDocument();
-        expect(screen.getByTitle('Skip heat soak')).toBeInTheDocument();
+        expect(screen.getByTitle('Skip soaking')).toBeInTheDocument();
       });
     });
 
@@ -401,11 +416,11 @@ describe('QueuePage', () => {
 
       render(<QueuePage />);
 
-      const skipButton = await screen.findByTitle('Skip heat soak');
+      const skipButton = await screen.findByTitle('Skip soaking');
       await user.click(skipButton);
 
       await waitFor(() => {
-        expect(screen.getByText('Heat soak skipped')).toBeInTheDocument();
+        expect(screen.getByText('Soaking skipped')).toBeInTheDocument();
       });
     });
 
@@ -1699,6 +1714,14 @@ describe('QueuePage', () => {
       expect(await screen.findByText('ASAP')).toBeInTheDocument();
     });
 
+    it('tags a staged job as staged when a waiting reason takes the gutter label', async () => {
+      only({ manual_start: true, waiting_reason: 'Printer busy' });
+      render(<QueuePage />);
+
+      // The word is in the page at every width; phones only hide it visually. The gutter says Waiting.
+      expect(await screen.findByText('Staged')).toBeInTheDocument();
+    });
+
     it('waits for heater confirmation when the heat soak has not started', async () => {
       only({ status: 'preheating', chamber_heat_soak: true, heat_soak_minutes: 10, preheat_started_at: null });
       render(<QueuePage />);
@@ -1770,7 +1793,7 @@ describe('QueuePage', () => {
       only({ status: 'preheating', chamber_heat_soak: true, heat_soak_minutes: 10, preheat_started_at: new Date().toISOString() });
       render(<QueuePage />);
 
-      const skip = await screen.findByRole('button', { name: 'Skip heat soak' });
+      const skip = await screen.findByRole('button', { name: 'Skip soaking' });
       expect(skip).toBeDisabled();
       expect(skip).toHaveAttribute('title', 'You do not have permission to stop prints');
     });

@@ -676,6 +676,24 @@ async function mockApi(page: Page) {
         && (!queueStatus || item.status === queueStatus)
       ));
       await route.fulfill({ json: filteredQueue });
+    } else if (pathname === '/api/v1/printers/queue-work') {
+      // Every queue fixture is assigned to a printer and still unfinished.
+      await route.fulfill({
+        json: Object.fromEntries(printers.map((printer) => [
+          printer.id,
+          queueItems.some((item) => item.printer_id === printer.id),
+        ])),
+      });
+    } else if (pathname === '/api/v1/obico/printer-status') {
+      await route.fulfill({
+        json: { enabled: false, monitored_printers: null, per_printer: {}, last_error: null },
+      });
+    } else if (pathname.match(/^\/api\/v1\/ha-sensors\/by-printer\/\d+\/readings$/)) {
+      await route.fulfill({ json: [] });
+    } else if (pathname === '/api/v1/scheduled-dryings') {
+      await route.fulfill({ json: [] });
+    } else if (pathname === '/api/v1/users/') {
+      await route.fulfill({ json: [] });
     } else if (pathname === '/api/v1/print-log/') {
       await route.fulfill({ json: printLog });
     } else if (pathname === '/api/v1/maintenance/overview') {
@@ -805,7 +823,7 @@ test('regenerates the README product screenshots', async ({ page }) => {
   await expect(healthCard).toBeVisible();
   await expect(page.getByText('1 printing', { exact: true })).toBeVisible();
   await expect(page.getByText('1 paused', { exact: true })).toBeVisible();
-  await expect(page.getByText('1 available', { exact: true })).toBeVisible();
+  await expect(page.getByText('1 idle', { exact: true })).toBeVisible();
   await expect(page.getByRole('link', { name: '4 Print Queue' })).toBeVisible();
   const healthIndicator = healthCard.getByRole('button', {
     name: 'Machine health: Requires attention',
@@ -830,8 +848,8 @@ test('regenerates the README product screenshots', async ({ page }) => {
     );
   });
   await page.goto('/archives');
-  await expect(page.getByRole('heading', { name: 'Archives', exact: true })).toBeVisible();
-  await page.getByRole('button', { name: 'Print', exact: true }).first().click();
+  await expect(page.getByRole('heading', { name: 'History', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Reprint', exact: true }).first().click();
   await expect(page.getByRole('heading', { name: 'Print', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Any X1C', exact: true }).click();
   await page.getByRole('button', { name: 'Queue options', exact: true }).click();

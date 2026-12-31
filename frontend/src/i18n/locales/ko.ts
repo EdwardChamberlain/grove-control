@@ -8,9 +8,11 @@ export default {
     bedOnly: "!! 이 장비에는 챔버 히터가 없습니다. 베드만 사용하여 가열합니다.",
     remaining: '남은 시간: {{time}}',
     waitingForConfirmation: '히터 확인을 기다리는 중',
-    skip: '챔버 예열 건너뛰기',
-    skipped: '챔버 예열을 건너뛰었습니다',
-    skipFailed: '챔버 예열을 건너뛰지 못했습니다',
+    waitingForConfirmationShort: '히터 대기 중',
+    skip: '예열 건너뛰기',
+    skipShort: '건너뛰기',
+    skipped: '예열을 건너뛰었습니다',
+    skipFailed: '예열을 건너뛰지 못했습니다',
   },
   nav: {
     printers: '프린터',
@@ -386,6 +388,7 @@ export default {
     },
     plateStatus: {
       markCleared: '플레이트 비움으로 표시',
+      markClearedShort: '비움',
       cleared: '플레이트 비워짐',
       notCleared: '플레이트 미비움',
       inUse: '플레이트 사용 중'
@@ -1093,9 +1096,9 @@ export default {
   queue: {
     hold: {
       label: '대기열 보류',
-      bannerTitle: '대기열이 보류 중입니다. 대기 중인 작업은 시작되지 않습니다.',
-      bannerHint: '이미 시작된 작업은 완료됩니다. 재개하려면 대기열 보류를 끄세요.',
-      bannerHintNoPermission: '이미 시작된 작업은 완료됩니다. 권한이 있는 사용자만 보류를 해제할 수 있습니다.',
+      onHold: '보류 중',
+      notice: '보류 중입니다. 대기 중인 작업은 시작되지 않습니다.',
+      noticeNoPermission: '보류 중입니다. 권한이 있는 사용자만 해제할 수 있습니다.',
       noPermission: '대기열을 보류할 권한이 없습니다',
       failed: '대기열 보류 상태를 변경할 수 없습니다',
     },
@@ -1122,6 +1125,7 @@ export default {
     moveUp: '위로 이동',
     moveDown: '아래로 이동',
     startNow: '지금 시작',
+    startShort: '시작',
     printingInProgress: '인쇄 중...',
     viewArchive: '아카이브 보기',
     viewInFileManager: '파일 관리자에서 보기',

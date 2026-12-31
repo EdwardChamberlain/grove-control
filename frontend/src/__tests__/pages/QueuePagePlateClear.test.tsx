@@ -4,7 +4,7 @@
  */
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { screen, waitFor } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { render } from '../utils';
@@ -77,6 +77,16 @@ describe('QueuePage plate clear', () => {
 
     await waitFor(() => expect(cleared).toEqual([1]));
     await waitFor(() => expect(screen.queryByTestId('plate-clear-1')).not.toBeInTheDocument());
+  });
+
+  it('ends the footer strip with the button, like the other footer actions', async () => {
+    render(<QueuePage />);
+
+    const line = await screen.findByTestId('plate-clear-1');
+    const button = within(line).getByRole('button', { name: 'Mark plate as cleared' });
+    expect(button.parentElement).toBe(within(line).getByTestId('queue-footer-strip'));
+    expect(button).toHaveTextContent('Clear');
+    expect(button).toHaveClass('border-yellow-400');
   });
 
   it('hides the line when plate-clear confirmation is off', async () => {

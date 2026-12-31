@@ -8,9 +8,11 @@ export default {
     bedOnly: "!! Kammerheizung an diesem Gerät nicht verfügbar. Es wird nur über das Druckbett geheizt.",
     remaining: 'Verbleibend: {{time}}',
     waitingForConfirmation: 'Warte auf Bestätigung der Heizung',
-    skip: 'Kammeraufheizung überspringen',
-    skipped: 'Kammeraufheizung übersprungen',
-    skipFailed: 'Kammeraufheizung konnte nicht übersprungen werden',
+    waitingForConfirmationShort: 'Warte auf Heizung',
+    skip: 'Aufheizen überspringen',
+    skipShort: 'Überspringen',
+    skipped: 'Aufheizen übersprungen',
+    skipFailed: 'Aufheizen konnte nicht übersprungen werden',
   },
   // Navigation
   nav: {
@@ -411,6 +413,7 @@ export default {
     },
     plateStatus: {
       markCleared: 'Platte als freigegeben markieren',
+      markClearedShort: 'Freigegeben',
       cleared: 'Platte freigegeben',
       notCleared: 'Platte nicht freigegeben',
       inUse: 'Platte in Benutzung',
@@ -1137,9 +1140,9 @@ export default {
   queue: {
     hold: {
       label: 'Warteschlange anhalten',
-      bannerTitle: 'Warteschlange angehalten. Es starten keine wartenden Aufträge.',
-      bannerHint: 'Bereits gestartete Aufträge werden abgeschlossen. Zum Fortsetzen „Warteschlange anhalten“ ausschalten.',
-      bannerHintNoPermission: 'Bereits gestartete Aufträge werden abgeschlossen. Nur berechtigte Benutzer können die Warteschlange freigeben.',
+      onHold: 'Angehalten',
+      notice: 'Angehalten. Es starten keine wartenden Aufträge.',
+      noticeNoPermission: 'Angehalten. Nur berechtigte Benutzer können die Warteschlange freigeben.',
       noPermission: 'Sie haben keine Berechtigung, die Warteschlange anzuhalten',
       failed: 'Die Warteschlangensperre konnte nicht geändert werden',
     },
@@ -1176,6 +1179,7 @@ export default {
     moveUp: 'Nach oben',
     moveDown: 'Nach unten',
     startNow: 'Jetzt starten',
+    startShort: 'Starten',
     printingInProgress: 'Druck läuft...',
     viewArchive: 'Archiv anzeigen',
     viewInFileManager: 'Im Dateimanager anzeigen',

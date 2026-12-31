@@ -8,9 +8,11 @@ export default {
     bedOnly: "!! Riscaldatore della camera non disponibile su questa macchina. Il riscaldamento utilizzerà solo il piano.",
     remaining: 'Rimanente: {{time}}',
     waitingForConfirmation: 'In attesa della conferma del riscaldamento',
-    skip: 'Salta il preriscaldamento della camera',
-    skipped: 'Preriscaldamento della camera saltato',
-    skipFailed: 'Impossibile saltare il preriscaldamento della camera',
+    waitingForConfirmationShort: 'Attesa riscaldo',
+    skip: 'Salta riscaldamento',
+    skipShort: 'Salta',
+    skipped: 'Riscaldamento saltato',
+    skipFailed: 'Impossibile saltare il riscaldamento',
   },
   // Navigation
   nav: {
@@ -411,6 +413,7 @@ export default {
     },
     plateStatus: {
       markCleared: 'Segna il piatto come liberato',
+      markClearedShort: 'Liberato',
       cleared: 'Piatto libero',
       notCleared: 'Piatto non libero',
       inUse: 'Piatto in uso',
@@ -1137,9 +1140,9 @@ export default {
   queue: {
     hold: {
       label: 'Sospendi coda',
-      bannerTitle: 'Coda sospesa. Nessun lavoro in coda verrà avviato.',
-      bannerHint: 'I lavori già avviati verranno completati. Disattiva «Sospendi coda» per riprendere.',
-      bannerHintNoPermission: 'I lavori già avviati verranno completati. Solo gli utenti autorizzati possono riattivare la coda.',
+      onHold: 'Sospesa',
+      notice: 'Coda sospesa. Nessun lavoro in coda verrà avviato.',
+      noticeNoPermission: 'Coda sospesa. Solo gli utenti autorizzati possono riattivarla.',
       noPermission: 'Non hai il permesso di sospendere la coda',
       failed: 'Impossibile modificare la sospensione della coda',
     },
@@ -1176,6 +1179,7 @@ export default {
     moveUp: 'Sposta su',
     moveDown: 'Sposta giù',
     startNow: 'Avvia ora',
+    startShort: 'Avvia',
     printingInProgress: 'Stampa in corso...',
     viewArchive: 'Vedi archivio',
     viewInFileManager: 'Vedi nel Gestore file',

@@ -8,9 +8,11 @@ export default {
     bedOnly: "!! Bu makinede hazne ısıtıcısı yok. Isıtma yalnızca tabla ile yapılacaktır.",
     remaining: 'Kalan: {{time}}',
     waitingForConfirmation: 'Isıtıcı onayı bekleniyor',
-    skip: 'Hazne ön ısıtmasını atla',
-    skipped: 'Hazne ön ısıtması atlandı',
-    skipFailed: 'Hazne ön ısıtması atlanamadı',
+    waitingForConfirmationShort: 'Isıtıcı bekleniyor',
+    skip: 'Isıtmayı atla',
+    skipShort: 'Atla',
+    skipped: 'Isıtma atlandı',
+    skipFailed: 'Isıtma atlanamadı',
   },
   // Navigasyon
   nav: {
@@ -411,6 +413,7 @@ export default {
     },
     plateStatus: {
       markCleared: 'Plakayı temizlendi olarak işaretle',
+      markClearedShort: 'Temizlendi',
       cleared: 'Plaka Temiz',
       notCleared: 'Plaka Temiz Değil',
       inUse: 'Plaka Kullanımda',
@@ -1137,9 +1140,9 @@ export default {
   queue: {
     hold: {
       label: 'Kuyruğu beklet',
-      bannerTitle: 'Kuyruk bekletiliyor. Sıradaki hiçbir iş başlamayacak.',
-      bannerHint: 'Başlamış işler tamamlanacak. Sürdürmek için “Kuyruğu beklet” seçeneğini kapatın.',
-      bannerHintNoPermission: 'Başlamış işler tamamlanacak. Bekletmeyi yalnızca yetkili kullanıcılar kaldırabilir.',
+      onHold: 'Bekletiliyor',
+      notice: 'Bekletiliyor. Sıradaki hiçbir iş başlamayacak.',
+      noticeNoPermission: 'Bekletiliyor. Yalnızca yetkili kullanıcılar kaldırabilir.',
       noPermission: 'Kuyruğu bekletme izniniz yok',
       failed: 'Kuyruk bekletme durumu değiştirilemedi',
     },
@@ -1176,6 +1179,7 @@ export default {
     moveUp: 'Yukarı Taşı',
     moveDown: 'Aşağı Taşı',
     startNow: 'Şimdi Başlat',
+    startShort: 'Başlat',
     printingInProgress: 'Baskı devam ediyor...',
     viewArchive: 'Arşivi görüntüle',
     viewInFileManager: 'Dosya Yöneticisinde görüntüle',

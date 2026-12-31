@@ -8,9 +8,11 @@ export default {
     bedOnly: "!! Chamber Heater not available on this machine. Heating will be completed using only the bed",
     remaining: 'Remaining: {{time}}',
     waitingForConfirmation: 'Waiting for heater confirmation',
-    skip: 'Skip heat soak',
-    skipped: 'Heat soak skipped',
-    skipFailed: 'Failed to skip heat soak',
+    waitingForConfirmationShort: 'Waiting for heater',
+    skip: 'Skip soaking',
+    skipShort: 'Skip',
+    skipped: 'Soaking skipped',
+    skipFailed: 'Failed to skip soaking',
   },
   // Navigation
   nav: {
@@ -414,6 +416,7 @@ export default {
     },
     plateStatus: {
       markCleared: 'Mark plate as cleared',
+      markClearedShort: 'Clear',
       cleared: 'Plate Clear',
       notCleared: 'Plate not Clear',
       inUse: 'Plate in Use',
@@ -1151,9 +1154,9 @@ export default {
   queue: {
     hold: {
       label: 'Hold Queue',
-      bannerTitle: 'Queue on hold. No queued jobs will start.',
-      bannerHint: 'Jobs already started will finish. Turn off Hold Queue to resume.',
-      bannerHintNoPermission: 'Jobs already started will finish. Only users with permission can release the hold.',
+      onHold: 'On hold',
+      notice: 'On hold. No queued jobs will start.',
+      noticeNoPermission: 'On hold. Only users with permission can release it.',
       noPermission: 'You do not have permission to hold the queue',
       failed: 'Could not change the queue hold',
     },
@@ -1190,6 +1193,7 @@ export default {
     moveUp: 'Move Up',
     moveDown: 'Move Down',
     startNow: 'Start Now',
+    startShort: 'Start',
     printingInProgress: 'Printing in progress...',
     viewArchive: 'View archive',
     viewInFileManager: 'View in File Manager',
