@@ -14,6 +14,8 @@
 - **Breaking:** the Docker image no longer includes the Tailscale CLI or the permission to listen on ports below 1024,
   and the installer's `--redirect-990` option is gone. If `PORT` is below 1024, choose a higher one. See
   [UPDATING.md](UPDATING.md) for the lines to remove from your `docker-compose.yml` (#512).
+- Slicing: the filament preset filled in by default now gets credit for colour only when it matches the model's
+  colour exactly. A close shade no longer counts, so you may sometimes need to pick the preset yourself (#514).
 - Print dialog: the postpone time field no longer cuts off the AM/PM suffix in browsers that show a 12-hour time
   (#499), and on narrow phones the time moves below the date so both can be read in full. The field still follows the
   browser's language rather than the app's time format setting.

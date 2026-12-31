@@ -51,36 +51,6 @@ export function getAmsLabel(amsId: number | string, trayCount: number): string {
 }
 
 /**
- * Check if two colors are visually similar within a threshold.
- * Uses RGB component comparison with configurable tolerance.
- * @param color1 - First hex color
- * @param color2 - Second hex color
- * @param threshold - Maximum difference per RGB component (default: 40)
- */
-export function colorsAreSimilar(
-  color1: string | undefined,
-  color2: string | undefined,
-  threshold = 40
-): boolean {
-  const hex1 = normalizeColorForCompare(color1);
-  const hex2 = normalizeColorForCompare(color2);
-  if (!hex1 || !hex2 || hex1.length < 6 || hex2.length < 6) return false;
-
-  const r1 = parseInt(hex1.substring(0, 2), 16);
-  const g1 = parseInt(hex1.substring(2, 4), 16);
-  const b1 = parseInt(hex1.substring(4, 6), 16);
-  const r2 = parseInt(hex2.substring(0, 2), 16);
-  const g2 = parseInt(hex2.substring(2, 4), 16);
-  const b2 = parseInt(hex2.substring(4, 6), 16);
-
-  return (
-    Math.abs(r1 - r2) <= threshold &&
-    Math.abs(g1 - g2) <= threshold &&
-    Math.abs(b1 - b2) <= threshold
-  );
-}
-
-/**
  * Format slot label for display in the UI.
  * @param amsId - AMS unit ID (0-3 for regular AMS, 128+ for AMS-HT)
  * @param trayId - Tray/slot ID within the AMS unit (0-3)
