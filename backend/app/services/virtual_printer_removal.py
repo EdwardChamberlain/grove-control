@@ -94,23 +94,23 @@ async def _archive_pending_uploads(db: AsyncSession) -> int:
 
     failed = 0
     for row in [dict(row) for row in rows]:
-        source = _upload_path(row["file_path"])
-        # A file gone from a folder that is still there was deleted: the old review
-        # screen could leave such a row behind. There is nothing left to archive.
-        if not source.is_file() and source.parent.is_dir():
-            logger.warning(
-                "Dropping pending upload %s (tags: %s, notes: %s): its file %s was deleted",
-                row["filename"],
-                row.get("tags"),
-                row.get("notes"),
-                source,
-            )
-            await db.execute(text("DELETE FROM pending_uploads WHERE id = :id"), {"id": row["id"]})
-            await db.commit()
-            continue
         try:
-            # A missing folder may only be unmounted or not yet restored, so the row is kept.
+            source = _upload_path(row["file_path"])
             if not source.is_file():
+                # A file gone from a folder that is still there was deleted: the old review
+                # screen could leave such a row behind. A missing folder may only be
+                # unmounted or not yet restored, so that row is kept.
+                if source.parent.is_relative_to(settings.base_dir / "virtual_printer") and source.parent.is_dir():
+                    logger.warning(
+                        "Dropping pending upload %s (tags: %s, notes: %s): its file %s was deleted",
+                        row["filename"],
+                        row.get("tags"),
+                        row.get("notes"),
+                        source,
+                    )
+                    await db.execute(text("DELETE FROM pending_uploads WHERE id = :id"), {"id": row["id"]})
+                    await db.commit()
+                    continue
                 raise FileNotFoundError(f"{source} is not there")
             archive = await ArchiveService(db).archive_print(
                 printer_id=None,
@@ -140,21 +140,23 @@ async def _archive_pending_uploads(db: AsyncSession) -> int:
 
 def _remove_data_folder() -> None:
     folder = settings.base_dir / "virtual_printer"
-    if not folder.is_dir():
+    try:
+        if not folder.is_dir():
+            return
+        # Empty it first: the folder itself may be a Docker mount that cannot be removed.
+        items = list(folder.iterdir())
+    except OSError as e:
+        logger.warning("Could not delete the contents of %s, delete it by hand: %s", folder, e)
         return
-    # Empty it first: the folder itself may be a Docker mount that cannot be removed.
-    for item in folder.iterdir():
-        if item.is_dir() and not item.is_symlink():
-            try:
+    for item in items:
+        try:
+            if item.is_dir() and not item.is_symlink():
                 shutil.rmtree(item)
-            except OSError as e:
-                logger.warning("Could not delete %s, delete it by hand: %s", item, e)
-                shutil.rmtree(item, ignore_errors=True)  # still remove what can be removed
-        else:
-            try:
+            else:
                 item.unlink()
-            except OSError as e:
-                logger.warning("Could not delete %s, delete it by hand: %s", item, e)
+        except OSError as e:
+            logger.warning("Could not delete %s, delete it by hand: %s", item, e)
+            shutil.rmtree(item, ignore_errors=True)  # still remove what can be removed
     try:
         folder.rmdir()
     except OSError as e:

@@ -300,3 +300,41 @@ async def test_file_that_cannot_be_deleted_is_named_in_the_log(db_session, data_
 
     assert "ca.key" in caplog.text
     assert "delete it by hand" in caplog.text
+
+
+async def test_upload_that_cannot_be_read_is_kept_and_does_not_stop_startup(db_session, data_dir, monkeypatch):
+    await _legacy_tables(db_session)
+    await _pending(db_session, data_dir / "virtual_printer" / "uploads" / "1" / "locked.3mf")
+
+    def refuse(path):
+        raise PermissionError(13, "Permission denied", str(path))
+
+    monkeypatch.setattr(Path, "is_file", refuse)
+
+    await remove_virtual_printer_data(db_session)
+
+    assert "pending_uploads" in await _tables(db_session)
+
+
+async def test_missing_path_outside_the_data_folder_is_kept(db_session, data_dir):
+    await _legacy_tables(db_session)
+    # A Windows path restored on Linux is one relative component whose parent is ".".
+    await _pending(db_session, "C:\\grove\\virtual_printer\\uploads\\1\\a.3mf")
+
+    await remove_virtual_printer_data(db_session)
+
+    assert "pending_uploads" in await _tables(db_session)
+
+
+async def test_failed_copy_leaves_no_archive_folder(db_session, data_dir, monkeypatch):
+    await _legacy_tables(db_session)
+    await _pending(db_session, _make_3mf(data_dir / "virtual_printer" / "uploads" / "1" / "a.3mf"))
+
+    def full(source, dest):
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr("backend.app.services.archive._copy_and_fsync", full)
+
+    await remove_virtual_printer_data(db_session)
+
+    assert list((data_dir / "archive" / "unassigned").iterdir()) == []

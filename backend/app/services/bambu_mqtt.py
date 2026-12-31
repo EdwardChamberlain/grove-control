@@ -4053,11 +4053,11 @@ class BambuMQTTClient:
             use_ams: Use AMS for automatic filament changes
             nozzle_offset_cali: Nozzle offset calibration — "off"/"on"/"auto"
                 (dual-nozzle printers only — silently ignored on single-nozzle).
-            nozzle_mapping: Opaque JSON string captured from BambuStudio's
-                project_file for H2C rack-swap (O1C2) (#1780). When non-null
+            nozzle_mapping: Opaque JSON string in BambuStudio's project_file
+                format for H2C rack-swap (O1C2) (#1780). When non-null
                 AND the printer is dual-nozzle, parsed and injected as the
                 `nozzle_mapping` array on the dispatched project_file so the
-                firmware honours the user's slicer pick instead of falling
+                firmware honours the user's nozzle pick instead of falling
                 back to "last matching nozzle" auto-pick. Silently ignored
                 on single-nozzle printers.
             submission_id: Optional scheduler-persisted numeric identity for

@@ -126,6 +126,21 @@ class TestRestore:
         assert (data / "virtual_printer/uploads/1/a.3mf").read_bytes() == b"upload"
         restore_infra["init_db"].assert_awaited_once()
 
+    async def test_partly_restored_uploads_are_not_left_to_look_deleted(
+        self, async_client: AsyncClient, data, restore_infra
+    ):
+        content = _backup_zip(data, {"virtual_printer/uploads/1/a.3mf": b"upload"})
+
+        def fail_part_way(source, dest, **kwargs):
+            (dest / "1").mkdir(parents=True)
+            raise OSError(28, "No space left on device")
+
+        with patch("shutil.copytree", fail_part_way):
+            response = await self._restore(async_client, content)
+
+        assert "virtual_printer" in response.json()["message"]
+        assert not (data / "virtual_printer/uploads").exists()
+
     async def test_replaces_database_data_and_mfa_key(self, async_client: AsyncClient, data, restore_infra):
         content = _backup_zip(
             data, {"archive/new.txt": b"new", "archive/sub/deep.txt": b"deep", ".mfa_encryption_key": b"restored-key"}

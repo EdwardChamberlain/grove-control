@@ -1209,7 +1209,11 @@ class ArchiveService:
         # short-read quirk that silently truncated 3MF archives on some
         # platforms — see _copy_and_fsync and #1032).
         dest_file = archive_dir / source_file.name
-        _copy_and_fsync(source_file, dest_file)
+        try:
+            _copy_and_fsync(source_file, dest_file)
+        except OSError:
+            shutil.rmtree(archive_dir, ignore_errors=True)  # created above; no archive will own it
+            raise
 
         # If we just archived a 3MF, verify the dest is a valid ZIP before
         # going any further. Staying quiet here is how #1032 escaped review —

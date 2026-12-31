@@ -1218,6 +1218,10 @@ async def restore_backup(
                     except OSError as e:
                         logger.warning("Could not restore %s directory: %s", name, e)
                         skipped_dirs.append(name)
+                        if name == "virtual_printer":
+                            # The upgrade reads a file missing from its folder as deleted,
+                            # so a partly copied folder must not stay behind (#512).
+                            shutil.rmtree(dest_dir / "uploads", ignore_errors=True)
 
             # 7. Reset the encryption singleton so the migration that runs
             # inside init_db() picks up the restored key file (if a new one
