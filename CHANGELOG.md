@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Queue: the webhook queue-add now refuses, with a 400, a file sliced for a printer it cannot run on. Assigning a
+  printer to model-targeted jobs with bulk edit now replaces the model and location target instead of keeping both
+  (#493).
 - Appearance: Safari's Adaptive Dark Mode should no longer recolour Grove, which turned some white text black in the
   dark theme. No browser setting needs changing (#508).
 - Queue: holding the queue no longer adds a box that pushes the queue down (#504). The switch is now labelled

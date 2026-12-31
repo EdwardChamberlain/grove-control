@@ -1044,6 +1044,10 @@ async def bulk_update_queue_items(
 
         for field, value in update_data.items():
             setattr(item, field, value)
+        # A printer replaces model targeting; a job cannot have both.
+        if target_printer:
+            item.target_model = None
+            item.target_location = None
         updated_count += 1
 
     await db.commit()
