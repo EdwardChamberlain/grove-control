@@ -63,17 +63,19 @@ print straight from your slicer, connect it to the printer itself.
 
 Take a backup before upgrading. On its first start the new version adds uploads that were still awaiting review to
 History, then deletes the virtual printer's settings and its `virtual_printer/` data folder, including its
-certificates. An upload whose file had already been deleted is dropped and named in the log. If another upload cannot be
-archived (for example, the disk is full or its folder is not mounted), it is kept
+certificates. An upload whose file had already been deleted, for example with its virtual printer, is dropped and named
+in the log. If another upload cannot be archived (for example, the disk is full or `virtual_printer/` is not mounted), it
+is kept
 and retried at the next start; check the log. The log also names any old file it could not delete, so you can
 delete it by hand.
 
-An upload whose folder is gone for good is retried at every start. To drop it, create the empty folder named in the
-log (`virtual_printer/uploads/<number>/`) in your data directory and restart.
+If `virtual_printer/uploads/` is gone for good, its uploads are retried at every start. To drop them, create that empty
+folder in your data directory and restart.
 
 If you shared the `virtual_printer/` folder with a native install on the same host, remove that volume from
 `docker-compose.yml` before upgrading unless the native install is finished with it: the upgrade empties the folder.
-Uploads still awaiting review there may not reach History; upload those `.3mf` files in Files afterwards.
+Uploads still awaiting review there will not reach History, and their records may be dropped; upload those `.3mf` files
+in Files afterwards.
 
 Otherwise, once the new version has started and your uploads appear in History, tidy up your install. Do not remove the
 `virtual_printer` volume before then.

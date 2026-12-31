@@ -1,5 +1,6 @@
 """The upgrade that removes the virtual printer (#512) archives pending uploads, then drops its data."""
 
+import shutil
 import sqlite3
 import zipfile
 from pathlib import Path
@@ -116,9 +117,10 @@ async def test_finds_uploads_after_the_data_directory_moved(db_session, data_dir
     assert archive.print_name == "Embedded title"
 
 
-async def test_upload_whose_folder_is_missing_is_kept_until_it_returns(db_session, data_dir):
+async def test_upload_is_kept_while_the_uploads_folder_is_missing(db_session, data_dir):
     await _legacy_tables(db_session)
     upload = data_dir / "virtual_printer" / "uploads" / "2" / "unmounted.3mf"
+    shutil.rmtree(data_dir / "virtual_printer" / "uploads")  # as when a volume is not mounted
     await _pending(db_session, upload, notes="keep me")
 
     await remove_virtual_printer_data(db_session)
@@ -145,6 +147,17 @@ async def test_upload_deleted_from_its_folder_is_dropped(db_session, data_dir, c
     assert "pending_uploads" not in await _tables(db_session)
     assert not (data_dir / "virtual_printer").exists()
     assert "already handled" in caplog.text
+
+
+async def test_upload_of_a_deleted_virtual_printer_is_dropped(db_session, data_dir):
+    await _legacy_tables(db_session)
+    # Deleting a virtual printer removed its folder under uploads/ and left the row.
+    await _pending(db_session, data_dir / "virtual_printer" / "uploads" / "9" / "gone.3mf")
+
+    await remove_virtual_printer_data(db_session)
+
+    assert "pending_uploads" not in await _tables(db_session)
+    assert not (data_dir / "virtual_printer").exists()
 
 
 @pytest.mark.parametrize("failure", [OSError("disk full"), None])

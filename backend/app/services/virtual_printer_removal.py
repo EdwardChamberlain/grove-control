@@ -2,9 +2,9 @@
 
 Uploads that were still awaiting review are added to Archives, then the
 virtual printer's tables, settings and data folder are removed. An upload whose
-file was deleted from its folder is dropped with a warning. Any other upload that
-cannot be archived, including one whose folder is missing, keeps its row and is
-retried at the next start.
+file was deleted is dropped with a warning. Any other upload that cannot be
+archived, including when the whole uploads folder is missing, keeps its row and
+is retried at the next start.
 """
 
 import logging
@@ -123,10 +123,11 @@ async def _archive_pending_uploads(db: AsyncSession) -> int:
         try:
             source = _upload_path(row["file_path"])
             if not source.is_file():
-                # A file gone from a folder that is still there was deleted: the old review
-                # screen could leave such a row behind. A missing folder may only be
-                # unmounted or not yet restored, so that row is kept.
-                if source.parent.is_relative_to(settings.base_dir / "virtual_printer") and source.parent.is_dir():
+                # A file gone while the uploads folder is still there was deleted: the old app
+                # could remove a file, or a whole virtual printer's folder, and leave the row.
+                # Without the uploads folder it may only be unmounted or not yet restored.
+                uploads = settings.base_dir / "virtual_printer" / "uploads"
+                if source.is_relative_to(uploads) and uploads.is_dir():
                     logger.warning(
                         "Dropping pending upload %s (tags: %s, notes: %s): its file %s was deleted",
                         row["filename"],

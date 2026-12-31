@@ -7,8 +7,8 @@
   `.3mf` file in Files; to print straight from your slicer, connect it to the printer itself.
 - **Breaking:** on upgrade, uploads still awaiting review are added to History, then the virtual printer's settings
   and `virtual_printer/` data folder (certificates and upload cache) are deleted. Take a backup first. An upload that
-  cannot be archived, or whose folder is missing, is kept and retried at the next start. One whose file had already
-  been deleted is dropped and named in the log (#512).
+  cannot be archived, or when the whole uploads folder is missing, is kept and retried at the next start. One whose
+  file had already been deleted is dropped and named in the log (#512).
 - **Breaking:** the `/api/v1/virtual-printers`, `/api/v1/pending-uploads`, `/api/v1/settings/virtual-printer` and
   `/api/v1/settings/network-interfaces` endpoints are gone, as are the `virtual_printer_*` settings fields (#512).
 - **Breaking:** the Docker image no longer includes the Tailscale CLI or the permission to listen on ports below 1024,
