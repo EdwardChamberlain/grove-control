@@ -147,9 +147,9 @@ the start of the review process, not the end of it.
   instead of ruling on them, and does not guess at intent the issue leaves
   unstated. If the issue is too vague to judge scope, that is itself a question
   for a human.
-- **Post the review on GitHub.** The subagent is read-only, so post its review verbatim as a PR comment, headed "Automated first-pass
-  review (independent subagent), commit `<sha>`" and followed by any
-  attribution footer your instructions require. Do not summarise it or leave
+- **Post the review on GitHub.** The subagent is read-only, so post its
+  review verbatim as a PR comment, headed "Automated first-pass review
+  (independent subagent), commit `<sha>`" and followed by any attribution footer your instructions require. Do not summarise it or leave
   findings out. Post each re-review as a new comment. This is the evidence that the
   review happened and is how it is traced.
 - **Act on the findings.** Verify each one before acting on it. Fix what is
