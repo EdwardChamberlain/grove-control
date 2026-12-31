@@ -101,12 +101,12 @@ describe('Paused printer status markers', () => {
     await screen.findAllByText('Paused Pete');
 
     await user.click(screen.getByTestId('select-mode-toggle'));
-    await user.click(await screen.findByRole('button', { name: 'Select by State' }));
+    await user.click(await screen.findByRole('button', { name: 'Select' }));
 
-    // The menu option is the "Paused" button that starts with a coloured dot.
-    await screen.findAllByRole('button', { name: /^Paused/ });
+    // The menu option is the "Paused" item that starts with a coloured dot.
+    await screen.findAllByRole('menuitem', { name: /^Paused/ });
     const option = screen
-      .getAllByRole('button', { name: /^Paused/ })
+      .getAllByRole('menuitem', { name: /^Paused/ })
       .find((button) => button.firstElementChild?.classList.contains('rounded-full'));
     expect(option).toBeDefined();
     expect(option!.firstElementChild).toHaveClass('bg-orange-500');
@@ -125,7 +125,8 @@ describe('Paused list row when selected', () => {
     await waitFor(() => expect(row).toHaveClass('bg-orange-500/10'));
 
     await user.click(screen.getByTestId('select-mode-toggle'));
-    await user.click(await screen.findByRole('button', { name: 'Select All' }));
+    await user.click(await screen.findByRole('button', { name: 'Select' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Select All' }));
 
     await waitFor(() => expect(screen.getByTestId('printer-list-row-1')).toHaveClass('bg-bambu-green/10'));
     expect(screen.getByTestId('printer-list-row-1')).not.toHaveClass('bg-orange-500/10');

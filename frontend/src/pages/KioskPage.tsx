@@ -75,7 +75,7 @@ function kioskLineItem(overrides: Partial<QueueJobLineItem> & Pick<QueueJobLineI
     printer_name: null,
     target_model: null,
     target_location: null,
-    required_filament_types: null,
+    filament_overrides: null,
     archive_id: null,
     library_file_id: null,
     archive_thumbnail: null,
@@ -340,7 +340,7 @@ export function KioskPage() {
                             displayName={row.displayName}
                             printerState={row.printerState}
                             timeFormat={timeFormat}
-                            t={t as unknown as (key: string, options?: Record<string, unknown>) => string}
+                            t={t}
                             progress={row.progress}
                             pauseReasonKey={row.pauseReasonKey}
                             status={row.status}

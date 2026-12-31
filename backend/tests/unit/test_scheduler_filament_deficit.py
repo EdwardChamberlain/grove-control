@@ -73,6 +73,20 @@ async def test_blocks_on_deficit_promotes_to_manual_start(scheduler, db_session,
 
 
 @pytest.mark.asyncio
+async def test_deficit_is_checked_against_the_trays_dispatch_would_assign(scheduler, db_session, queue_item):
+    item = await queue_item()
+    compute = AsyncMock(return_value=[])
+    with (
+        patch("backend.app.services.print_scheduler.compute_deficit_for_queue_item", compute),
+        patch("backend.app.services.print_scheduler.assign_trays", AsyncMock(return_value=([3], None))),
+        patch.object(scheduler, "_item_slots", AsyncMock(return_value=[])),
+    ):
+        await scheduler._block_on_filament_deficit(db_session, item)
+
+    compute.assert_awaited_once_with(db_session, item, mapping=[3])
+
+
+@pytest.mark.asyncio
 async def test_clears_stale_flag_when_deficit_resolves(scheduler, db_session, queue_item):
     """Previously-flagged item whose spool was swapped is unblocked."""
     item = await queue_item(filament_short=True, manual_start=False)

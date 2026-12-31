@@ -350,7 +350,7 @@ def extract_filament_properties_from_3mf(file_path: Path) -> dict[int, dict]:
             if "Metadata/slice_info.config" in zf.namelist():
                 content = zf.read("Metadata/slice_info.config").decode()
                 root = ET.fromstring(content)
-                for f in root.findall(".//filament"):
+                for f in root.findall("./plate/filament"):
                     try:
                         # id is 1-based in slice_info.config
                         fid = int(f.get("id", 0))
@@ -478,7 +478,7 @@ def extract_nozzle_mapping_from_3mf(zf: zipfile.ZipFile) -> dict[int, int] | Non
             if "Metadata/slice_info.config" in zf.namelist():
                 si_content = zf.read("Metadata/slice_info.config").decode()
                 si_root = ET.fromstring(si_content)
-                for filament_elem in si_root.findall(".//filament"):
+                for filament_elem in si_root.findall("./plate/filament"):
                     try:
                         nozzle_mapping[int(filament_elem.get("id"))] = target_extruder
                     except (ValueError, TypeError):
@@ -491,7 +491,7 @@ def extract_nozzle_mapping_from_3mf(zf: zipfile.ZipFile) -> dict[int, int] | Non
         if "Metadata/slice_info.config" in zf.namelist():
             si_content = zf.read("Metadata/slice_info.config").decode()
             si_root = ET.fromstring(si_content)
-            for filament_elem in si_root.findall(".//filament"):
+            for filament_elem in si_root.findall("./plate/filament"):
                 group_id_str = filament_elem.get("group_id")
                 filament_id_str = filament_elem.get("id")
                 if group_id_str is not None and filament_id_str:
@@ -582,7 +582,7 @@ def extract_filament_usage_from_3mf(file_path: Path, plate_id: int | None = None
                         break
             else:
                 # No plate_id specified - extract all filaments
-                for f in root.findall(".//filament"):
+                for f in root.findall("./plate/filament"):
                     filament_id = f.get("id")
                     used_g = f.get("used_g", "0")
                     try:

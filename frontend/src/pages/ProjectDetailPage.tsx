@@ -1,3 +1,4 @@
+import type { TFunction } from 'i18next';
 import { useState, useMemo } from 'react';
 import DOMPurify from 'dompurify';
 import { useParams, useNavigate, Link } from 'react-router-dom';
@@ -61,7 +62,6 @@ function formatFilament(grams: number): string {
   return `${Math.round(grams)}g`;
 }
 
-type TFunction = (key: string, options?: Record<string, unknown>) => string;
 
 function StatusBadge({ status, t }: { status: string; t: TFunction }) {
   const colors = {

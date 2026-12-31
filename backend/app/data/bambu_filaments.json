@@ -1,0 +1,2594 @@
+{
+ "_meta": {
+  "description": "Bambu Lab filament colour names and preset names, trimmed from Bambu Studio.",
+  "upstream": [
+   "Bambu Studio"
+  ],
+  "sources": [
+   {
+    "name": "Bambu Studio",
+    "colours_url": "https://raw.githubusercontent.com/bambulab/BambuStudio/master/resources/profiles/BBL/filament/filaments_color_codes.json",
+    "presets_url": "https://raw.githubusercontent.com/bambulab/BambuStudio/master/resources/profiles/BBL.json and the BBL/filament profiles it lists (setting_id, name)",
+    "profile_pack_version": "02.09.00.89",
+    "colours_sha256": "b051786e40ecd3202c192465112c41fe23364b19d5ff2eeffcca4a2a02beef88",
+    "licence": "AGPL-3.0 (Bambu Studio, https://github.com/bambulab/BambuStudio); Grove Control is AGPL-3.0 too"
+   }
+  ],
+  "source": "https://raw.githubusercontent.com/bambulab/BambuStudio/master/resources/profiles/BBL/filament/filaments_color_codes.json",
+  "presets_source": "https://raw.githubusercontent.com/bambulab/BambuStudio/master/resources/profiles/BBL.json and the BBL/filament profiles it lists (setting_id, name)",
+  "source_sha256": "b051786e40ecd3202c192465112c41fe23364b19d5ff2eeffcca4a2a02beef88",
+  "profile_pack_version": "02.09.00.89",
+  "upstream_commit": null,
+  "retrieved": "2026-12-15",
+  "licence": "AGPL-3.0 (Bambu Studio, https://github.com/bambulab/BambuStudio); Grove Control is AGPL-3.0 too",
+  "trimmed": "English colour names only (other languages and fila_color_code/color_code dropped); fila_color_type mapped to single/gradient/multi; colours upper-cased as RRGGBBAA without '#'; presets limited to Bambu Lab's own ('Bambu ...') with the ID derived from setting_id by majority vote over each preset's profiles",
+  "refresh": "python scripts/update_bambu_filament_data.py"
+ },
+ "presets": {
+  "GFA00": "Bambu PLA Basic",
+  "GFA01": "Bambu PLA Matte",
+  "GFA02": "Bambu PLA Metal",
+  "GFA05": "Bambu PLA Silk",
+  "GFA06": "Bambu PLA Silk+",
+  "GFA07": "Bambu PLA Marble",
+  "GFA08": "Bambu PLA Sparkle",
+  "GFA09": "Bambu PLA Tough",
+  "GFA10": "Bambu PLA Tough+",
+  "GFA11": "Bambu PLA Aero",
+  "GFA12": "Bambu PLA Glow",
+  "GFA13": "Bambu PLA Dynamic",
+  "GFA15": "Bambu PLA Galaxy",
+  "GFA16": "Bambu PLA Wood",
+  "GFA17": "Bambu PLA Translucent",
+  "GFA18": "Bambu PLA Lite",
+  "GFA19": "Bambu PLA Pure",
+  "GFA20": "Bambu PLA Palette",
+  "GFA50": "Bambu PLA-CF",
+  "GFB00": "Bambu ABS",
+  "GFB01": "Bambu ASA",
+  "GFB02": "Bambu ASA-Aero",
+  "GFB50": "Bambu ABS-GF",
+  "GFB51": "Bambu ASA-CF",
+  "GFC00": "Bambu PC",
+  "GFC01": "Bambu PC FR",
+  "GFG00": "Bambu PETG Basic",
+  "GFG01": "Bambu PETG Translucent",
+  "GFG02": "Bambu PETG HF",
+  "GFG03": "Bambu PETG Matte",
+  "GFG50": "Bambu PETG-CF",
+  "GFN03": "Bambu PA-CF",
+  "GFN04": "Bambu PAHT-CF",
+  "GFN05": "Bambu PA6-CF",
+  "GFN06": "Bambu PPA-CF",
+  "GFN08": "Bambu PA6-GF",
+  "GFS00": "Bambu Support W",
+  "GFS01": "Bambu Support G",
+  "GFS02": "Bambu Support For PLA",
+  "GFS03": "Bambu Support For PA/PET",
+  "GFS04": "Bambu PVA",
+  "GFS05": "Bambu Support For PLA/PETG",
+  "GFS06": "Bambu Support for ABS",
+  "GFT01": "Bambu PET-CF",
+  "GFT02": "Bambu PPS-CF",
+  "GFU00": "Bambu TPU 95A HF",
+  "GFU01": "Bambu TPU 95A",
+  "GFU02": "Bambu TPU for AMS",
+  "GFU03": "Bambu TPU 90A",
+  "GFU04": "Bambu TPU 85A",
+  "GFU06": "Bambu TPU 75A(2.85mm)"
+ },
+ "colours": {
+  "GFA00": [
+   {
+    "name": "Arctic Whisper",
+    "type": "gradient",
+    "rgba": [
+     "9CDBD9FF",
+     "FFFFFFFF"
+    ]
+   },
+   {
+    "name": "Bambu Green",
+    "type": "single",
+    "rgba": [
+     "00AE42FF"
+    ]
+   },
+   {
+    "name": "Beige",
+    "type": "single",
+    "rgba": [
+     "F7E6DEFF"
+    ]
+   },
+   {
+    "name": "Black",
+    "type": "single",
+    "rgba": [
+     "000000FF"
+    ]
+   },
+   {
+    "name": "Blue",
+    "type": "single",
+    "rgba": [
+     "0A2989FF"
+    ]
+   },
+   {
+    "name": "Blue Gray",
+    "type": "single",
+    "rgba": [
+     "5B6579FF"
+    ]
+   },
+   {
+    "name": "Blueberry Bubblegum",
+    "type": "gradient",
+    "rgba": [
+     "6FCAEFFF",
+     "8573DDFF"
+    ]
+   },
+   {
+    "name": "Bright Green",
+    "type": "single",
+    "rgba": [
+     "BECF00FF"
+    ]
+   },
+   {
+    "name": "Bronze",
+    "type": "single",
+    "rgba": [
+     "847D48FF"
+    ]
+   },
+   {
+    "name": "Brown",
+    "type": "single",
+    "rgba": [
+     "9D432CFF"
+    ]
+   },
+   {
+    "name": "Cobalt Blue",
+    "type": "single",
+    "rgba": [
+     "0056B8FF"
+    ]
+   },
+   {
+    "name": "Cocoa Brown",
+    "type": "single",
+    "rgba": [
+     "6F5034FF"
+    ]
+   },
+   {
+    "name": "Cotton Candy Cloud",
+    "type": "gradient",
+    "rgba": [
+     "E7C1D5FF",
+     "8EC9E9FF"
+    ]
+   },
+   {
+    "name": "Cyan",
+    "type": "single",
+    "rgba": [
+     "0086D6FF"
+    ]
+   },
+   {
+    "name": "Dark Gray",
+    "type": "single",
+    "rgba": [
+     "545454FF"
+    ]
+   },
+   {
+    "name": "Dusk Glare",
+    "type": "gradient",
+    "rgba": [
+     "CE4406FF",
+     "ED9558FF"
+    ]
+   },
+   {
+    "name": "Gold",
+    "type": "single",
+    "rgba": [
+     "E4BD68FF"
+    ]
+   },
+   {
+    "name": "Gray",
+    "type": "single",
+    "rgba": [
+     "8E9089FF"
+    ]
+   },
+   {
+    "name": "Hot Pink",
+    "type": "single",
+    "rgba": [
+     "F5547CFF"
+    ]
+   },
+   {
+    "name": "Indigo Purple",
+    "type": "single",
+    "rgba": [
+     "482960FF"
+    ]
+   },
+   {
+    "name": "Jade White",
+    "type": "single",
+    "rgba": [
+     "FFFFFFFF"
+    ]
+   },
+   {
+    "name": "Light Gray",
+    "type": "single",
+    "rgba": [
+     "D1D3D5FF"
+    ]
+   },
+   {
+    "name": "Magenta",
+    "type": "single",
+    "rgba": [
+     "EC008CFF"
+    ]
+   },
+   {
+    "name": "Maroon Red",
+    "type": "single",
+    "rgba": [
+     "9D2235FF"
+    ]
+   },
+   {
+    "name": "Mint Lime",
+    "type": "gradient",
+    "rgba": [
+     "B6FF43FF",
+     "4EC939FF"
+    ]
+   },
+   {
+    "name": "Mistletoe Green",
+    "type": "single",
+    "rgba": [
+     "3F8E43FF"
+    ]
+   },
+   {
+    "name": "Ocean to Meadow",
+    "type": "gradient",
+    "rgba": [
+     "307FE2FF",
+     "54FF9BFF"
+    ]
+   },
+   {
+    "name": "Orange",
+    "type": "single",
+    "rgba": [
+     "FF6A13FF"
+    ]
+   },
+   {
+    "name": "Pink",
+    "type": "single",
+    "rgba": [
+     "F55A74FF"
+    ]
+   },
+   {
+    "name": "Pink Citrus",
+    "type": "gradient",
+    "rgba": [
+     "F78F77FF",
+     "E4505AFF"
+    ]
+   },
+   {
+    "name": "Pumpkin Orange",
+    "type": "single",
+    "rgba": [
+     "FF9016FF"
+    ]
+   },
+   {
+    "name": "Purple",
+    "type": "single",
+    "rgba": [
+     "5E43B7FF"
+    ]
+   },
+   {
+    "name": "Red",
+    "type": "single",
+    "rgba": [
+     "C12E1FFF"
+    ]
+   },
+   {
+    "name": "Silver",
+    "type": "single",
+    "rgba": [
+     "A6A9AAFF"
+    ]
+   },
+   {
+    "name": "Solar Breeze",
+    "type": "gradient",
+    "rgba": [
+     "E94B3CFF",
+     "FFFFFFFF"
+    ]
+   },
+   {
+    "name": "Sunflower Yellow",
+    "type": "single",
+    "rgba": [
+     "FEC600FF"
+    ]
+   },
+   {
+    "name": "Turquoise",
+    "type": "single",
+    "rgba": [
+     "00B1B7FF"
+    ]
+   },
+   {
+    "name": "Yellow",
+    "type": "single",
+    "rgba": [
+     "F4EE2AFF"
+    ]
+   }
+  ],
+  "GFA01": [
+   {
+    "name": "Apple Green",
+    "type": "single",
+    "rgba": [
+     "C2E189FF"
+    ]
+   },
+   {
+    "name": "Ash Gray",
+    "type": "single",
+    "rgba": [
+     "9B9EA0FF"
+    ]
+   },
+   {
+    "name": "Bone White",
+    "type": "single",
+    "rgba": [
+     "CBC6B8FF"
+    ]
+   },
+   {
+    "name": "Caramel",
+    "type": "single",
+    "rgba": [
+     "AE835BFF"
+    ]
+   },
+   {
+    "name": "Charcoal",
+    "type": "single",
+    "rgba": [
+     "000000FF"
+    ]
+   },
+   {
+    "name": "Dark Blue",
+    "type": "single",
+    "rgba": [
+     "042F56FF"
+    ]
+   },
+   {
+    "name": "Dark Brown",
+    "type": "single",
+    "rgba": [
+     "7D6556FF"
+    ]
+   },
+   {
+    "name": "Dark Chocolate",
+    "type": "single",
+    "rgba": [
+     "4D3324FF"
+    ]
+   },
+   {
+    "name": "Dark Green",
+    "type": "single",
+    "rgba": [
+     "68724DFF"
+    ]
+   },
+   {
+    "name": "Dark Red",
+    "type": "single",
+    "rgba": [
+     "BB3D43FF"
+    ]
+   },
+   {
+    "name": "Desert Tan",
+    "type": "single",
+    "rgba": [
+     "E8DBB7FF"
+    ]
+   },
+   {
+    "name": "Grass Green",
+    "type": "single",
+    "rgba": [
+     "61C680FF"
+    ]
+   },
+   {
+    "name": "Ice Blue",
+    "type": "single",
+    "rgba": [
+     "A3D8E1FF"
+    ]
+   },
+   {
+    "name": "Ivory White",
+    "type": "single",
+    "rgba": [
+     "FFFFFFFF"
+    ]
+   },
+   {
+    "name": "Latte Brown",
+    "type": "single",
+    "rgba": [
+     "D3B7A7FF"
+    ]
+   },
+   {
+    "name": "Lemon Yellow",
+    "type": "single",
+    "rgba": [
+     "F7D959FF"
+    ]
+   },
+   {
+    "name": "Lilac Purple",
+    "type": "single",
+    "rgba": [
+     "AE96D4FF"
+    ]
+   },
+   {
+    "name": "Mandarin Orange",
+    "type": "single",
+    "rgba": [
+     "F99963FF"
+    ]
+   },
+   {
+    "name": "Marine Blue",
+    "type": "single",
+    "rgba": [
+     "0078BFFF"
+    ]
+   },
+   {
+    "name": "Nardo Gray",
+    "type": "single",
+    "rgba": [
+     "757575FF"
+    ]
+   },
+   {
+    "name": "Plum",
+    "type": "single",
+    "rgba": [
+     "950051FF"
+    ]
+   },
+   {
+    "name": "Sakura Pink",
+    "type": "single",
+    "rgba": [
+     "E8AFCFFF"
+    ]
+   },
+   {
+    "name": "Scarlet Red",
+    "type": "single",
+    "rgba": [
+     "DE4343FF"
+    ]
+   },
+   {
+    "name": "Sky Blue",
+    "type": "single",
+    "rgba": [
+     "56B7E6FF"
+    ]
+   },
+   {
+    "name": "Terracotta",
+    "type": "single",
+    "rgba": [
+     "B15533FF"
+    ]
+   }
+  ],
+  "GFA02": [
+   {
+    "name": "Cobalt Blue Metallic",
+    "type": "single",
+    "rgba": [
+     "39699EFF"
+    ]
+   },
+   {
+    "name": "Copper Brown Metallic",
+    "type": "single",
+    "rgba": [
+     "AA6443FF"
+    ]
+   },
+   {
+    "name": "Iridium Gold Metallic",
+    "type": "single",
+    "rgba": [
+     "B39B84FF"
+    ]
+   },
+   {
+    "name": "Iron Gray Metallic",
+    "type": "single",
+    "rgba": [
+     "43403DFF"
+    ]
+   },
+   {
+    "name": "Oxide Green Metallic",
+    "type": "single",
+    "rgba": [
+     "1D7C6AFF"
+    ]
+   }
+  ],
+  "GFA05": [
+   {
+    "name": "Aurora Purple",
+    "type": "gradient",
+    "rgba": [
+     "7F3696FF",
+     "006EC9FF"
+    ]
+   },
+   {
+    "name": "Blue",
+    "type": "single",
+    "rgba": [
+     "147BD1FF"
+    ]
+   },
+   {
+    "name": "Blue Hawaii",
+    "type": "multi",
+    "rgba": [
+     "418FDEFF",
+     "70C884FF"
+    ]
+   },
+   {
+    "name": "Copper",
+    "type": "single",
+    "rgba": [
+     "5E4B3CFF"
+    ]
+   },
+   {
+    "name": "Dawn Radiance",
+    "type": "gradient",
+    "rgba": [
+     "EC984CFF",
+     "6CD4BCFF",
+     "A66EB9FF",
+     "D87694FF"
+    ]
+   },
+   {
+    "name": "Gilded Rose",
+    "type": "multi",
+    "rgba": [
+     "FF9425FF",
+     "C16784FF"
+    ]
+   },
+   {
+    "name": "Gold",
+    "type": "single",
+    "rgba": [
+     "E5B03DFF"
+    ]
+   },
+   {
+    "name": "Green",
+    "type": "single",
+    "rgba": [
+     "4CE4A0FF"
+    ]
+   },
+   {
+    "name": "Midnight Blaze",
+    "type": "multi",
+    "rgba": [
+     "0047BBFF",
+     "7D1B49FF"
+    ]
+   },
+   {
+    "name": "Mystic Magenta",
+    "type": "multi",
+    "rgba": [
+     "720062FF",
+     "3A913FFF"
+    ]
+   },
+   {
+    "name": "Neon City",
+    "type": "multi",
+    "rgba": [
+     "0047BBFF",
+     "BB22A3FF"
+    ]
+   },
+   {
+    "name": "Phantom Blue",
+    "type": "multi",
+    "rgba": [
+     "00629BFF",
+     "000000FF"
+    ]
+   },
+   {
+    "name": "Pink",
+    "type": "single",
+    "rgba": [
+     "EEB1C1FF"
+    ]
+   },
+   {
+    "name": "Purple",
+    "type": "single",
+    "rgba": [
+     "854CE4FF"
+    ]
+   },
+   {
+    "name": "Silver",
+    "type": "single",
+    "rgba": [
+     "EAECEBFF"
+    ]
+   },
+   {
+    "name": "South Beach",
+    "type": "gradient",
+    "rgba": [
+     "F772A4FF",
+     "00918BFF"
+    ]
+   },
+   {
+    "name": "Velvet Eclipse (Black-Red)",
+    "type": "multi",
+    "rgba": [
+     "000000FF",
+     "A34342FF"
+    ]
+   },
+   {
+    "name": "White",
+    "type": "single",
+    "rgba": [
+     "FFFFFFFF"
+    ]
+   }
+  ],
+  "GFA06": [
+   {
+    "name": "Baby Blue",
+    "type": "single",
+    "rgba": [
+     "A8C6EEFF"
+    ]
+   },
+   {
+    "name": "Blue",
+    "type": "single",
+    "rgba": [
+     "008BDAFF"
+    ]
+   },
+   {
+    "name": "Candy Green",
+    "type": "single",
+    "rgba": [
+     "018814FF"
+    ]
+   },
+   {
+    "name": "Candy Red",
+    "type": "single",
+    "rgba": [
+     "D02727FF"
+    ]
+   },
+   {
+    "name": "Champagne",
+    "type": "single",
+    "rgba": [
+     "F3CFB2FF"
+    ]
+   },
+   {
+    "name": "Gold",
+    "type": "single",
+    "rgba": [
+     "F4A925FF"
+    ]
+   },
+   {
+    "name": "Mint",
+    "type": "single",
+    "rgba": [
+     "96DCB9FF"
+    ]
+   },
+   {
+    "name": "Pink",
+    "type": "single",
+    "rgba": [
+     "F7ADA6FF"
+    ]
+   },
+   {
+    "name": "Purple",
+    "type": "single",
+    "rgba": [
+     "8671CBFF"
+    ]
+   },
+   {
+    "name": "Rose Gold",
+    "type": "single",
+    "rgba": [
+     "BA9594FF"
+    ]
+   },
+   {
+    "name": "Silver",
+    "type": "single",
+    "rgba": [
+     "C8C8C8FF"
+    ]
+   },
+   {
+    "name": "Titan Gray",
+    "type": "single",
+    "rgba": [
+     "5F6367FF"
+    ]
+   },
+   {
+    "name": "White",
+    "type": "single",
+    "rgba": [
+     "FFFFFFFF"
+    ]
+   }
+  ],
+  "GFA07": [
+   {
+    "name": "Red Granite",
+    "type": "single",
+    "rgba": [
+     "AD4E38FF"
+    ]
+   },
+   {
+    "name": "White Marble",
+    "type": "single",
+    "rgba": [
+     "F7F3F0FF"
+    ]
+   }
+  ],
+  "GFA08": [
+   {
+    "name": "Alpine Green Sparkle",
+    "type": "single",
+    "rgba": [
+     "3F5443FF"
+    ]
+   },
+   {
+    "name": "Classic Gold Sparkle",
+    "type": "single",
+    "rgba": [
+     "CEA629FF"
+    ]
+   },
+   {
+    "name": "Crimson Red Sparkle",
+    "type": "single",
+    "rgba": [
+     "792B36FF"
+    ]
+   },
+   {
+    "name": "Onyx Black Sparkle",
+    "type": "single",
+    "rgba": [
+     "2D2B28FF"
+    ]
+   },
+   {
+    "name": "Royal Purple Sparkle",
+    "type": "single",
+    "rgba": [
+     "483D8BFF"
+    ]
+   },
+   {
+    "name": "Slate Gray Sparkle",
+    "type": "single",
+    "rgba": [
+     "8E9089FF"
+    ]
+   }
+  ],
+  "GFA09": [
+   {
+    "name": "Black",
+    "type": "single",
+    "rgba": [
+     "25282AFF"
+    ]
+   },
+   {
+    "name": "Gray",
+    "type": "single",
+    "rgba": [
+     "515A6CFF"
+    ]
+   },
+   {
+    "name": "Lavender Blue",
+    "type": "single",
+    "rgba": [
+     "6667ABFF"
+    ]
+   },
+   {
+    "name": "Light Blue",
+    "type": "single",
+    "rgba": [
+     "0085ADFF"
+    ]
+   },
+   {
+    "name": "Orange",
+    "type": "single",
+    "rgba": [
+     "FF7F41FF"
+    ]
+   },
+   {
+    "name": "Pine Green",
+    "type": "single",
+    "rgba": [
+     "00482BFF"
+    ]
+   },
+   {
+    "name": "Silver",
+    "type": "single",
+    "rgba": [
+     "898D8DFF"
+    ]
+   },
+   {
+    "name": "Vermilion Red",
+    "type": "single",
+    "rgba": [
+     "DD3C22FF"
+    ]
+   },
+   {
+    "name": "White",
+    "type": "single",
+    "rgba": [
+     "F9F7F4FF"
+    ]
+   },
+   {
+    "name": "Yellow",
+    "type": "single",
+    "rgba": [
+     "FEDB00FF"
+    ]
+   }
+  ],
+  "GFA10": [
+   {
+    "name": "Black",
+    "type": "single",
+    "rgba": [
+     "000000FF"
+    ]
+   },
+   {
+    "name": "Cyan",
+    "type": "single",
+    "rgba": [
+     "009BD8FF"
+    ]
+   },
+   {
+    "name": "Gray",
+    "type": "single",
+    "rgba": [
+     "AFB1AEFF"
+    ]
+   },
+   {
+    "name": "Orange",
+    "type": "single",
+    "rgba": [
+     "DC3A27FF"
+    ]
+   },
+   {
+    "name": "Silver",
+    "type": "single",
+    "rgba": [
+     "959698FF"
+    ]
+   },
+   {
+    "name": "White",
+    "type": "single",
+    "rgba": [
+     "FFFFFFFF"
+    ]
+   },
+   {
+    "name": "Yellow",
+    "type": "single",
+    "rgba": [
+     "F4D53FFF"
+    ]
+   }
+  ],
+  "GFA11": [
+   {
+    "name": "Black",
+    "type": "single",
+    "rgba": [
+     "000000FF"
+    ]
+   },
+   {
+    "name": "Gray",
+    "type": "single",
+    "rgba": [
+     "CDCECAFF"
+    ]
+   },
+   {
+    "name": "White",
+    "type": "single",
+    "rgba": [
+     "FFFFFFFF"
+    ]
+   }
+  ],
+  "GFA12": [
+   {
+    "name": "Glow Blue",
+    "type": "single",
+    "rgba": [
+     "7AC0E9FF"
+    ]
+   },
+   {
+    "name": "Glow Green",
+    "type": "single",
+    "rgba": [
+     "A1FFACFF"
+    ]
+   },
+   {
+    "name": "Glow Orange",
+    "type": "single",
+    "rgba": [
+     "FF9D5BFF"
+    ]
+   },
+   {
+    "name": "Glow Pink",
+    "type": "single",
+    "rgba": [
+     "F17B8FFF"
+    ]
+   },
+   {
+    "name": "Glow Yellow",
+    "type": "single",
+    "rgba": [
+     "F8FF80FF"
+    ]
+   }
+  ],
+  "GFA13": [
+   {
+    "name": "UV Color Changing - White to Coral",
+    "type": "single",
+    "rgba": [
+     "FFFFFFFF"
+    ]
+   }
+  ],
+  "GFA15": [
+   {
+    "name": "Brown",
+    "type": "single",
+    "rgba": [
+     "684A43FF"
+    ]
+   },
+   {
+    "name": "Green",
+    "type": "single",
+    "rgba": [
+     "3B665EFF"
+    ]
+   },
+   {
+    "name": "Nebulae",
+    "type": "single",
+    "rgba": [
+     "424379FF"
+    ]
+   },
+   {
+    "name": "Purple",
+    "type": "single",
+    "rgba": [
+     "594177FF"
+    ]
+   }
+  ],
+  "GFA16": [
+   {
+    "name": "Black Walnut",
+    "type": "single",
+    "rgba": [
+     "4F3F24FF"
+    ]
+   },
+   {
+    "name": "Classic Birch",
+    "type": "single",
+    "rgba": [
+     "918669FF"
+    ]
+   },
+   {
+    "name": "Clay Brown",
+    "type": "single",
+    "rgba": [
+     "995F11FF"
+    ]
+   },
+   {
+    "name": "Ochre Yellow",
+    "type": "single",
+    "rgba": [
+     "C98935FF"
+    ]
+   },
+   {
+    "name": "Rosewood",
+    "type": "single",
+    "rgba": [
+     "4C241CFF"
+    ]
+   },
+   {
+    "name": "White Oak",
+    "type": "single",
+    "rgba": [
+     "D6CCA3FF"
+    ]
+   }
+  ],
+  "GFA17": [
+   {
+    "name": "Blue",
+    "type": "single",
+    "rgba": [
+     "0047BB80"
+    ]
+   },
+   {
+    "name": "Cherry Pink",
+    "type": "single",
+    "rgba": [
+     "F5B6CD80"
+    ]
+   },
+   {
+    "name": "Ice Blue",
+    "type": "single",
+    "rgba": [
+     "B8CDE980"
+    ]
+   },
+   {
+    "name": "Lavender",
+    "type": "single",
+    "rgba": [
+     "B8ACD680"
+    ]
+   },
+   {
+    "name": "Light Jade",
+    "type": "single",
+    "rgba": [
+     "96D8AF80"
+    ]
+   },
+   {
+    "name": "Mellow Yellow",
+    "type": "single",
+    "rgba": [
+     "F5DBAB80"
+    ]
+   },
+   {
+    "name": "Orange",
+    "type": "single",
+    "rgba": [
+     "F74E0280"
+    ]
+   },
+   {
+    "name": "Purple",
+    "type": "single",
+    "rgba": [
+     "8344B080"
+    ]
+   },
+   {
+    "name": "Red",
+    "type": "single",
+    "rgba": [
+     "B5001180"
+    ]
+   },
+   {
+    "name": "Teal",
+    "type": "single",
+    "rgba": [
+     "009FA180"
+    ]
+   }
+  ],
+  "GFA18": [
+   {
+    "name": "Black",
+    "type": "single",
+    "rgba": [
+     "000000FF"
+    ]
+   },
+   {
+    "name": "Blue",
+    "type": "single",
+    "rgba": [
+     "004EA8FF"
+    ]
+   },
+   {
+    "name": "Cocoa Brown",
+    "type": "single",
+    "rgba": [
+     "745335FF"
+    ]
+   },
+   {
+    "name": "Cyan",
+    "type": "single",
+    "rgba": [
+     "4DAFDAFF"
+    ]
+   },
+   {
+    "name": "Dark Gray",
+    "type": "single",
+    "rgba": [
+     "8C8B8CFF"
+    ]
+   },
+   {
+    "name": "Gray",
+    "type": "single",
+    "rgba": [
+     "999D9DFF"
+    ]
+   },
+   {
+    "name": "Green",
+    "type": "single",
+    "rgba": [
+     "00BB31FF"
+    ]
+   },
+   {
+    "name": "Matte Beige",
+    "type": "single",
+    "rgba": [
+     "ECC3B2FF"
+    ]
+   },
+   {
+    "name": "Orange",
+    "type": "single",
+    "rgba": [
+     "FF671FFF"
+    ]
+   },
+   {
+    "name": "Red",
+    "type": "single",
+    "rgba": [
+     "C6001AFF"
+    ]
+   },
+   {
+    "name": "Sunflower Yellow",
+    "type": "single",
+    "rgba": [
+     "FFB549FF"
+    ]
+   },
+   {
+    "name": "White",
+    "type": "single",
+    "rgba": [
+     "FFFFFFFF"
+    ]
+   },
+   {
+    "name": "Yellow",
+    "type": "single",
+    "rgba": [
+     "EFE255FF"
+    ]
+   }
+  ],
+  "GFA19": [
+   {
+    "name": "Absolute Black",
+    "type": "single",
+    "rgba": [
+     "000000FF"
+    ]
+   },
+   {
+    "name": "Apricot",
+    "type": "single",
+    "rgba": [
+     "FFB673FF"
+    ]
+   },
+   {
+    "name": "Baby Blue",
+    "type": "single",
+    "rgba": [
+     "A4DBE8FF"
+    ]
+   },
+   {
+    "name": "Milky Pink",
+    "type": "single",
+    "rgba": [
+     "F7CED7FF"
+    ]
+   },
+   {
+    "name": "Pure White",
+    "type": "single",
+    "rgba": [
+     "FFFFFFFF"
+    ]
+   }
+  ],
+  "GFA20": [
+   {
+    "name": "Cyan",
+    "type": "single",
+    "rgba": [
+     "0090DAFF"
+    ]
+   },
+   {
+    "name": "Key",
+    "type": "single",
+    "rgba": [
+     "000000FF"
+    ]
+   },
+   {
+    "name": "Magenta",
+    "type": "single",
+    "rgba": [
+     "E24585FF"
+    ]
+   },
+   {
+    "name": "White",
+    "type": "single",
+    "rgba": [
+     "FFFFFFFF"
+    ]
+   },
+   {
+    "name": "Yellow",
+    "type": "single",
+    "rgba": [
+     "FCE300FF"
+    ]
+   }
+  ],
+  "GFA50": [
+   {
+    "name": "Black",
+    "type": "single",
+    "rgba": [
+     "000000FF"
+    ]
+   },
+   {
+    "name": "Burgundy Red",
+    "type": "single",
+    "rgba": [
+     "951E23FF"
+    ]
+   },
+   {
+    "name": "Iris Purple",
+    "type": "single",
+    "rgba": [
+     "69398EFF"
+    ]
+   },
+   {
+    "name": "Jeans Blue",
+    "type": "single",
+    "rgba": [
+     "6E88BCFF"
+    ]
+   },
+   {
+    "name": "Lava Gray",
+    "type": "single",
+    "rgba": [
+     "4D5054FF"
+    ]
+   },
+   {
+    "name": "Matcha Green",
+    "type": "single",
+    "rgba": [
+     "5C9748FF"
+    ]
+   },
+   {
+    "name": "Royal Blue",
+    "type": "single",
+    "rgba": [
+     "2842ADFF"
+    ]
+   }
+  ],
+  "GFB00": [
+   {
+    "name": "Azure",
+    "type": "single",
+    "rgba": [
+     "489FDFFF"
+    ]
+   },
+   {
+    "name": "Bambu Green",
+    "type": "single",
+    "rgba": [
+     "00AE42FF"
+    ]
+   },
+   {
+    "name": "Beige",
+    "type": "single",
+    "rgba": [
+     "DFD1A7FF"
+    ]
+   },
+   {
+    "name": "Black",
+    "type": "single",
+    "rgba": [
+     "000000FF"
+    ]
+   },
+   {
+    "name": "Blue",
+    "type": "single",
+    "rgba": [
+     "0A2CA5FF"
+    ]
+   },
+   {
+    "name": "Lavender",
+    "type": "single",
+    "rgba": [
+     "7248BDFF"
+    ]
+   },
+   {
+    "name": "Mint",
+    "type": "single",
+    "rgba": [
+     "7AE1BFFF"
+    ]
+   },
+   {
+    "name": "Navy Blue",
+    "type": "single",
+    "rgba": [
+     "0C2340FF"
+    ]
+   },
+   {
+    "name": "Olive",
+    "type": "single",
+    "rgba": [
+     "789D4AFF"
+    ]
+   },
+   {
+    "name": "Orange",
+    "type": "single",
+    "rgba": [
+     "FF6A13FF"
+    ]
+   },
+   {
+    "name": "Purple",
+    "type": "single",
+    "rgba": [
+     "AF1685FF"
+    ]
+   },
+   {
+    "name": "Red",
+    "type": "single",
+    "rgba": [
+     "D32941FF"
+    ]
+   },
+   {
+    "name": "Silver",
+    "type": "single",
+    "rgba": [
+     "87909AFF"
+    ]
+   },
+   {
+    "name": "Tangerine Yellow",
+    "type": "single",
+    "rgba": [
+     "FFC72CFF"
+    ]
+   },
+   {
+    "name": "White",
+    "type": "single",
+    "rgba": [
+     "FFFFFFFF"
+    ]
+   },
+   {
+    "name": "Yellow",
+    "type": "single",
+    "rgba": [
+     "FCE900FF"
+    ]
+   }
+  ],
+  "GFB01": [
+   {
+    "name": "Black",
+    "type": "single",
+    "rgba": [
+     "000000FF"
+    ]
+   },
+   {
+    "name": "Blue",
+    "type": "single",
+    "rgba": [
+     "2140B4FF"
+    ]
+   },
+   {
+    "name": "Gray",
+    "type": "single",
+    "rgba": [
+     "8A949EFF"
+    ]
+   },
+   {
+    "name": "Green",
+    "type": "single",
+    "rgba": [
+     "00A6A0FF"
+    ]
+   },
+   {
+    "name": "Red",
+    "type": "single",
+    "rgba": [
+     "E02928FF"
+    ]
+   },
+   {
+    "name": "White",
+    "type": "single",
+    "rgba": [
+     "FFFAF2FF"
+    ]
+   }
+  ],
+  "GFB02": [
+   {
+    "name": "White",
+    "type": "single",
+    "rgba": [
+     "F5F1DDFF"
+    ]
+   }
+  ],
+  "GFB50": [
+   {
+    "name": "Black",
+    "type": "single",
+    "rgba": [
+     "000000FF"
+    ]
+   },
+   {
+    "name": "Blue",
+    "type": "single",
+    "rgba": [
+     "0C3B95FF"
+    ]
+   },
+   {
+    "name": "Gray",
+    "type": "single",
+    "rgba": [
+     "C6C6C6FF"
+    ]
+   },
+   {
+    "name": "Green",
+    "type": "single",
+    "rgba": [
+     "61BF36FF"
+    ]
+   },
+   {
+    "name": "Orange",
+    "type": "single",
+    "rgba": [
+     "F48438FF"
+    ]
+   },
+   {
+    "name": "Red",
+    "type": "single",
+    "rgba": [
+     "E83100FF"
+    ]
+   },
+   {
+    "name": "White",
+    "type": "single",
+    "rgba": [
+     "FFFFFFFF"
+    ]
+   },
+   {
+    "name": "Yellow",
+    "type": "single",
+    "rgba": [
+     "FFE133FF"
+    ]
+   }
+  ],
+  "GFB51": [
+   {
+    "name": "Black",
+    "type": "single",
+    "rgba": [
+     "000000FF"
+    ]
+   }
+  ],
+  "GFC00": [
+   {
+    "name": "Black",
+    "type": "single",
+    "rgba": [
+     "000000FF"
+    ]
+   },
+   {
+    "name": "Clear Black",
+    "type": "single",
+    "rgba": [
+     "68686580"
+    ]
+   },
+   {
+    "name": "Transparent",
+    "type": "single",
+    "rgba": [
+     "00000000"
+    ]
+   },
+   {
+    "name": "White",
+    "type": "single",
+    "rgba": [
+     "FFFFFFFF"
+    ]
+   }
+  ],
+  "GFC01": [
+   {
+    "name": "Black",
+    "type": "single",
+    "rgba": [
+     "000000FF"
+    ]
+   },
+   {
+    "name": "Gray",
+    "type": "single",
+    "rgba": [
+     "A8A8AAFF"
+    ]
+   },
+   {
+    "name": "White",
+    "type": "single",
+    "rgba": [
+     "FFFFFFFF"
+    ]
+   }
+  ],
+  "GFG00": [
+   {
+    "name": "Black",
+    "type": "single",
+    "rgba": [
+     "000000FF"
+    ]
+   },
+   {
+    "name": "Bright Green",
+    "type": "single",
+    "rgba": [
+     "97D700FF"
+    ]
+   },
+   {
+    "name": "Dark Beige",
+    "type": "single",
+    "rgba": [
+     "DBC8B6FF"
+    ]
+   },
+   {
+    "name": "Dark Brown",
+    "type": "single",
+    "rgba": [
+     "4F2C1DFF"
+    ]
+   },
+   {
+    "name": "Gray",
+    "type": "single",
+    "rgba": [
+     "7F7E83FF"
+    ]
+   },
+   {
+    "name": "Green",
+    "type": "single",
+    "rgba": [
+     "009639FF"
+    ]
+   },
+   {
+    "name": "Hot Pink",
+    "type": "single",
+    "rgba": [
+     "F277C6FF"
+    ]
+   },
+   {
+    "name": "Misty Blue",
+    "type": "single",
+    "rgba": [
+     "688197FF"
+    ]
+   },
+   {
+    "name": "Navy Blue",
+    "type": "single",
+    "rgba": [
+     "0086D6FF"
+    ]
+   },
+   {
+    "name": "Orange",
+    "type": "single",
+    "rgba": [
+     "FF671FFF"
+    ]
+   },
+   {
+    "name": "Pine Green",
+    "type": "single",
+    "rgba": [
+     "034638FF"
+    ]
+   },
+   {
+    "name": "Purple",
+    "type": "single",
+    "rgba": [
+     "8A75D1FF"
+    ]
+   },
+   {
+    "name": "Red",
+    "type": "single",
+    "rgba": [
+     "D6001CFF"
+    ]
+   },
+   {
+    "name": "Reflex Blue",
+    "type": "single",
+    "rgba": [
+     "001489FF"
+    ]
+   },
+   {
+    "name": "Sunflower Yellow",
+    "type": "single",
+    "rgba": [
+     "FFB81CFF"
+    ]
+   },
+   {
+    "name": "White",
+    "type": "single",
+    "rgba": [
+     "FFFFFFFF"
+    ]
+   },
+   {
+    "name": "Yellow",
+    "type": "single",
+    "rgba": [
+     "FCE300FF"
+    ]
+   }
+  ],
+  "GFG01": [
+   {
+    "name": "Clear",
+    "type": "single",
+    "rgba": [
+     "00000000"
+    ]
+   },
+   {
+    "name": "Translucent Brown",
+    "type": "single",
+    "rgba": [
+     "C9A38180"
+    ]
+   },
+   {
+    "name": "Translucent Gray",
+    "type": "single",
+    "rgba": [
+     "8E8E8E80"
+    ]
+   },
+   {
+    "name": "Translucent Light Blue",
+    "type": "single",
+    "rgba": [
+     "61B0FF80"
+    ]
+   },
+   {
+    "name": "Translucent Olive",
+    "type": "single",
+    "rgba": [
+     "748C4580"
+    ]
+   },
+   {
+    "name": "Translucent Orange",
+    "type": "single",
+    "rgba": [
+     "FF911A80"
+    ]
+   },
+   {
+    "name": "Translucent Pink",
+    "type": "single",
+    "rgba": [
+     "F9C1BD80"
+    ]
+   },
+   {
+    "name": "Translucent Purple",
+    "type": "single",
+    "rgba": [
+     "D6ABFF80"
+    ]
+   },
+   {
+    "name": "Translucent Teal",
+    "type": "single",
+    "rgba": [
+     "77EDD780"
+    ]
+   }
+  ],
+  "GFG02": [
+   {
+    "name": "Black",
+    "type": "single",
+    "rgba": [
+     "000000FF"
+    ]
+   },
+   {
+    "name": "Blue",
+    "type": "single",
+    "rgba": [
+     "002E96FF"
+    ]
+   },
+   {
+    "name": "Cream",
+    "type": "single",
+    "rgba": [
+     "F9DFB9FF"
+    ]
+   },
+   {
+    "name": "Dark Gray",
+    "type": "single",
+    "rgba": [
+     "515151FF"
+    ]
+   },
+   {
+    "name": "Forest Green",
+    "type": "single",
+    "rgba": [
+     "39541AFF"
+    ]
+   },
+   {
+    "name": "Gray",
+    "type": "single",
+    "rgba": [
+     "ADB1B2FF"
+    ]
+   },
+   {
+    "name": "Green",
+    "type": "single",
+    "rgba": [
+     "00AE42FF"
+    ]
+   },
+   {
+    "name": "Lake Blue",
+    "type": "single",
+    "rgba": [
+     "1F79E5FF"
+    ]
+   },
+   {
+    "name": "Lime Green",
+    "type": "single",
+    "rgba": [
+     "6EE53CFF"
+    ]
+   },
+   {
+    "name": "Orange",
+    "type": "single",
+    "rgba": [
+     "F75403FF"
+    ]
+   },
+   {
+    "name": "Peanut Brown",
+    "type": "single",
+    "rgba": [
+     "875718FF"
+    ]
+   },
+   {
+    "name": "Red",
+    "type": "single",
+    "rgba": [
+     "BC0900FF"
+    ]
+   },
+   {
+    "name": "White",
+    "type": "single",
+    "rgba": [
+     "FFFFFFFF"
+    ]
+   },
+   {
+    "name": "Yellow",
+    "type": "single",
+    "rgba": [
+     "FFD00BFF"
+    ]
+   }
+  ],
+  "GFG03": [
+   {
+    "name": "Avocado Green",
+    "type": "single",
+    "rgba": [
+     "BCE194FF"
+    ]
+   },
+   {
+    "name": "Baby Blue",
+    "type": "single",
+    "rgba": [
+     "B9D9EBFF"
+    ]
+   },
+   {
+    "name": "Black",
+    "type": "single",
+    "rgba": [
+     "000000FF"
+    ]
+   },
+   {
+    "name": "Caramel",
+    "type": "single",
+    "rgba": [
+     "BF9474FF"
+    ]
+   },
+   {
+    "name": "Cyan",
+    "type": "single",
+    "rgba": [
+     "00A9E0FF"
+    ]
+   },
+   {
+    "name": "Dark Blue",
+    "type": "single",
+    "rgba": [
+     "003087FF"
+    ]
+   },
+   {
+    "name": "Gray",
+    "type": "single",
+    "rgba": [
+     "7F7E83FF"
+    ]
+   },
+   {
+    "name": "Hot Pink",
+    "type": "single",
+    "rgba": [
+     "EF4A81FF"
+    ]
+   },
+   {
+    "name": "Lime",
+    "type": "single",
+    "rgba": [
+     "C0DF16FF"
+    ]
+   },
+   {
+    "name": "Orange",
+    "type": "single",
+    "rgba": [
+     "FF671FFF"
+    ]
+   },
+   {
+    "name": "Pink",
+    "type": "single",
+    "rgba": [
+     "FABBCBFF"
+    ]
+   },
+   {
+    "name": "Red",
+    "type": "single",
+    "rgba": [
+     "D6001CFF"
+    ]
+   },
+   {
+    "name": "Rose Beige",
+    "type": "single",
+    "rgba": [
+     "F0BDA5FF"
+    ]
+   },
+   {
+    "name": "Turquoise",
+    "type": "single",
+    "rgba": [
+     "00C7B1FF"
+    ]
+   },
+   {
+    "name": "Violet",
+    "type": "single",
+    "rgba": [
+     "A7A4E0FF"
+    ]
+   },
+   {
+    "name": "White",
+    "type": "single",
+    "rgba": [
+     "FFFFFFFF"
+    ]
+   },
+   {
+    "name": "Yellow",
+    "type": "single",
+    "rgba": [
+     "FFD100FF"
+    ]
+   }
+  ],
+  "GFG50": [
+   {
+    "name": "Black",
+    "type": "single",
+    "rgba": [
+     "000000FF"
+    ]
+   },
+   {
+    "name": "Brick Red",
+    "type": "single",
+    "rgba": [
+     "9F332AFF"
+    ]
+   },
+   {
+    "name": "Indigo Blue",
+    "type": "single",
+    "rgba": [
+     "324585FF"
+    ]
+   },
+   {
+    "name": "Malachite Green",
+    "type": "single",
+    "rgba": [
+     "16B08EFF"
+    ]
+   },
+   {
+    "name": "Titan Gray",
+    "type": "single",
+    "rgba": [
+     "565656FF"
+    ]
+   },
+   {
+    "name": "Violet Purple",
+    "type": "single",
+    "rgba": [
+     "583061FF"
+    ]
+   }
+  ],
+  "GFN04": [
+   {
+    "name": "Black",
+    "type": "single",
+    "rgba": [
+     "000000FF"
+    ]
+   }
+  ],
+  "GFN05": [
+   {
+    "name": "Black",
+    "type": "single",
+    "rgba": [
+     "000000FF"
+    ]
+   }
+  ],
+  "GFN06": [
+   {
+    "name": "Black",
+    "type": "single",
+    "rgba": [
+     "000000FF"
+    ]
+   }
+  ],
+  "GFN08": [
+   {
+    "name": "Black",
+    "type": "single",
+    "rgba": [
+     "000000FF"
+    ]
+   },
+   {
+    "name": "Blue",
+    "type": "single",
+    "rgba": [
+     "75AED8FF"
+    ]
+   },
+   {
+    "name": "Brown",
+    "type": "single",
+    "rgba": [
+     "5B492FFF"
+    ]
+   },
+   {
+    "name": "Gray",
+    "type": "single",
+    "rgba": [
+     "353533FF"
+    ]
+   },
+   {
+    "name": "Lime",
+    "type": "single",
+    "rgba": [
+     "C5ED48FF"
+    ]
+   },
+   {
+    "name": "Orange",
+    "type": "single",
+    "rgba": [
+     "FF4800FF"
+    ]
+   },
+   {
+    "name": "White",
+    "type": "single",
+    "rgba": [
+     "EAEAE4FF"
+    ]
+   },
+   {
+    "name": "Yellow",
+    "type": "single",
+    "rgba": [
+     "FFCE00FF"
+    ]
+   }
+  ],
+  "GFS02": [
+   {
+    "name": "White",
+    "type": "single",
+    "rgba": [
+     "FFFFFFFF"
+    ]
+   }
+  ],
+  "GFS03": [
+   {
+    "name": "Green",
+    "type": "single",
+    "rgba": [
+     "C0DF16FF"
+    ]
+   }
+  ],
+  "GFS04": [
+   {
+    "name": "Clear",
+    "type": "single",
+    "rgba": [
+     "F0F1A880"
+    ]
+   }
+  ],
+  "GFS05": [
+   {
+    "name": "Black",
+    "type": "single",
+    "rgba": [
+     "000000FF"
+    ]
+   },
+   {
+    "name": "Nature",
+    "type": "single",
+    "rgba": [
+     "00000000"
+    ]
+   }
+  ],
+  "GFS06": [
+   {
+    "name": "White",
+    "type": "single",
+    "rgba": [
+     "FFFFFFFF"
+    ]
+   }
+  ],
+  "GFT01": [
+   {
+    "name": "Black",
+    "type": "single",
+    "rgba": [
+     "000000FF"
+    ]
+   }
+  ],
+  "GFT02": [
+   {
+    "name": "Black",
+    "type": "single",
+    "rgba": [
+     "000000FF"
+    ]
+   }
+  ],
+  "GFU00": [
+   {
+    "name": "Black",
+    "type": "single",
+    "rgba": [
+     "101820FF"
+    ]
+   },
+   {
+    "name": "Blue",
+    "type": "single",
+    "rgba": [
+     "0072CEFF"
+    ]
+   },
+   {
+    "name": "Gray",
+    "type": "single",
+    "rgba": [
+     "898D8DFF"
+    ]
+   },
+   {
+    "name": "Red",
+    "type": "single",
+    "rgba": [
+     "C8102EFF"
+    ]
+   },
+   {
+    "name": "White",
+    "type": "single",
+    "rgba": [
+     "FFFFFFFF"
+    ]
+   },
+   {
+    "name": "Yellow",
+    "type": "single",
+    "rgba": [
+     "F3E600FF"
+    ]
+   }
+  ],
+  "GFU01": [
+   {
+    "name": "Black",
+    "type": "single",
+    "rgba": [
+     "000000FF"
+    ]
+   },
+   {
+    "name": "White",
+    "type": "single",
+    "rgba": [
+     "FFFFFFFF"
+    ]
+   }
+  ],
+  "GFU02": [
+   {
+    "name": "Black",
+    "type": "single",
+    "rgba": [
+     "000000FF"
+    ]
+   },
+   {
+    "name": "Blue",
+    "type": "single",
+    "rgba": [
+     "5898DDFF"
+    ]
+   },
+   {
+    "name": "Gray",
+    "type": "single",
+    "rgba": [
+     "939393FF"
+    ]
+   },
+   {
+    "name": "Neon Green",
+    "type": "single",
+    "rgba": [
+     "90FF1AFF"
+    ]
+   },
+   {
+    "name": "Red",
+    "type": "single",
+    "rgba": [
+     "ED0000FF"
+    ]
+   },
+   {
+    "name": "White",
+    "type": "single",
+    "rgba": [
+     "FFFFFFFF"
+    ]
+   },
+   {
+    "name": "Yellow",
+    "type": "single",
+    "rgba": [
+     "F9EF41FF"
+    ]
+   }
+  ],
+  "GFU03": [
+   {
+    "name": "Black",
+    "type": "single",
+    "rgba": [
+     "000000FF"
+    ]
+   },
+   {
+    "name": "Blaze",
+    "type": "gradient",
+    "rgba": [
+     "D21B3CFF",
+     "F1AAA8FF"
+    ]
+   },
+   {
+    "name": "Cocoa Brown",
+    "type": "single",
+    "rgba": [
+     "5C4738FF"
+    ]
+   },
+   {
+    "name": "Crystal Blue",
+    "type": "single",
+    "rgba": [
+     "7EB4E180"
+    ]
+   },
+   {
+    "name": "Frozen",
+    "type": "gradient",
+    "rgba": [
+     "40B6E4FF",
+     "FFFFFFFF"
+    ]
+   },
+   {
+    "name": "Grape Jelly",
+    "type": "single",
+    "rgba": [
+     "D6ABFF80"
+    ]
+   },
+   {
+    "name": "Quicksilver",
+    "type": "single",
+    "rgba": [
+     "9EA2A2FF"
+    ]
+   },
+   {
+    "name": "White",
+    "type": "single",
+    "rgba": [
+     "FFFFFFFF"
+    ]
+   }
+  ],
+  "GFU04": [
+   {
+    "name": "Black",
+    "type": "single",
+    "rgba": [
+     "000000FF"
+    ]
+   },
+   {
+    "name": "Light Cyan",
+    "type": "single",
+    "rgba": [
+     "C3E2D6FF"
+    ]
+   },
+   {
+    "name": "Lime Green",
+    "type": "single",
+    "rgba": [
+     "CDEA80FF"
+    ]
+   },
+   {
+    "name": "Neon Orange",
+    "type": "single",
+    "rgba": [
+     "F68B1BFF"
+    ]
+   },
+   {
+    "name": "Rose Beige/Flesh",
+    "type": "single",
+    "rgba": [
+     "F3CFB2FF"
+    ]
+   }
+  ],
+  "GFU06": [
+   {
+    "name": "Black",
+    "type": "single",
+    "rgba": [
+     "000000FF"
+    ]
+   },
+   {
+    "name": "Cyan",
+    "type": "single",
+    "rgba": [
+     "00A3E1FF"
+    ]
+   },
+   {
+    "name": "Dark Green",
+    "type": "single",
+    "rgba": [
+     "617354FF"
+    ]
+   },
+   {
+    "name": "Dark Ivory",
+    "type": "single",
+    "rgba": [
+     "F1E6B2FF"
+    ]
+   },
+   {
+    "name": "Grass Green",
+    "type": "single",
+    "rgba": [
+     "7CCC6CFF"
+    ]
+   },
+   {
+    "name": "Lemon Yellow",
+    "type": "single",
+    "rgba": [
+     "FBDB65FF"
+    ]
+   },
+   {
+    "name": "Mandarin Orange",
+    "type": "single",
+    "rgba": [
+     "FFA06AFF"
+    ]
+   },
+   {
+    "name": "Pink",
+    "type": "single",
+    "rgba": [
+     "FABBCBFF"
+    ]
+   },
+   {
+    "name": "Purple",
+    "type": "single",
+    "rgba": [
+     "AD96DCFF"
+    ]
+   },
+   {
+    "name": "Red",
+    "type": "single",
+    "rgba": [
+     "E4002BFF"
+    ]
+   }
+  ]
+ }
+}

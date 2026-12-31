@@ -38,7 +38,6 @@ const mockQueueItems = [
     require_previous_success: false,
     auto_off_after: false,
     manual_start: false,
-    ams_mapping: null,
     plate_id: null,
     bed_levelling: 'on',
     flow_cali: 'off',
@@ -65,7 +64,6 @@ const mockQueueItems = [
     require_previous_success: false,
     auto_off_after: true,
     manual_start: false,
-    ams_mapping: null,
     plate_id: null,
     bed_levelling: 'on',
     flow_cali: 'off',
@@ -92,7 +90,6 @@ const mockQueueItems = [
     require_previous_success: false,
     auto_off_after: false,
     manual_start: false,
-    ams_mapping: null,
     plate_id: null,
     bed_levelling: 'on',
     flow_cali: 'off',
@@ -192,13 +189,92 @@ describe('QueuePage', () => {
       });
     });
 
-    it('keeps Add Job in the queue summary row and opens direct upload', async () => {
+    it('holds and releases the queue with one switch', async () => {
+      const user = userEvent.setup();
+      let held = false;
+      server.use(
+        http.get('*/api/v1/queue/', () =>
+          HttpResponse.json([{ id: 1, position: 1, status: 'pending', library_file_id: 1, library_file_name: 'Job 1' }]),
+        ),
+        http.get('*/api/v1/queue/hold', () => HttpResponse.json({ held })),
+        http.put('*/api/v1/queue/hold', async ({ request }) => {
+          held = ((await request.json()) as { held: boolean }).held;
+          return HttpResponse.json({ held });
+        }),
+      );
+      render(<QueuePage />);
+
+      const holdSwitch = await screen.findByRole('switch', { name: 'Hold Queue' });
+      await waitFor(() => expect(holdSwitch).toBeEnabled());
+      expect(holdSwitch).not.toBeChecked();
+      expect(screen.queryByText(/On hold/)).not.toBeInTheDocument();
+
+      await user.click(holdSwitch);
+      await waitFor(() =>
+        expect(screen.getByTestId('queue-hold-status')).toHaveTextContent('On hold. No queued jobs will start.'),
+      );
+      // Said beside Up next too, once there is a job waiting.
+      expect(
+        within(screen.getByTestId('queue-section-up-next')).getByText('On hold. No queued jobs will start.'),
+      ).toBeInTheDocument();
+      expect(held).toBe(true);
+      // Named by what it now shows, for voice control.
+      expect(holdSwitch).toHaveAccessibleName('On hold');
+
+      await user.click(holdSwitch);
+      await waitFor(() => expect(screen.queryByText(/On hold/)).not.toBeInTheDocument());
+      expect(held).toBe(false);
+      expect(holdSwitch).toHaveAccessibleName('Hold Queue');
+    });
+
+    it('does not offer the switch while the hold state is unknown', async () => {
+      server.use(http.get('*/api/v1/queue/hold', () => HttpResponse.json({ detail: 'nope' }, { status: 500 })));
+      render(<QueuePage />);
+
+      expect(await screen.findByRole('switch', { name: 'Hold Queue' })).toBeDisabled();
+    });
+
+    it('says so when the hold cannot be changed', async () => {
+      const user = userEvent.setup();
+      server.use(http.put('*/api/v1/queue/hold', () => HttpResponse.json({ detail: 'nope' }, { status: 500 })));
+      render(<QueuePage />);
+
+      const holdSwitch = await screen.findByRole('switch', { name: 'Hold Queue' });
+      await waitFor(() => expect(holdSwitch).toBeEnabled());
+      await user.click(holdSwitch);
+      expect(await screen.findByText('Could not change the queue hold')).toBeInTheDocument();
+    });
+
+    it('shows the hold but not an active switch without permission to update all jobs', async () => {
+      server.use(
+        http.get('*/api/v1/queue/hold', () => HttpResponse.json({ held: true })),
+        http.get('*/api/v1/auth/status', () => HttpResponse.json({ auth_enabled: true, requires_setup: false })),
+        http.get('*/api/v1/auth/me', () =>
+          HttpResponse.json({ id: 7, username: 'operator', is_admin: false, permissions: ['queue:read', 'queue:update_own'] }),
+        ),
+      );
+      server.use(
+        http.get('*/api/v1/queue/', () =>
+          HttpResponse.json([{ id: 1, position: 1, status: 'pending', library_file_id: 1, library_file_name: 'Job 1' }]),
+        ),
+      );
+      localStorage.setItem('auth_token', 'test-token');
+      render(<QueuePage />);
+
+      // Said beside Up next, so it does not depend on a hover tooltip.
+      const heading = await screen.findByTestId('queue-section-up-next');
+      expect(await within(heading).findByText('On hold. Only users with permission can release it.')).toBeInTheDocument();
+      expect(screen.getByRole('switch', { name: 'On hold' })).toBeDisabled();
+    });
+
+    it('keeps Add Job in the queue summary bar and opens direct upload', async () => {
       const user = userEvent.setup();
       render(<QueuePage />);
 
       const addJobButton = await screen.findByRole('button', { name: 'Add Job' });
-      const summaryRow = screen.getByTestId('queue-stat-history').parentElement;
-      expect(summaryRow).toContainElement(addJobButton);
+      // Add Job lives in the same summary bar as the stats.
+      const summaryBar = screen.getByTestId('queue-stats-bar');
+      expect(summaryBar).toContainElement(addJobButton);
 
       await user.click(addJobButton);
       expect(await screen.findByText('Drop one file here')).toBeInTheDocument();
@@ -321,7 +397,7 @@ describe('QueuePage', () => {
         expect(screen.getByTestId('queue-stat-queued')).toHaveTextContent(/1\s*Queued/);
         expect(screen.getAllByTitle('Stop Print')).toHaveLength(2);
         expect(screen.getByText(/Remaining: 8:\d{2}/)).toBeInTheDocument();
-        expect(screen.getByTitle('Skip heat soak')).toBeInTheDocument();
+        expect(screen.getByTitle('Skip soaking')).toBeInTheDocument();
       });
     });
 
@@ -343,11 +419,11 @@ describe('QueuePage', () => {
 
       render(<QueuePage />);
 
-      const skipButton = await screen.findByTitle('Skip heat soak');
+      const skipButton = await screen.findByTitle('Skip soaking');
       await user.click(skipButton);
 
       await waitFor(() => {
-        expect(screen.getByText('Heat soak skipped')).toBeInTheDocument();
+        expect(screen.getByText('Soaking skipped')).toBeInTheDocument();
       });
     });
 
@@ -511,6 +587,43 @@ describe('QueuePage', () => {
         expect(screen.getAllByText('Scheduled').length).toBeGreaterThan(0);
         expect(screen.getByText(/^Jan 1, 2099/)).toBeInTheDocument();
       });
+    });
+
+    it('hides a stale waiting reason on a job postponed to a future time (#422)', async () => {
+      server.use(
+        http.get('/api/v1/queue/', () => HttpResponse.json([
+          {
+            ...mockQueueItems[0],
+            scheduled_time: '2099-01-01T09:30:00Z',
+            waiting_reason: 'Busy: P1S - 1',
+            waiting_needs_action: false,
+          },
+        ])),
+      );
+
+      render(<QueuePage />);
+
+      await waitFor(() => {
+        expect(screen.getAllByText('Scheduled').length).toBeGreaterThan(0);
+      });
+      expect(screen.queryByText('Busy: P1S - 1')).not.toBeInTheDocument();
+    });
+
+    it('keeps a waiting reason that needs action on a job with a future time', async () => {
+      server.use(
+        http.get('/api/v1/queue/', () => HttpResponse.json([
+          {
+            ...mockQueueItems[0],
+            scheduled_time: '2099-01-01T09:30:00Z',
+            waiting_reason: 'No matching material. Waiting on PETG',
+            waiting_needs_action: true,
+          },
+        ])),
+      );
+
+      render(<QueuePage />);
+
+      expect(await screen.findByText('No matching material. Waiting on PETG')).toBeInTheDocument();
     });
 
     it('shows printer names', async () => {
@@ -1550,11 +1663,22 @@ describe('QueuePage', () => {
     const only = (item: Record<string, unknown>) =>
       server.use(http.get('/api/v1/queue/', () => HttpResponse.json([{ ...mockQueueItems[0], ...item }])));
 
-    it('describes a model-targeted job with its location and filament types', async () => {
-      only({ printer_id: null, printer_name: null, target_model: 'X1C', target_location: 'Shelf A', required_filament_types: ['PLA', 'PETG'] });
+    it('describes a model-targeted job with its location and the slot types, each once and sorted', async () => {
+      only({ printer_id: null, printer_name: null, target_model: 'X1C', target_location: 'Shelf A', filament_overrides: [
+        { slot_id: 1, type: 'PLA', color: '#FFFFFF' },
+        { slot_id: 2, type: 'PETG', color: '#000000' },
+        { slot_id: 3, type: 'PLA', color: '#FF0000' },
+      ] });
       render(<QueuePage />);
 
-      expect(await screen.findByText('Any X1C @ Shelf A (PLA, PETG)')).toBeInTheDocument();
+      expect(await screen.findByText('Any X1C @ Shelf A (PETG, PLA)')).toBeInTheDocument();
+    });
+
+    it('shows no filament types for a model-targeted job without slots', async () => {
+      only({ printer_id: null, printer_name: null, target_model: 'X1C', target_location: null, filament_overrides: null });
+      render(<QueuePage />);
+
+      expect(await screen.findByText('Any X1C')).toBeInTheDocument();
     });
 
     it('describes a cross-model job with its location', async () => {
@@ -1591,6 +1715,14 @@ describe('QueuePage', () => {
       render(<QueuePage />);
 
       expect(await screen.findByText('ASAP')).toBeInTheDocument();
+    });
+
+    it('tags a staged job as staged when a waiting reason takes the gutter label', async () => {
+      only({ manual_start: true, waiting_reason: 'Printer busy' });
+      render(<QueuePage />);
+
+      // The word is in the page at every width; phones only hide it visually. The gutter says Waiting.
+      expect(await screen.findByText('Staged')).toBeInTheDocument();
     });
 
     it('waits for heater confirmation when the heat soak has not started', async () => {
@@ -1664,7 +1796,7 @@ describe('QueuePage', () => {
       only({ status: 'preheating', chamber_heat_soak: true, heat_soak_minutes: 10, preheat_started_at: new Date().toISOString() });
       render(<QueuePage />);
 
-      const skip = await screen.findByRole('button', { name: 'Skip heat soak' });
+      const skip = await screen.findByRole('button', { name: 'Skip soaking' });
       expect(skip).toBeDisabled();
       expect(skip).toHaveAttribute('title', 'You do not have permission to stop prints');
     });

@@ -717,7 +717,7 @@ class TestLibraryAddToQueueAPI:
 
     @pytest.mark.asyncio
     @pytest.mark.integration
-    async def test_bulk_queue_defaults_force_color_match(
+    async def test_bulk_queue_defaults_both_slot_checks_on(
         self, async_client: AsyncClient, db_session, library_file_factory, tmp_path
     ):
         from backend.app.models.print_queue import PrintQueueItem
@@ -739,19 +739,19 @@ class TestLibraryAddToQueueAPI:
         queue_item_id = response.json()["added"][0]["queue_item_id"]
         item = await db_session.get(PrintQueueItem, queue_item_id, populate_existing=True)
         assert item is not None
-        assert item.force_color_match is True
         assert json.loads(item.filament_overrides) == [
-            {"slot_id": 1, "type": "PETG", "color": "#0000FF", "force_color_match": True}
+            {"slot_id": 1, "type": "PETG", "color": "#0000FF", "force_color_match": True, "force_series_match": True}
         ]
 
     @pytest.mark.asyncio
     @pytest.mark.integration
-    async def test_bulk_queue_allows_explicit_color_opt_out(
-        self, async_client: AsyncClient, db_session, library_file_factory, tmp_path
+    async def test_bulk_queue_wakes_the_scheduler_only_when_a_file_was_added(
+        self, async_client: AsyncClient, library_file_factory, tmp_path
     ):
-        from backend.app.models.print_queue import PrintQueueItem
+        """Queued library files start a scheduler pass instead of waiting for the poll (#418)."""
+        from unittest.mock import patch
 
-        source = tmp_path / "bulk-opt-out.gcode.3mf"
+        source = tmp_path / "bulk-wake.gcode.3mf"
         with zipfile.ZipFile(source, "w") as zf:
             zf.writestr(
                 "Metadata/slice_info.config",
@@ -759,19 +759,31 @@ class TestLibraryAddToQueueAPI:
             )
         library_file = await library_file_factory(filename=source.name, file_path=str(source))
 
-        response = await async_client.post(
-            "/api/v1/library/files/add-to-queue",
-            json={"file_ids": [library_file.id], "force_color_match": False},
-        )
+        with patch("backend.app.services.print_scheduler.scheduler.wake") as wake:
+            response = await async_client.post("/api/v1/library/files/add-to-queue", json={"file_ids": [9999]})
+            assert response.status_code == 200 and response.json()["added"] == []
+            wake.assert_not_called()
 
-        assert response.status_code == 200
-        queue_item_id = response.json()["added"][0]["queue_item_id"]
-        item = await db_session.get(PrintQueueItem, queue_item_id, populate_existing=True)
-        assert item is not None
-        assert item.force_color_match is False
-        assert json.loads(item.filament_overrides) == [
-            {"slot_id": 1, "type": "PETG", "color": "#0000FF", "force_color_match": False}
-        ]
+            response = await async_client.post(
+                "/api/v1/library/files/add-to-queue", json={"file_ids": [library_file.id]}
+            )
+            assert response.status_code == 200 and len(response.json()["added"]) == 1
+            wake.assert_called_once()
+
+    @pytest.mark.asyncio
+    @pytest.mark.integration
+    async def test_bulk_queue_rejects_the_removed_job_level_fields(self, async_client: AsyncClient):
+        for field, value, replacement in (
+            ("force_color_match", False, "force_series_match"),
+            ("ams_mapping", [5], "pinned_tray_id"),
+            ("required_filament_types", ["PLA"], "no longer accepted"),
+        ):
+            response = await async_client.post(
+                "/api/v1/library/files/add-to-queue", json={"file_ids": [1], field: value}
+            )
+            assert response.status_code == 422
+            message = response.json()["detail"][0]["msg"]
+            assert f"`{field}`" in message and replacement in message
 
 
 class TestLibraryZipExtractAPI:

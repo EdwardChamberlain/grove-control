@@ -132,6 +132,30 @@ describe('PrintersPage', () => {
   });
 
   describe('rendering', () => {
+    it('takes the card queue from the backend compatibility filter, not from the loaded trays', async () => {
+      const queueRequests: URL[] = [];
+      server.use(
+        http.get('/api/v1/queue/', ({ request }) => {
+          const url = new URL(request.url);
+          queueRequests.push(url);
+          // Only the backend's compatible filter narrows the list.
+          return HttpResponse.json(
+            url.searchParams.get('compatible') === 'true' && url.searchParams.get('status') === 'pending'
+              ? [{ id: 7, printer_id: 1, archive_id: 3, position: 1, status: 'pending', archive_name: 'Fits this printer', print_time_seconds: 60, scheduled_time: null }]
+              : [],
+          );
+        }),
+      );
+
+      render(<PrintersPage />);
+      fireEvent.click(await screen.findByRole('button', { name: 'X1 Carbon' }));
+
+      expect(await screen.findByText('Fits this printer')).toBeInTheDocument();
+      const pending = queueRequests.filter((u) => u.searchParams.get('status') === 'pending');
+      expect(pending.length).toBeGreaterThan(0);
+      expect(pending.every((u) => u.searchParams.get('compatible') === 'true')).toBe(true);
+    });
+
     it('renders the page title', async () => {
       render(<PrintersPage />);
 
@@ -1872,7 +1896,7 @@ describe('PrintersPage', () => {
 
       // The floating toolbar should appear with Select All
       await waitFor(() => {
-        expect(screen.getByText('Select All')).toBeInTheDocument();
+        expect(screen.getByRole('toolbar')).toBeInTheDocument();
       });
     });
 
@@ -1887,11 +1911,12 @@ describe('PrintersPage', () => {
       fireEvent.click(screen.getByTestId('select-mode-toggle'));
 
       await waitFor(() => {
-        expect(screen.getByText('Select All')).toBeInTheDocument();
+        expect(screen.getByRole('toolbar')).toBeInTheDocument();
       });
 
-      // Click Select All to select both printers
-      fireEvent.click(screen.getByText('Select All'));
+      // Open the Select menu and choose Select All to select both printers
+      fireEvent.click(within(screen.getByRole('toolbar')).getByRole('button', { name: 'Select' }));
+      fireEvent.click(await screen.findByRole('menuitem', { name: 'Select All' }));
 
       // Should show "2 selected"
       await waitFor(() => {
@@ -1910,7 +1935,7 @@ describe('PrintersPage', () => {
       fireEvent.click(screen.getByTestId('select-mode-toggle'));
 
       await waitFor(() => {
-        expect(screen.getByText('Select by State')).toBeInTheDocument();
+        expect(within(screen.getByRole('toolbar')).getByRole('button', { name: 'Select' })).toBeInTheDocument();
       });
     });
 
@@ -1925,7 +1950,7 @@ describe('PrintersPage', () => {
       fireEvent.click(screen.getByTestId('select-mode-toggle'));
 
       await waitFor(() => {
-        expect(screen.getByText('Select All')).toBeInTheDocument();
+        expect(screen.getByRole('toolbar')).toBeInTheDocument();
       });
 
       // Click the Select button again to exit (it toggles)
@@ -1933,7 +1958,7 @@ describe('PrintersPage', () => {
 
       // Floating toolbar should disappear
       await waitFor(() => {
-        expect(screen.queryByText('Select All')).not.toBeInTheDocument();
+        expect(screen.queryByRole('toolbar')).not.toBeInTheDocument();
       });
     });
   });

@@ -72,7 +72,7 @@ Prefer the smallest useful version. New functionality should have a clear user b
 ### Prerequisites
 
 - Python 3.11+
-- Node.js 20+
+- Node.js 22.22+
 - npm
 
 ### Quick setup
@@ -153,13 +153,13 @@ The frontend will be available at `http://localhost:5173` and will proxy API req
   a handful of commits, your branch is missing most of `dev` and is on a stale
   base. Fix the clone with `git remote set-head origin --auto` and re-cut the
   branch from `origin/dev`.
-- **Keep branches up to date by rebasing, never by merging.** Do not merge
-  `dev` (or `main`) into a feature branch and do not create merge commits to
-  catch up with the base branch:
-  `git fetch origin && git rebase origin/dev`, then
-  `git push --force-with-lease`. When branches are stacked, rebase each one onto
-  its base in turn (use `git rebase --onto` if the base was squashed or
-  rebased).
+- **Keep branches up to date by merging `dev` into them.**
+  `git fetch origin && git merge origin/dev`, then `git push`. Do not rebase or
+  force-push a branch to catch up. Keep the merge commit to the merge itself and
+  any conflict resolution; put other follow-up changes in their own commits.
+  When branches are stacked, merge each base into the branch above it in turn,
+  and merge stacked PRs with a merge commit, not a squash, so the branches above
+  keep a shared history with `dev`.
 
 ### Branch Naming
 
@@ -449,7 +449,7 @@ before pushing to catch issues early.
 
 Before you push, check that:
 
-1. The branch is rebased on `origin/dev` with no merge commits.
+1. The branch is up to date with `origin/dev` ([merge it in](#branching), do not rebase).
 2. Lint and types are clean: `ruff check backend/ && ruff format --check backend/` from the repo root, and `npm run lint && npm run typecheck` in `frontend/`.
 3. The tests for what you touched pass, and you have run the full suites once (`./test_backend.sh`, `./test_frontend.sh`).
 4. New user-facing strings are in every locale file (`npm run check:i18n`).
@@ -470,7 +470,7 @@ Before you push, check that:
    - Fill out the PR template completely
    - Link any related issues
    - Include before/after screenshots for any visual changes
-   - **Open it as a regular PR, not a draft.** A PR is either ready for review or it isn't ready to be raised yet. Drafts only add an extra step, so keep the work on your branch until it is ready, then open the PR.
+   - **Human contributors: open it as a regular PR, not a draft.** (AI agents follow [AGENTS.md](AGENTS.md#pull-requests) instead.) A PR is either ready for review or it isn't ready to be raised yet. Drafts only add an extra step, so keep the work on your branch until it is ready, then open the PR.
 
 3. **Wait for review** - maintainers will review your PR and may request changes
 

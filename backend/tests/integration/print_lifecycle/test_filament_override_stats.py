@@ -50,7 +50,6 @@ async def _queued_run(lifecycle, *, plate_id=1, color="#0000FF", status="printin
             archive_id=archive.id,
             status=status,
             plate_id=plate_id,
-            ams_mapping="[0]" if plate_id != 2 else "[-1,0]",
             dispatch_subtask_id="this-run",
             filament_overrides=json.dumps(
                 [{"slot_id": 2 if plate_id == 2 else 1, "type": "PETG" if plate_id == 2 else "PLA", "color": color}]

@@ -1,3 +1,4 @@
+import type { TFunction } from 'i18next';
 import { useState, useMemo, useEffect, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQuery, useQueries, useMutation, useQueryClient } from '@tanstack/react-query';
@@ -43,12 +44,13 @@ import {
   ChevronDown,
   ChevronUp,
   Plus,
+  ListChecks,
 } from 'lucide-react';
 import { api, ApiError } from '../api/client';
 import { type TimeFormat, formatDuration, parseUTCDate } from '../utils/date';
 import type { Printer as PrinterRecord, PrinterStatus, PrintQueueItem, PrintQueueBulkUpdate, Permission, CalibrationMode } from '../api/client';
 import { Card } from '../components/Card';
-import { SelectModeToggle, SelectionBar, SelectionBarDivider, SelectionCheckbox, useSelection } from '../components/selection';
+import { SelectModeToggle, SelectionBar, SelectionBarDivider, SelectionCheckbox, useSelection, SelectionBarAction } from '../components/selection';
 import { Button } from '../components/Button';
 import { Spinner } from '../components/Spinner';
 import { ConfirmModal } from '../components/ConfirmModal';
@@ -57,10 +59,13 @@ import { DirectPrintUploadModal } from '../components/DirectPrintUploadModal';
 import { useToast } from '../contexts/ToastContext';
 import { useAuth } from '../contexts/AuthContext';
 import { QueueStatsBar } from '../components/QueueStatsBar';
+import { pickNextFinish } from '../utils/nextFinish';
+import { printerBucket } from '../utils/printerStatus';
 import { CompactHistoryRow } from '../components/CompactHistoryRow';
 import { QueueTimelineView } from '../components/QueueTimelineView';
 import { QueueJobLine, QueueOptionIcons } from '../components/queue/QueueJobLine';
 import { QueueSectionHeading } from '../components/queue/QueueSectionHeading';
+import { FooterAction } from '../components/queue/FooterAction';
 import { PlateClearLine } from '../components/queue/PlateClearLine';
 import { needsPlateClear } from '../utils/plateClear';
 import { formatWeight } from '../components/queue/format';
@@ -111,7 +116,7 @@ function BulkEditModal({
   onClose: () => void;
   isSaving: boolean;
   canControlPrinter: boolean;
-  t: (key: string, options?: Record<string, unknown>) => string;
+  t: TFunction;
 }) {
   const [printerId, setPrinterId] = useState<number | null | 'unchanged'>('unchanged');
   const [manualStart, setManualStart] = useState<boolean | 'unchanged'>('unchanged');
@@ -351,7 +356,7 @@ function SortableQueueItem({
   onMoveDown?: () => void;
   /** True while a search shows only some jobs: no drag handle, as a drop would be ignored. */
   reorderLocked?: boolean;
-  t: (key: string, options?: Record<string, unknown>) => string;
+  t: TFunction;
 }) {
   // Fetch printer status every 30 seconds while printing to monitor progress
   const { data: status } = useQuery({
@@ -574,28 +579,24 @@ function SortableQueueItem({
         </>
       )}
       startAction={(
-        <button
-          type="button"
+        <FooterAction
           onClick={onStart}
           disabled={!canUpdate}
           title={!canUpdate ? t('queue.permissions.noStartPrint') : t('queue.actions.startPrint')}
-          className="-my-0.5 inline-flex h-5 items-center gap-1.5 rounded-md border border-bambu-green bg-bambu-green/15 px-2.5 text-xs font-semibold text-green-700 dark:text-green-400 transition-colors hover:bg-bambu-green/25 disabled:cursor-not-allowed disabled:opacity-50"
-        >
-          <Play className="h-3 w-3 fill-current" />
-          {t('queue.startNow')}
-        </button>
+          icon={<Play className="h-3 w-3 fill-current" />}
+          label={t('queue.startNow')}
+          shortLabel={t('queue.startShort')}
+        />
       )}
       skipHeatSoakAction={onSkipHeatSoak ? (
-        <button
-          type="button"
+        <FooterAction
           onClick={onSkipHeatSoak}
           disabled={isSkippingHeatSoak || !canUpdate}
-          aria-label={t('heatSoak.skip')}
           title={!canUpdate ? t('queue.permissions.noStopPrint') : t('heatSoak.skip')}
-          className="-my-0.5 inline-flex h-5 items-center gap-1.5 rounded-md border border-amber-400/40 bg-amber-400/15 px-2 text-amber-800 dark:text-amber-200 transition-colors hover:bg-amber-400/25 disabled:cursor-not-allowed disabled:opacity-50"
-        >
-          <SkipForward className="h-3.5 w-3.5" />
-        </button>
+          icon={<SkipForward className="h-3 w-3" />}
+          label={t('heatSoak.skip')}
+          shortLabel={t('heatSoak.skipShort')}
+        />
       ) : undefined}
     />
   );
@@ -616,7 +617,7 @@ interface QueueRowRenderProps {
   hasPermission: (p: any) => boolean;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   canModify: (resource: any, action: any, createdById?: number | null) => boolean;
-  t: (key: string, options?: Record<string, unknown>) => string;
+  t: TFunction;
   onMoveUp?: () => void;
   onMoveDown?: () => void;
   reorderLocked?: boolean;
@@ -676,7 +677,7 @@ interface HistorySectionProps {
   hasPermission: (p: any) => boolean;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   canModify: (resource: any, action: any, createdById?: number | null) => boolean;
-  t: (key: string, options?: Record<string, unknown>) => string;
+  t: TFunction;
 }
 
 function HistorySection({
@@ -894,6 +895,19 @@ export function QueuePage() {
     refetchInterval: 5000,
   });
 
+  // Read by everyone, so a held queue explains itself; other browsers can change it.
+  const { data: queueHold } = useQuery({
+    queryKey: ['queueHold'],
+    queryFn: api.getQueueHold,
+    refetchInterval: 5000,
+  });
+
+  const queueHoldMutation = useMutation({
+    mutationFn: (held: boolean) => api.setQueueHold(held),
+    onSuccess: (data) => queryClient.setQueryData(['queueHold'], data),
+    onError: () => showToast(t('queue.hold.failed'), 'error'),
+  });
+
   const { data: printers, isError: printersError } = useQuery({
     queryKey: ['printers'],
     queryFn: () => api.getPrinters(),
@@ -1043,7 +1057,7 @@ export function QueuePage() {
       setShowBulkEditModal(false);
       showToast(result.message);
     },
-    onError: () => showToast(t('queue.toast.updateFailed'), 'error'),
+    onError: (error: Error) => showToast(error.message || t('queue.toast.updateFailed'), 'error'),
   });
 
   const bulkCancelMutation = useMutation({
@@ -1222,6 +1236,27 @@ export function QueuePage() {
       refetchInterval: 30000,
     })),
   });
+  // "Next finishing": the running printer that finishes soonest. Needs every
+  // active printer's status, not only those with queued jobs, so it shares the
+  // ['printerStatus', id] cache (the websocket keeps it fresh).
+  const activePrinters = useMemo(() => (printers ?? []).filter((printer) => printer.is_active !== false), [printers]);
+  const allStatusQueries = useQueries({
+    queries: activePrinters.map((printer) => ({
+      queryKey: ['printerStatus', printer.id],
+      queryFn: () => api.getPrinterStatus(printer.id),
+      refetchInterval: 30000,
+    })),
+  });
+  const nextFinish = pickNextFinish(
+    activePrinters.map((printer, index) => {
+      const status = allStatusQueries[index]?.data;
+      // Same rule as the Printers page: offline and out-of-service printers
+      // can hold a stale RUNNING state and must not count.
+      const printing = status && printerBucket(printer, status, requirePlateClear) === 'printing';
+      return { name: printer.name, status: printing ? status : undefined };
+    }),
+  );
+
   const plateClearRows = useMemo(() => {
     const rows: Array<{ printer: PrinterRecord; status: PrinterStatus; nextJobName?: string }> = [];
     plateCandidates.forEach((printer, index) => {
@@ -1241,6 +1276,23 @@ export function QueuePage() {
     });
     return rows.sort((a, b) => a.printer.name.localeCompare(b.printer.name));
   }, [plateCandidates, plateStatusQueries, queue, filterPrinter, filterStatus, filterLocation, searchTerm, t]);
+
+  // Printers waiting for a plate clear, unaffected by the page filters: the
+  // timeline forecasts their queue from now.
+  // An offline printer can't take a job, so it is not forecast. The Set is
+  // memoised on its contents, so the timeline only recalculates when a printer
+  // starts or stops waiting, not on every status poll.
+  const plateClearKey = plateCandidates
+    .filter((printer, index) => {
+      const status = plateStatusQueries[index]?.data;
+      return !!status && status.connected && needsPlateClear(printer, status);
+    })
+    .map((printer) => printer.id)
+    .join(',');
+  const plateClearPrinterIds = useMemo(
+    () => new Set<number>(plateClearKey ? plateClearKey.split(',').map(Number) : []),
+    [plateClearKey],
+  );
 
   // Build a map of printer_id -> state for quick lookup
   const printerStateMap = useMemo(() => {
@@ -1624,8 +1676,15 @@ export function QueuePage() {
         queuedCount={pendingItems.length}
         totalTime={totalQueueTime}
         totalWeight={totalWeight}
-        historyCount={historyItems.length}
+        nextFinish={nextFinish}
         t={t}
+        hold={{
+          held: queueHold?.held ?? false,
+          canChange: hasPermission('queue:update_all'),
+          // Unknown until read: never offer an "off" switch for a queue that may be held.
+          pending: queueHoldMutation.isPending || !queueHold,
+          onChange: (held) => queueHoldMutation.mutate(held),
+        }}
         action={(
           <Button
             onClick={() => setShowQueueUpload(true)}
@@ -1872,6 +1931,7 @@ export function QueuePage() {
           printersLoaded={printers !== undefined}
           printersError={printersError}
           printerStatuses={printerStatusMap}
+          plateClearPrinterIds={plateClearPrinterIds}
           onItemClick={(item) => {
             if (['completed', 'failed', 'skipped', 'cancelled'].includes(item.status)) {
               setRequeueItem(item);
@@ -1957,6 +2017,7 @@ export function QueuePage() {
                 testId="queue-section-up-next"
                 label={t('queue.sections.upNext')}
                 count={pendingItems.length}
+                note={queueHold?.held && t(hasPermission('queue:update_all') ? 'queue.hold.notice' : 'queue.hold.noticeNoPermission')}
                 className={`mb-2 sm:mb-3 ${activeItems.length > 0 ? 'mt-4 sm:mt-5' : ''}`}
               />
               <DndContext
@@ -2192,37 +2253,32 @@ export function QueuePage() {
 
       {selectionActive && activeTab === 'queue' && (
         <SelectionBar count={selectedItems.length} onClose={selection.exit}>
-          <Button variant="secondary" size="sm" onClick={handleSelectAll}>
-            {allVisibleSelected ? t('queue.bulkEdit.deselectAll') : t('queue.bulkEdit.selectAll')}
-          </Button>
+          <SelectionBarAction
+            icon={ListChecks}
+            label={allVisibleSelected ? t('queue.bulkEdit.deselectAll') : t('queue.bulkEdit.selectAll')}
+            onClick={handleSelectAll}
+          />
           {hiddenSelectedCount > 0 && (
-            <span className="text-xs sm:text-sm text-bambu-gray" data-testid="queue-hidden-selected">
+            <span className="self-center px-2 max-w-[9rem] text-xs text-bambu-gray whitespace-normal leading-tight" data-testid="queue-hidden-selected">
               {t('queue.bulkEdit.hiddenSelected', { count: hiddenSelectedCount })}
             </span>
           )}
           <SelectionBarDivider />
-          <Button
-            variant="secondary"
-            size="sm"
+          <SelectionBarAction
+            icon={Pencil}
+            label={t('queue.bulkEdit.editSelected')}
             onClick={() => setShowBulkEditModal(true)}
             disabled={selectedItems.length === 0 || !hasAnyPermission('queue:update_own', 'queue:update_all')}
             title={!hasAnyPermission('queue:update_own', 'queue:update_all') ? t('queue.permissions.noEditItems') : t('queue.bulkEdit.editSelected')}
-            aria-label={t('queue.bulkEdit.editSelected')}
-          >
-            <Pencil className="w-4 h-4" />
-            <span className="hidden sm:inline">{t('queue.bulkEdit.editSelected')}</span>
-          </Button>
-          <Button
-            size="sm"
-            className="bg-red-500 hover:bg-red-600"
+          />
+          <SelectionBarAction
+            icon={X}
+            tone="danger"
+            label={t('queue.bulkEdit.cancelSelected')}
             onClick={() => bulkCancelMutation.mutate(selectedItems)}
             disabled={selectedItems.length === 0 || bulkCancelMutation.isPending || !hasAnyPermission('queue:delete_own', 'queue:delete_all')}
             title={!hasAnyPermission('queue:delete_own', 'queue:delete_all') ? t('queue.permissions.noCancelItems') : t('queue.bulkEdit.cancelSelected')}
-            aria-label={t('queue.bulkEdit.cancelSelected')}
-          >
-            <X className="w-4 h-4" />
-            <span className="hidden sm:inline">{t('queue.bulkEdit.cancelSelected')}</span>
-          </Button>
+          />
         </SelectionBar>
       )}
 

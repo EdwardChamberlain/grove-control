@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Calendar, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, ListOrdered } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { ScheduleOptions, ScheduleOptionsProps } from './types';
+import { ReactSelect } from '../ToolbarControls';
 import {
   formatDateInput,
   getDatePlaceholder,
@@ -23,9 +24,16 @@ export function ScheduleOptionsPanel({
   showAutoOff = false,
   hasGcodeSnippets = false,
   hasChamberHeater = false,
+  locations = [],
+  targetLocation = null,
+  onTargetLocationChange,
 }: ScheduleOptionsProps) {
   const { t, i18n } = useTranslation();
-  const [isExpanded, setIsExpanded] = useState(false);
+  // Open by default when a location is already saved, so it is not hidden.
+  const [isExpanded, setIsExpanded] = useState(targetLocation !== null);
+  // The toggle is its own state: "on" with no location chosen means any
+  // location, and it stays on if a stale location is cleared by a model change.
+  const [locationFilterOn, setLocationFilterOn] = useState(targetLocation !== null);
   const [dateValue, setDateValue] = useState('');
   const [timeValue, setTimeValue] = useState('');
   const [isDateValid, setIsDateValid] = useState(true);
@@ -50,6 +58,33 @@ export function ScheduleOptionsPanel({
     ...(hasGcodeSnippets ? [{ key: 'gcodeInjection' as const, label: t('printModal.gcodeInjection', 'Inject auto-print G-code') }] : []),
     { key: 'postponePrint', label: t('printModal.postponePrint', 'Postpone print') },
   ];
+
+  const renderToggle = ({ key, label, checked, disabled, onToggle }: {
+    key: string;
+    label: string;
+    checked: boolean;
+    disabled?: boolean;
+    onToggle: () => void;
+  }) => (
+    <label key={key} className={`flex items-center justify-between ${disabled ? 'cursor-not-allowed opacity-50' : 'cursor-pointer group'}`}>
+      <span className="text-sm text-white">{label}</span>
+      <input type="checkbox" checked={checked} onChange={() => !disabled && onToggle()} disabled={disabled} className="peer sr-only" />
+      <div className={`relative h-5 w-10 rounded-full transition-colors ${checked ? 'bg-bambu-green' : 'bg-bambu-dark-tertiary'}`}>
+        <div className={`absolute top-0.5 h-4 w-4 rounded-full bg-white transition-transform ${checked ? 'translate-x-5' : 'translate-x-0.5'}`} />
+      </div>
+    </label>
+  );
+
+  // The filter only makes sense for model-based assignment where the model's
+  // printers have locations; a saved location keeps the row visible so it can
+  // still be switched off.
+  const showLocationFilter = Boolean(onTargetLocationChange) && (locations.length > 0 || targetLocation !== null);
+
+  // Forget the toggle once its row is hidden (specific printer, or a model
+  // without locations) so it does not come back switched on.
+  useEffect(() => {
+    if (!showLocationFilter) setLocationFilterOn(false);
+  }, [showLocationFilter]);
 
   useEffect(() => {
     if (!options.postponePrint) {
@@ -178,6 +213,46 @@ export function ScheduleOptionsPanel({
   const today = new Date();
   today.setHours(0, 0, 0, 0);
 
+  const postponeFields = (
+    <div>
+      <label className="mb-1 block text-sm text-bambu-gray" htmlFor="postponeDate">{t('printModal.doNotStartBefore', 'Do not start before')}</label>
+      <div className="flex gap-2">
+        <div className="relative flex-1">
+          <input id="postponeDate" type="text" value={dateValue} onChange={(event) => { setDateValue(event.target.value); updateScheduledTime(event.target.value, timeValue); }} placeholder={getDatePlaceholder(dateFormat as DateFormat)} className={`w-full rounded-lg border bg-bambu-dark px-3 py-2 pr-10 text-white focus:outline-none ${isDateValid ? 'border-bambu-dark-tertiary focus:border-bambu-green' : 'border-red-500'}`} />
+          <button ref={calendarTriggerRef} type="button" aria-haspopup="dialog" aria-expanded={isCalendarOpen} onClick={openCalendar} className="absolute right-2 top-1/2 -translate-y-1/2 text-bambu-gray hover:text-white" title={t('printModal.openCalendar')}><Calendar className="w-4 h-4" /></button>
+          {isCalendarOpen && (
+            <div ref={calendarRef} role="dialog" aria-modal="true" aria-label={t('printModal.chooseDate')} className="absolute bottom-full left-0 z-50 mb-2 w-72 rounded-xl border border-bambu-dark-tertiary bg-bambu-dark-secondary p-3 shadow-xl">
+              <div className="mb-3 flex items-center justify-between">
+                <button type="button" aria-label={t('printModal.previousMonth')} onClick={() => setCalendarMonth(new Date(calendarMonth.getFullYear(), calendarMonth.getMonth() - 1, 1))} className="rounded p-1 text-bambu-gray hover:bg-bambu-dark-tertiary hover:text-white"><ChevronLeft className="h-4 w-4" /></button>
+                <span className="text-sm font-medium text-white">{calendarMonth.toLocaleDateString(locale, { month: 'long', year: 'numeric' })}</span>
+                <button type="button" aria-label={t('printModal.nextMonth')} onClick={() => setCalendarMonth(new Date(calendarMonth.getFullYear(), calendarMonth.getMonth() + 1, 1))} className="rounded p-1 text-bambu-gray hover:bg-bambu-dark-tertiary hover:text-white"><ChevronRight className="h-4 w-4" /></button>
+              </div>
+              <div role="grid" aria-label={t('printModal.chooseDate')}>
+                <div role="row" className="mb-1 grid grid-cols-7 text-center text-[10px] font-medium text-bambu-gray">{weekdayLabels.map((day, index) => <span role="columnheader" key={`${day}-${index}`}>{day}</span>)}</div>
+                {calendarWeeks.map((week, weekIndex) => (
+                  <div role="row" key={weekIndex} className="grid grid-cols-7 gap-1">
+                    {week.map((date, dayIndex) => {
+                      if (!date) return <span role="gridcell" key={`empty-${weekIndex}-${dayIndex}`} />;
+                      const disabled = date < today;
+                      const selected = selectedCalendarDate?.toDateString() === date.toDateString();
+                      return <div role="gridcell" key={date.toISOString()}><button type="button" aria-label={date.toLocaleDateString(locale, { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })} aria-pressed={selected} aria-current={date.toDateString() === today.toDateString() ? 'date' : undefined} disabled={disabled} onClick={() => setSelectedCalendarDate(date)} className={`h-8 w-full rounded text-xs transition-colors ${selected ? 'bg-bambu-green text-white' : 'text-bambu-gray hover:bg-bambu-dark-tertiary hover:text-white'} disabled:cursor-not-allowed disabled:opacity-30`}>{date.getDate()}</button></div>;
+                    })}
+                  </div>
+                ))}
+              </div>
+              <div className="mt-3 flex justify-end gap-2 border-t border-bambu-dark-tertiary pt-3">
+                <button type="button" onClick={() => setIsCalendarOpen(false)} className="rounded px-2.5 py-1.5 text-xs text-bambu-gray hover:bg-bambu-dark-tertiary hover:text-white">{t('common.cancel')}</button>
+                <button type="button" onClick={() => { if (!selectedCalendarDate) return; const parsedTime = parseTimeInput(timeValue); if (!parsedTime) return; const next = new Date(selectedCalendarDate); next.setHours(parsedTime.hours, parsedTime.minutes, 0, 0); if (next <= new Date()) { setIsPast(true); return; } setDateValue(formatDateInput(next, dateFormat as DateFormat)); setIsDateValid(true); setIsPast(false); onChange({ ...options, scheduledTime: toDateTimeLocalValue(next) }); setIsCalendarOpen(false); }} className="rounded bg-bambu-green px-2.5 py-1.5 text-xs font-medium text-white hover:bg-bambu-green-light">{t('common.save')}</button>
+              </div>
+            </div>
+          )}
+        </div>
+        <input type="time" aria-label={t('printModal.postponeTime', 'Postpone time')} step="60" value={timeValue} onChange={(event) => { setTimeValue(event.target.value); updateScheduledTime(dateValue, event.target.value); }} className={`w-32 rounded-lg border bg-bambu-dark px-3 py-2 text-white focus:outline-none ${isTimeValid && !isPast ? 'border-bambu-dark-tertiary focus:border-bambu-green' : 'border-red-500'}`} />
+      </div>
+      {isPast ? <p className="mt-1 text-xs text-red-400">{t('printModal.futureDateTime')}</p> : (!isDateValid || !isTimeValid) && <p className="mt-1 text-xs text-red-400">{t('printModal.invalidDateTime')}</p>}
+    </div>
+  );
+
   return (
     <div className="mb-4">
       <button type="button" onClick={() => setIsExpanded(!isExpanded)} aria-expanded={isExpanded} className="flex w-full items-center gap-2 text-sm text-bambu-gray transition-colors hover:text-white">
@@ -188,16 +263,22 @@ export function ScheduleOptionsPanel({
       {isExpanded && (
         <div className="mt-2 space-y-3 rounded-lg bg-bambu-dark p-3">
           {controls.map(({ key, label, disabled }) => {
-            const toggle = (
-              <label key={key} className={`flex items-center justify-between ${disabled ? 'cursor-not-allowed opacity-50' : 'cursor-pointer group'}`}>
-                <span className="text-sm text-white">{label}</span>
-                <input type="checkbox" checked={options[key]} onChange={() => !disabled && onChange({ ...options, [key]: !options[key] })} disabled={disabled} className="peer sr-only" />
-                <div className={`relative h-5 w-10 rounded-full transition-colors ${options[key] ? 'bg-bambu-green' : 'bg-bambu-dark-tertiary'}`}>
-                  <div className={`absolute top-0.5 h-4 w-4 rounded-full bg-white transition-transform ${options[key] ? 'translate-x-5' : 'translate-x-0.5'}`} />
-                </div>
-              </label>
-            );
+            const toggle = renderToggle({
+              key,
+              label,
+              checked: options[key],
+              disabled,
+              onToggle: () => onChange({ ...options, [key]: !options[key] }),
+            });
 
+            if (key === 'postponePrint') {
+              return (
+                <div key={key} className={options.postponePrint ? 'space-y-2' : undefined}>
+                  {toggle}
+                  {options.postponePrint && postponeFields}
+                </div>
+              );
+            }
             if (key !== 'chamberHeatSoak') return toggle;
             return (
               <div key={key} className={options.chamberHeatSoak ? 'space-y-2' : undefined}>
@@ -226,43 +307,34 @@ export function ScheduleOptionsPanel({
             );
           })}
 
-          {options.postponePrint && (
-            <div>
-              <label className="mb-1 block text-sm text-bambu-gray" htmlFor="postponeDate">{t('printModal.doNotStartBefore', 'Do not start before')}</label>
-              <div className="flex gap-2">
-                <div className="relative flex-1">
-                  <input id="postponeDate" type="text" value={dateValue} onChange={(event) => { setDateValue(event.target.value); updateScheduledTime(event.target.value, timeValue); }} placeholder={getDatePlaceholder(dateFormat as DateFormat)} className={`w-full rounded-lg border bg-bambu-dark px-3 py-2 pr-10 text-white focus:outline-none ${isDateValid ? 'border-bambu-dark-tertiary focus:border-bambu-green' : 'border-red-500'}`} />
-                  <button ref={calendarTriggerRef} type="button" aria-haspopup="dialog" aria-expanded={isCalendarOpen} onClick={openCalendar} className="absolute right-2 top-1/2 -translate-y-1/2 text-bambu-gray hover:text-white" title={t('printModal.openCalendar')}><Calendar className="w-4 h-4" /></button>
-                  {isCalendarOpen && (
-                    <div ref={calendarRef} role="dialog" aria-modal="true" aria-label={t('printModal.chooseDate')} className="absolute bottom-full left-0 z-50 mb-2 w-72 rounded-xl border border-bambu-dark-tertiary bg-bambu-dark-secondary p-3 shadow-xl">
-                      <div className="mb-3 flex items-center justify-between">
-                        <button type="button" aria-label={t('printModal.previousMonth')} onClick={() => setCalendarMonth(new Date(calendarMonth.getFullYear(), calendarMonth.getMonth() - 1, 1))} className="rounded p-1 text-bambu-gray hover:bg-bambu-dark-tertiary hover:text-white"><ChevronLeft className="h-4 w-4" /></button>
-                        <span className="text-sm font-medium text-white">{calendarMonth.toLocaleDateString(locale, { month: 'long', year: 'numeric' })}</span>
-                        <button type="button" aria-label={t('printModal.nextMonth')} onClick={() => setCalendarMonth(new Date(calendarMonth.getFullYear(), calendarMonth.getMonth() + 1, 1))} className="rounded p-1 text-bambu-gray hover:bg-bambu-dark-tertiary hover:text-white"><ChevronRight className="h-4 w-4" /></button>
-                      </div>
-                      <div role="grid" aria-label={t('printModal.chooseDate')}>
-                        <div role="row" className="mb-1 grid grid-cols-7 text-center text-[10px] font-medium text-bambu-gray">{weekdayLabels.map((day, index) => <span role="columnheader" key={`${day}-${index}`}>{day}</span>)}</div>
-                        {calendarWeeks.map((week, weekIndex) => (
-                          <div role="row" key={weekIndex} className="grid grid-cols-7 gap-1">
-                            {week.map((date, dayIndex) => {
-                              if (!date) return <span role="gridcell" key={`empty-${weekIndex}-${dayIndex}`} />;
-                              const disabled = date < today;
-                              const selected = selectedCalendarDate?.toDateString() === date.toDateString();
-                              return <div role="gridcell" key={date.toISOString()}><button type="button" aria-label={date.toLocaleDateString(locale, { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })} aria-pressed={selected} aria-current={date.toDateString() === today.toDateString() ? 'date' : undefined} disabled={disabled} onClick={() => setSelectedCalendarDate(date)} className={`h-8 w-full rounded text-xs transition-colors ${selected ? 'bg-bambu-green text-white' : 'text-bambu-gray hover:bg-bambu-dark-tertiary hover:text-white'} disabled:cursor-not-allowed disabled:opacity-30`}>{date.getDate()}</button></div>;
-                            })}
-                          </div>
-                        ))}
-                      </div>
-                      <div className="mt-3 flex justify-end gap-2 border-t border-bambu-dark-tertiary pt-3">
-                        <button type="button" onClick={() => setIsCalendarOpen(false)} className="rounded px-2.5 py-1.5 text-xs text-bambu-gray hover:bg-bambu-dark-tertiary hover:text-white">{t('common.cancel')}</button>
-                        <button type="button" onClick={() => { if (!selectedCalendarDate) return; const parsedTime = parseTimeInput(timeValue); if (!parsedTime) return; const next = new Date(selectedCalendarDate); next.setHours(parsedTime.hours, parsedTime.minutes, 0, 0); if (next <= new Date()) { setIsPast(true); return; } setDateValue(formatDateInput(next, dateFormat as DateFormat)); setIsDateValid(true); setIsPast(false); onChange({ ...options, scheduledTime: toDateTimeLocalValue(next) }); setIsCalendarOpen(false); }} className="rounded bg-bambu-green px-2.5 py-1.5 text-xs font-medium text-white hover:bg-bambu-green-light">{t('common.save')}</button>
-                      </div>
-                    </div>
-                  )}
+          {showLocationFilter && (
+            <div className={locationFilterOn ? 'space-y-2' : undefined}>
+              {renderToggle({
+                key: 'locationFilter',
+                label: t('printModal.locationFilter.option'),
+                checked: locationFilterOn,
+                onToggle: () => {
+                  if (locationFilterOn) onTargetLocationChange?.(null);
+                  setLocationFilterOn(!locationFilterOn);
+                },
+              })}
+              {locationFilterOn && (
+                <div>
+                  <label htmlFor="queue-options-target-location" className="mb-1 block text-sm text-bambu-gray">
+                    {t('printModal.locationFilter.label')}
+                  </label>
+                  <ReactSelect
+                    id="queue-options-target-location"
+                    value={targetLocation ?? ''}
+                    onChange={(event) => onTargetLocationChange?.(event.target.value || null)}
+                    className="w-full rounded-lg border border-bambu-dark-tertiary bg-bambu-dark px-3 py-2 text-sm text-white focus:border-bambu-green focus:outline-none"
+                  >
+                    <option value="">{t('printModal.locationFilter.any')}</option>
+                    {locations.map((location) => <option key={location} value={location}>{location}</option>)}
+                  </ReactSelect>
+                  {targetLocation && <p className="mt-1 text-xs text-bambu-gray">{t('printModal.locationFilter.hint')}</p>}
                 </div>
-                <input type="time" aria-label={t('printModal.postponeTime', 'Postpone time')} step="60" value={timeValue} onChange={(event) => { setTimeValue(event.target.value); updateScheduledTime(dateValue, event.target.value); }} className={`w-32 rounded-lg border bg-bambu-dark px-3 py-2 text-white focus:outline-none ${isTimeValid && !isPast ? 'border-bambu-dark-tertiary focus:border-bambu-green' : 'border-red-500'}`} />
-              </div>
-              {isPast ? <p className="mt-1 text-xs text-red-400">{t('printModal.futureDateTime')}</p> : (!isDateValid || !isTimeValid) && <p className="mt-1 text-xs text-red-400">{t('printModal.invalidDateTime')}</p>}
+              )}
             </div>
           )}
         </div>

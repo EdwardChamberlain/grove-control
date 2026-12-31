@@ -25,7 +25,7 @@ async def test_reservation_wait_uses_current_printer_name(test_engine, reserved_
                 model="H2D",
             )
         )
-        item = PrintQueueItem(printer_id=3, position=1, status="pending", force_color_match=False)
+        item = PrintQueueItem(printer_id=3, position=1, status="pending")
         db.add(item)
         if reserved_status:
             db.add(PrintQueueItem(printer_id=3, position=0, status=reserved_status))

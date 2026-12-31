@@ -31,9 +31,11 @@ const filledModel: AmsSlotModel = {
   canLinkSpool: true,
   fillLevel: 75,
   filamentData: {
-    vendor: 'Generic',
     profile: 'Generic PLA',
     colorName: 'Red',
+    family: 'PLA',
+    series: 'Generic PLA',
+    seriesId: 'GFL99',
     colorHex: 'FF0000FF',
     kFactor: '0.025',
     fillLevel: 75,

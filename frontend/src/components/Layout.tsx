@@ -76,7 +76,7 @@ export function Layout() {
   // catalog fetched — and cached HSL-fallback color names during their first
   // render — refresh with the real catalog names. See #857.
   useColorCatalogVersion();
-  const { user, authEnabled, logout, hasPermission } = useAuth();
+  const { user, authEnabled, loading: authLoading, logout, hasPermission } = useAuth();
   const { showToast } = useToast();
   const [showChangePasswordModal, setShowChangePasswordModal] = useState(false);
   const [changePasswordData, setChangePasswordData] = useState({ currentPassword: '', newPassword: '', confirmPassword: '' });
@@ -224,6 +224,25 @@ export function Layout() {
     refetchOnWindowFocus: true,
   });
   const pendingUploadsCount = pendingUploadsData?.count ?? 0;
+
+  // Maintenance tasks needing attention (overdue + due soon), counted the way the Maintenance page's
+  // status view counts them. Shares its query key, so any change made there refreshes the badge at once.
+  const { data: maintenanceOverview } = useQuery({
+    queryKey: ['maintenanceOverview'],
+    queryFn: api.getMaintenanceOverview,
+    // Not fetched while the Maintenance item is hidden from the sidebar, or the user cannot read it.
+    enabled:
+      !authLoading &&
+      !hiddenSystemItemIds.includes('maintenance') &&
+      (!authEnabled || hasPermission('maintenance:read')),
+    staleTime: 60 * 1000,
+    refetchInterval: 60 * 1000,
+    refetchOnWindowFocus: true,
+  });
+  const maintenanceAttentionCount = (maintenanceOverview ?? []).reduce(
+    (sum, printer) => sum + printer.due_count + printer.warning_count,
+    0,
+  );
 
   // Check if any printer with pending queue items needs plate clearing
   const queuePrinterIds = useMemo(() => {
@@ -623,8 +642,15 @@ export function Layout() {
                 const { to, icon: Icon, labelKey } = navItem;
                 const showQueueBadge = id === 'queue' && pendingQueueCount > 0;
                 const showArchiveBadge = id === 'archives' && pendingUploadsCount > 0;
-                const badgeCount = showQueueBadge ? pendingQueueCount : showArchiveBadge ? pendingUploadsCount : 0;
-                const showBadge = showQueueBadge || showArchiveBadge;
+                const showMaintenanceBadge = id === 'maintenance' && maintenanceAttentionCount > 0;
+                const badgeCount = showQueueBadge
+                  ? pendingQueueCount
+                  : showArchiveBadge
+                    ? pendingUploadsCount
+                    : showMaintenanceBadge
+                      ? maintenanceAttentionCount
+                      : 0;
+                const showBadge = showQueueBadge || showArchiveBadge || showMaintenanceBadge;
                 const showClearPlateDot = id === 'printers' && needsClearPlate;
 
                 return (
@@ -646,9 +672,12 @@ export function Layout() {
                           <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 bg-yellow-500 rounded-full border-2 border-bambu-dark-secondary" />
                         )}
                         {showBadge && (
-                          <span className={`absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 flex items-center justify-center text-[10px] font-bold rounded-full ${
-                            showArchiveBadge ? 'bg-blue-500 text-white' : 'bg-yellow-500 text-black'
-                          }`}>
+                          <span
+                            data-testid={`nav-badge-${id}`}
+                            className={`absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 flex items-center justify-center text-[10px] font-bold rounded-full ${
+                              showArchiveBadge ? 'bg-blue-500 text-white' : 'bg-yellow-500 text-black'
+                            }`}
+                          >
                             {badgeCount > 99 ? '99+' : badgeCount}
                           </span>
                         )}

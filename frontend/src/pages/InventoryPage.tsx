@@ -1,3 +1,4 @@
+import type { TFunction } from 'i18next';
 import { useState, useMemo, useEffect, useRef, useCallback, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
@@ -8,12 +9,13 @@ import {
   TrendingDown, Layers, Printer, AlertTriangle, X, Clock, LayoutGrid, TableProperties, Columns,
   ArrowUp, ArrowDown, ArrowUpDown, Group, ChevronDown, Check, RefreshCw, TrendingUp, Lock, Copy, Eraser, MapPin,
   Upload, Download,
+  ListChecks,
 } from 'lucide-react';
 import { Spinner } from '../components/Spinner';
 import { ForecastPanel } from '../components/ForecastPanel';
 import { api, ApiError } from '../api/client';
 import type { InventorySpool, SpoolCatalogEntry } from '../api/client';
-import { SelectModeToggle, SelectionBar, SelectionBarDivider, SelectionCheckbox, useSelection } from '../components/selection';
+import { SelectModeToggle, SelectionBar, SelectionBarDivider, SelectionCheckbox, useSelection, SelectionBarAction } from '../components/selection';
 import { Button } from '../components/Button';
 import { ToolbarDropdown, ReactSelect } from '../components/ToolbarControls';
 import { FilamentSwatch } from '../components/FilamentSwatch';
@@ -145,7 +147,6 @@ const MATERIAL_COLORS: Record<string, string> = {
   PET: 'bg-sky-500/20 text-sky-400',
 };
 
-type TFn = (key: string, opts?: Record<string, unknown>) => string;
 
 function formatInventoryDate(dateStr: string | null, dateFormat: DateFormat = 'system'): string {
   if (!dateStr) return '-';
@@ -173,12 +174,12 @@ type CellCtx = {
   catalogMap: Record<number, SpoolCatalogEntry>;
   currencySymbol: string;
   dateFormat: DateFormat;
-  t: TFn;
+  t: TFunction;
   onSyncWeight?: (spool: InventorySpool) => void;
 };
 
 // Column header labels for the inventory table.
-const columnHeaders: Record<string, (t: TFn) => string> = {
+const columnHeaders: Record<string, (t: TFunction) => string> = {
   id: () => '#',
   added_time: () => 'Added',
   encode_time: () => 'Encoded',
@@ -1815,44 +1816,25 @@ function InventoryPage({ spoolmanMode = false, spoolmanModeReady = true }: { spo
       {/* Multi-select action bar (#1795): shown while select mode is on. */}
       {selectionMode && viewMode === 'table' && (
         <SelectionBar count={selectedIds.size} onClose={selection.exit}>
-          <Button
-            size="sm"
-            variant="secondary"
+          <SelectionBarAction
+            icon={ListChecks}
+            label={allPageSelected ? t('inventory.bulk.deselectVisible') : t('inventory.bulk.selectAllVisible')}
             onClick={() => {
               if (allPageSelected) selection.remove(pageSpoolIds);
               else selection.add(pageSpoolIds);
             }}
-          >
-            {allPageSelected ? t('inventory.bulk.deselectVisible') : t('inventory.bulk.selectAllVisible')}
-          </Button>
+          />
           <SelectionBarDivider />
-          <Button size="sm" variant="secondary" disabled={noneSelected} onClick={() => setBulkEditOpen(true)}>
-            <Edit2 className="w-3.5 h-3.5 mr-1.5" />
-            {t('inventory.bulk.edit')}
-          </Button>
-          <Button size="sm" variant="secondary" disabled={noneSelected} onClick={() => setLabelPickerSpoolIds([...selectedIds])}>
-            <Printer className="w-3.5 h-3.5 mr-1.5" />
-            {t('inventory.bulk.printLabels')}
-          </Button>
-          <Button size="sm" variant="secondary" disabled={noneSelected} onClick={() => setBulkConfirmAction('reset-consumed-counter')}>
-            <Eraser className="w-3.5 h-3.5 mr-1.5" />
-            {t('inventory.bulk.resetUsage')}
-          </Button>
+          <SelectionBarAction icon={Edit2} label={t('inventory.bulk.edit')} disabled={noneSelected} onClick={() => setBulkEditOpen(true)} />
+          <SelectionBarAction icon={Printer} label={t('inventory.bulk.printLabels')} disabled={noneSelected} onClick={() => setLabelPickerSpoolIds([...selectedIds])} />
+          <SelectionBarAction icon={Eraser} label={t('inventory.bulk.resetUsage')} disabled={noneSelected} onClick={() => setBulkConfirmAction('reset-consumed-counter')} />
           {archiveFilter === 'archived' ? (
-            <Button size="sm" variant="secondary" disabled={noneSelected} onClick={() => setBulkConfirmAction('restore')}>
-              <RotateCcw className="w-3.5 h-3.5 mr-1.5" />
-              {t('inventory.bulk.restore')}
-            </Button>
+            <SelectionBarAction icon={RotateCcw} label={t('inventory.bulk.restore')} disabled={noneSelected} onClick={() => setBulkConfirmAction('restore')} />
           ) : (
-            <Button size="sm" variant="secondary" disabled={noneSelected} onClick={() => setBulkConfirmAction('archive')}>
-              <Archive className="w-3.5 h-3.5 mr-1.5" />
-              {t('inventory.bulk.archive')}
-            </Button>
+            <SelectionBarAction icon={Archive} label={t('inventory.bulk.archive')} disabled={noneSelected} onClick={() => setBulkConfirmAction('archive')} />
           )}
-          <Button size="sm" variant="danger" disabled={noneSelected} onClick={() => setBulkConfirmAction('delete')}>
-            <Trash2 className="w-3.5 h-3.5 mr-1.5" />
-            {t('inventory.bulk.delete')}
-          </Button>
+          <SelectionBarDivider />
+          <SelectionBarAction icon={Trash2} tone="danger" label={t('inventory.bulk.delete')} disabled={noneSelected} onClick={() => setBulkConfirmAction('delete')} />
         </SelectionBar>
       )}
 
@@ -2386,7 +2368,7 @@ function SpoolCard({
   onClick: () => void;
   onPrintLabel?: () => void;
   onCopy?: () => void;
-  t: (key: string, opts?: Record<string, unknown>) => string;
+  t: TFunction;
 }) {
   const bannerStyle = buildFilamentBackground({
     rgba: spool.rgba,
@@ -2505,7 +2487,7 @@ function SpoolTableRow({
   catalogMap: Record<number, SpoolCatalogEntry>;
   currencySymbol: string;
   dateFormat: DateFormat;
-  t: TFn;
+  t: TFunction;
   onSyncWeight?: (spool: InventorySpool) => void;
 }) {
   return (
@@ -2599,7 +2581,7 @@ function SpoolTableGroup({
   catalogMap: Record<number, SpoolCatalogEntry>;
   currencySymbol: string;
   dateFormat: DateFormat;
-  t: TFn;
+  t: TFunction;
   onSyncWeight?: (spool: InventorySpool) => void;
   selectedIds?: ReadonlySet<number>;
   selectionMode?: boolean;

@@ -202,6 +202,27 @@ class TestFilamentRequirements:
             (3, "ABS", ""),
         ]
 
+    async def test_filaments_carry_display_label(self, async_client: AsyncClient, make_file, db_session):
+        from backend.app.models.color_catalog import ColorCatalogEntry
+
+        db_session.add(
+            ColorCatalogEntry(
+                manufacturer="Bambu Lab", color_name="Red", hex_color="#FF0000", material="PLA Basic", is_default=True
+            )
+        )
+        await db_session.commit()
+        lib = await make_file("multi.gcode.3mf", _zip({"Metadata/slice_info.config": SLICE_INFO}))
+
+        body = await self._get(async_client, lib)
+
+        # Labels read the shipped data files, never the colour catalogue: the catalogue row above (FF0000
+        # "Red") does not name the colour. Then a colour with no row, and no ID at all.
+        assert [f["label"] for f in body["filaments"]] == [
+            "Bambu PLA Basic #FF0000",
+            "Bambu PETG Basic #00FF00",
+            "ABS #FFFFFF",
+        ]
+
     async def test_single_plate(self, async_client: AsyncClient, make_file):
         lib = await make_file("multi.gcode.3mf", _zip({"Metadata/slice_info.config": SLICE_INFO}))
 
@@ -232,6 +253,13 @@ class TestFilamentRequirements:
             body = await self._get(async_client, lib, plate_id=1)
 
         assert all(f["used_in_plate"] for f in body["filaments"])
+
+    async def test_plate_less_slice_info_has_no_filaments(self, async_client: AsyncClient, make_file):
+        """A slice_info.config with <filament> outside any <plate> is not parsed (#473)."""
+        flat = '<?xml version="1.0"?><config><filament id="1" type="PLA" color="#FF0000" used_g="5.0"/></config>'
+        lib = await make_file("flat.gcode.3mf", _zip({"Metadata/slice_info.config": flat}))
+
+        assert (await self._get(async_client, lib))["filaments"] == []
 
     async def test_non_3mf_and_broken_files(self, async_client: AsyncClient, make_file):
         stl = await make_file("part.stl", b"solid")

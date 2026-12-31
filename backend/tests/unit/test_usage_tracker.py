@@ -57,10 +57,10 @@ def _make_archive(archive_id=1, file_path="archives/1/test.3mf", extra_data=None
     return archive
 
 
-def _make_queue_item(ams_mapping=None, status="printing", plate_id=None):
+def _make_queue_item(dispatched_ams_mapping=None, status="printing", plate_id=None):
     """Create a mock PrintQueueItem object."""
     item = MagicMock()
-    item.ams_mapping = ams_mapping
+    item.dispatched_ams_mapping = dispatched_ams_mapping
     item.status = status
     item.plate_id = plate_id
     return item
@@ -648,14 +648,14 @@ class TestTrackFrom3mf:
         assert (1, 3) in handled_trays
 
     @pytest.mark.asyncio
-    async def test_queue_ams_mapping_overrides_default(self):
-        """Queue item ams_mapping overrides default slot_id mapping."""
+    async def test_stored_dispatched_mapping_overrides_default(self):
+        """The queue item's stored dispatched mapping overrides the default slot_id mapping."""
         # Spool at AMS1-T3 (global_tray_id=7)
         spool = _make_spool(spool_id=5, label_weight=1000)
         assignment = _make_assignment(spool_id=5, ams_id=1, tray_id=3)
         archive = _make_archive(archive_id=20)
-        # Queue item maps slot 1 → global tray 7 (ams_id=1, tray_id=3)
-        queue_item = _make_queue_item(ams_mapping="[7, -1, -1, -1]")
+        # The stored dispatched mapping maps slot 1 → global tray 7 (ams_id=1, tray_id=3)
+        queue_item = _make_queue_item(dispatched_ams_mapping="[7, -1, -1, -1]")
 
         # db: archive, queue_item, assignment, spool
         db = _mock_db_sequential([archive, queue_item, assignment, spool])
@@ -700,15 +700,15 @@ class TestTrackFrom3mf:
         assert results[0]["weight_used"] == 25.0
 
     @pytest.mark.asyncio
-    async def test_multi_filament_uses_queue_mapping(self):
-        """Multi-filament queue prints use ams_mapping for each slot."""
+    async def test_multi_filament_uses_stored_dispatched_mapping(self):
+        """Multi-filament queue prints use the stored dispatched mapping for each slot."""
         spool_a = _make_spool(spool_id=1, label_weight=1000)
         spool_b = _make_spool(spool_id=2, label_weight=1000)
         assign_a = _make_assignment(spool_id=1, ams_id=0, tray_id=0)
         assign_b = _make_assignment(spool_id=2, ams_id=1, tray_id=2)
         archive = _make_archive(archive_id=30)
         # slot 1 → tray 0 (AMS0-T0), slot 2 → tray 6 (AMS1-T2)
-        queue_item = _make_queue_item(ams_mapping="[0, 6]")
+        queue_item = _make_queue_item(dispatched_ams_mapping="[0, 6]")
 
         # db: archive, queue_item, assign_a, spool_a, assign_b, spool_b
         db = _mock_db_sequential([archive, queue_item, assign_a, spool_a, assign_b, spool_b])
@@ -2604,7 +2604,7 @@ async def test_real_archive_without_plate_id_uses_queue_plate_for_3mf_scope():
     from backend.app.models.archive import PrintArchive
 
     archive = PrintArchive(id=91, file_path="archives/1/test.3mf", extra_data=None)
-    queue_item = _make_queue_item(ams_mapping=None, status="completed", plate_id=2)
+    queue_item = _make_queue_item(status="completed", plate_id=2)
     assignment = _make_assignment(spool_id=1, ams_id=0, tray_id=0)
     spool = _make_spool(spool_id=1, label_weight=1000)
     db = _mock_db_sequential([archive, queue_item, assignment, spool])

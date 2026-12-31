@@ -1,3 +1,4 @@
+import type { TFunction } from 'i18next';
 /**
  * Date utilities for handling UTC timestamps from the backend.
  *
@@ -369,7 +370,6 @@ export function formatDuration(seconds: number | null | undefined): string {
   return hours > 0 ? `${hours}h ${minutes}m` : `${minutes}m`;
 }
 
-type TranslateFunction = (key: string, options?: Record<string, unknown>) => string;
 
 /**
  * Format a date string as a human-readable relative time expression.
@@ -382,7 +382,7 @@ type TranslateFunction = (key: string, options?: Record<string, unknown>) => str
 export function formatRelativeTime(
   dateStr: string | null,
   timeFormat: TimeFormat = 'system',
-  t?: TranslateFunction
+  t?: TFunction
 ): string {
   if (!dateStr) return t?.('time.unknown') ?? '-';
 

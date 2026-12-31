@@ -1,14 +1,13 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Database, Plus, Trash2, RotateCcw, Pencil, Check, X, Search, Download, Upload } from 'lucide-react';
+import { Database, Plus, Trash2, RotateCcw, Pencil, Check, X, Search, Download, Upload, ListChecks } from 'lucide-react';
 import { Spinner } from './Spinner';
 import { api } from '../api/client';
 import type { SpoolCatalogEntry } from '../api/client';
 import { useToast } from '../contexts/ToastContext';
 import { Card, CardHeader, CardContent } from './Card';
 import { ConfirmModal } from './ConfirmModal';
-import { SelectModeToggle, SelectionBar, SelectionCheckbox, useSelection } from './selection';
-import { Button } from './Button';
+import { SelectModeToggle, SelectionBar, SelectionCheckbox, useSelection, SelectionBarAction, SelectionBarDivider } from './selection';
 
 export function SpoolCatalogSettings() {
   const { t } = useTranslation();
@@ -440,18 +439,19 @@ export function SpoolCatalogSettings() {
 
       {selectionMode && (
         <SelectionBar count={selectedIds.size} onClose={selection.exit}>
-          <Button variant="secondary" size="sm" onClick={toggleSelectAll}>
-            {allSelected ? t('settings.catalog.deselectAll') : t('settings.catalog.selectAll')}
-          </Button>
-          <Button
-            size="sm"
-            className="bg-red-500 hover:bg-red-600"
+          <SelectionBarAction
+            icon={ListChecks}
+            label={allSelected ? t('settings.catalog.deselectAll') : t('settings.catalog.selectAll')}
+            onClick={toggleSelectAll}
+          />
+          <SelectionBarDivider />
+          <SelectionBarAction
+            icon={Trash2}
+            tone="danger"
+            label={t('settings.catalog.deleteSelected')}
             onClick={() => setShowBulkDeleteConfirm(true)}
             disabled={selectedIds.size === 0}
-          >
-            <Trash2 className="w-4 h-4" />
-            {t('settings.catalog.deleteSelected')}
-          </Button>
+          />
         </SelectionBar>
       )}
 

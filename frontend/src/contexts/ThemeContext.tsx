@@ -151,6 +151,8 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       root.classList.add(`accent-${lightAccent}`);
     }
 
+    document.querySelector('meta[name="color-scheme"]')?.setAttribute('content', `only ${resolvedMode}`);
+
     localStorage.setItem('theme-mode', mode);
     localStorage.removeItem('theme');
   }, [mode, resolvedMode, darkStyle, darkBackground, darkAccent, lightStyle, lightBackground, lightAccent]);

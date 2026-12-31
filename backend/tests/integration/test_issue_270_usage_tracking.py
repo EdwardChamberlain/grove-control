@@ -94,7 +94,6 @@ async def test_archive_reuse_only_uses_queue_data_with_run_identity(
         position=1,
         status="completed",
         plate_id=1,
-        ams_mapping="[1]",
     )
     db_session.add(historical_item)
     await db_session.commit()
@@ -105,7 +104,6 @@ async def test_archive_reuse_only_uses_queue_data_with_run_identity(
         position=2,
         status="completed",
         plate_id=2,
-        ams_mapping="[0]",
         dispatch_subtask_id="current-run",
     )
     db_session.add(current_item)
@@ -148,6 +146,7 @@ async def test_archive_reuse_only_uses_queue_data_with_run_identity(
             printer_manager=printer_manager,
             db=db_session,
             archive_id=archive.id,
+            ams_mapping=[0],
             queue_item_id=current_item.id if identity == "queue_id" else None,
             dispatch_subtask_id="current-run" if identity == "dispatch_id" else None,
         )

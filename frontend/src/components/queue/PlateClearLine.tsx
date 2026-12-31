@@ -1,3 +1,4 @@
+import type { TFunction } from 'i18next';
 import { Hand } from 'lucide-react';
 import { Spinner } from '../Spinner';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
@@ -5,6 +6,7 @@ import { api, type Printer, type PrinterStatus } from '../../api/client';
 import { useToast } from '../../contexts/ToastContext';
 import { formatPrintName } from '../../utils/printName';
 import { PlateClearedIcon } from '../icons/PlateClearedIcon';
+import { FooterAction } from './FooterAction';
 import { QueueJobLine, type QueueJobLineItem, type QueueJobLineStatus } from './QueueJobLine';
 import { QUEUE_TONES } from './queueTones';
 import type { TimeFormat } from '../../utils/date';
@@ -16,7 +18,7 @@ interface PlateClearLineProps {
   nextJobName?: string;
   canClearPlate: boolean;
   timeFormat?: TimeFormat;
-  t: (key: string, options?: Record<string, unknown>) => string;
+  t: TFunction;
 }
 
 /**
@@ -47,7 +49,7 @@ export function PlateClearLine({ printer, status, nextJobName, canClearPlate, ti
     printer_name: printer.name,
     target_model: null,
     target_location: null,
-    required_filament_types: null,
+    filament_overrides: null,
     archive_id: finished?.archive_id ?? null,
     library_file_id: null,
     archive_thumbnail: finished?.thumbnail_path ?? null,
@@ -70,7 +72,7 @@ export function PlateClearLine({ printer, status, nextJobName, canClearPlate, ti
   const lineStatus: QueueJobLineStatus = { tone: QUEUE_TONES.plateClear, Icon: Hand, label: t('kiosk.clearPlate') };
   const displayName =
     finished?.print_name
-    || formatPrintName(status.subtask_name || status.current_print || status.gcode_file || null, status.gcode_file, (key, fallback, opts) => t(key, { defaultValue: fallback, ...opts }))
+    || formatPrintName(status.subtask_name || status.current_print || status.gcode_file || null, status.gcode_file, t)
     || t('kiosk.noJob');
   const clearTitle = canClearPlate ? t('printers.plateStatus.markCleared') : t('printers.permission.noControl');
 
@@ -85,23 +87,25 @@ export function PlateClearLine({ printer, status, nextJobName, canClearPlate, ti
         extraFooter={(
           <>
             <Hand className="h-3 w-3 flex-shrink-0" />
-            <span className="flex-1">
+            {/* A file name with no spaces must still wrap, or it runs behind the button. */}
+            <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
               {t('kiosk.clearPlateHint')}
               {nextJobName ? ` ${t('kiosk.nextJob', { name: nextJobName })}` : ''}
             </span>
-            <button
-              type="button"
-              onClick={() => clearPlateMutation.mutate()}
-              disabled={clearPlateMutation.isPending || !canClearPlate}
-              title={clearTitle}
-              className="-my-0.5 inline-flex h-5 items-center gap-1.5 rounded-md border border-yellow-400 bg-yellow-400/15 px-2.5 text-xs font-semibold text-yellow-700 transition-colors hover:bg-yellow-400/25 disabled:cursor-not-allowed disabled:opacity-50 dark:text-yellow-300"
-            >
-              {clearPlateMutation.isPending
-                ? <Spinner className="h-3 w-3" />
-                : <PlateClearedIcon className="h-3 w-3" />}
-              {t('printers.plateStatus.markCleared')}
-            </button>
           </>
+        )}
+        extraFooterAction={(
+          <FooterAction
+            tone="plateClear"
+            onClick={() => clearPlateMutation.mutate()}
+            disabled={clearPlateMutation.isPending || !canClearPlate}
+            title={clearTitle}
+            icon={clearPlateMutation.isPending
+              ? <Spinner className="h-3 w-3" />
+              : <PlateClearedIcon className="h-3 w-3" />}
+            label={t('printers.plateStatus.markCleared')}
+            shortLabel={t('printers.plateStatus.markClearedShort')}
+          />
         )}
       />
     </div>

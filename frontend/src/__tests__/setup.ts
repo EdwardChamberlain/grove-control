@@ -6,6 +6,7 @@
 import '@testing-library/jest-dom';
 import { afterAll, afterEach, beforeAll, vi } from 'vitest';
 import { cleanup } from '@testing-library/react';
+import { File as NodeFile } from 'node:buffer';
 import { server } from './mocks/server';
 
 // Initialize i18n for tests (suppresses react-i18next warnings)
@@ -19,6 +20,31 @@ beforeAll(() =>
     onUnhandledRequest: 'bypass',
   })
 );
+
+// jsdom 31's File/Blob are not understood by Node's fetch, so a FormData holding a File fails with
+// "Cannot read properties of undefined (reading '_buffer')". Rebuild such a body from Node's own
+// FormData and File classes before the request reaches MSW. Browsers are unaffected.
+beforeAll(async () => {
+  const NodeFormData = (
+    await new Response('a=1', { headers: { 'content-type': 'application/x-www-form-urlencoded' } }).formData()
+  ).constructor as typeof FormData;
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (input, init) => {
+    if (init?.body instanceof FormData) {
+      const body = new NodeFormData();
+      for (const [key, value] of init.body.entries()) {
+        if (typeof value === 'string') {
+          body.append(key, value);
+        } else {
+          const bytes = new Uint8Array(await value.arrayBuffer());
+          body.append(key, new NodeFile([bytes], value.name, { type: value.type }) as unknown as Blob, value.name);
+        }
+      }
+      return realFetch(input, { ...init, body });
+    }
+    return realFetch(input, init);
+  };
+});
 afterEach(() => {
   cleanup();
   server.resetHandlers();
@@ -104,26 +130,26 @@ window.scrollTo = vi.fn();
 // use the spread to copy the location object must keep working.
 {
   const realLocation = window.location;
-  const locationProxy = new Proxy(realLocation, {
-    set(target, prop, value) {
-      if (prop === 'href') {
-        // Silently swallow "navigation not implemented". Tests asserting
-        // on the redirect should replace ``window.location`` themselves
-        // (several existing tests do exactly this).
-        return true;
-      }
-      Reflect.set(target, prop, value);
+  // The proxy wraps a plain object, not the Location: jsdom 31 rejects a proxy as ``this`` and marks
+  // ``assign``, ``replace``, ``reload`` and ``toString`` non-configurable and non-writable, so a proxy
+  // over the real Location could not return them bound without breaking Proxy invariants. Every trap
+  // forwards to the real Location instead, so reads, writes and ``{ ...window.location }`` still work.
+  const locationProxy = new Proxy({} as Location, {
+    set(_target, prop, value) {
+      // Silently swallow "navigation not implemented". Tests asserting on the redirect should replace
+      // ``window.location`` themselves (several existing tests do exactly this).
+      if (prop !== 'href') Reflect.set(realLocation, prop, value);
       return true;
     },
-    get(target, prop, receiver) {
-      // Return the exact value present on the target. Returning a
-      // bound/wrapped version of a non-configurable function (``assign``
-      // is one) violates Proxy invariants (the spread operator at one
-      // call site triggers this). Production code that does
-      // ``window.location.assign(url)`` calls the function with the
-      // proxy as ``this``, which jsdom still accepts because its
-      // Location methods unwrap their receiver internally.
-      return Reflect.get(target, prop, receiver);
+    get(_target, prop) {
+      const value = Reflect.get(realLocation, prop, realLocation);
+      return typeof value === 'function' ? value.bind(realLocation) : value;
+    },
+    has: (_target, prop) => Reflect.has(realLocation, prop),
+    ownKeys: () => Reflect.ownKeys(realLocation),
+    getOwnPropertyDescriptor(_target, prop) {
+      const descriptor = Reflect.getOwnPropertyDescriptor(realLocation, prop);
+      return descriptor && { ...descriptor, configurable: true };
     },
   });
   Object.defineProperty(window, 'location', {

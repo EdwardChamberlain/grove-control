@@ -1,3 +1,4 @@
+import type { TFunction } from 'i18next';
 /**
  * Append a plate label to the print name. When `plateLabel` is provided (resolved
  * by the caller from the linked archive's plate list — see #881 follow-up), it
@@ -9,7 +10,7 @@
 export function formatPrintName(
   name: string | null,
   gcodeFile: string | null | undefined,
-  t: (key: string, fallback: string, opts?: Record<string, unknown>) => string,
+  t: TFunction,
   plateLabel?: string | null,
 ): string {
   if (!name) return '';

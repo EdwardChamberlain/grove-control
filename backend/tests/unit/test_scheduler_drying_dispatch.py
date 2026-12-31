@@ -5,6 +5,7 @@ from unittest.mock import AsyncMock, MagicMock, call, patch
 
 import pytest
 
+from backend.app.services.filament_matcher import JobSlot
 from backend.app.services.print_scheduler import PrintScheduler
 
 
@@ -20,15 +21,13 @@ def _item(*, wait: bool = False, printer_id: int | None = 1, target_model: str |
         target_location=None,
         archive_id=20,
         library_file_id=None,
+        plate_id=None,
         archive=None,
         library_file=None,
         printer=None,
         scheduled_time=None,
         manual_start=False,
-        force_color_match=None,
-        required_filament_types=None,
         filament_overrides=None,
-        ams_mapping="[0]",
         require_previous_success=False,
         waiting_reason=None,
         wait_for_drying_complete=wait,
@@ -150,7 +149,7 @@ async def test_printer_targeted_route_applies_drying_gate_before_dispatch():
         patch.object(scheduler, "_check_heat_soaks", new=AsyncMock(return_value=set())),
         patch.object(scheduler, "_get_bool_setting", new=AsyncMock(return_value=False)),
         patch.object(scheduler, "_is_printer_idle", return_value=True),
-        patch.object(scheduler, "_ams_mapping_uses_compatible_materials", return_value=True),
+        patch.object(scheduler, "_apply_fit", new=AsyncMock(return_value=True)),
         patch.object(scheduler, "_block_on_filament_deficit", new=AsyncMock(return_value=False)),
         patch.object(scheduler, "_prepare_drying_for_dispatch", new=AsyncMock(return_value=False)) as prepare,
         patch.object(scheduler, "_start_print", new=AsyncMock()) as start_print,
@@ -180,6 +179,10 @@ async def test_model_selected_route_applies_drying_gate_after_assignment_before_
         patch.object(scheduler, "_recover_stale_dispatches", new=AsyncMock()),
         patch.object(scheduler, "_check_heat_soaks", new=AsyncMock(return_value=set())),
         patch.object(scheduler, "_get_bool_setting", new=AsyncMock(return_value=False)),
+        patch(
+            "backend.app.services.print_scheduler.job_slots",
+            new=AsyncMock(return_value=[JobSlot(slot_id=1, type="PLA")]),
+        ),
         patch.object(
             scheduler,
             "_find_idle_printer_for_model",
@@ -191,7 +194,7 @@ async def test_model_selected_route_applies_drying_gate_after_assignment_before_
             "_get_printer",
             new=AsyncMock(return_value=SimpleNamespace(name="Printer 2")),
         ),
-        patch.object(scheduler, "_ams_mapping_uses_compatible_materials", return_value=True),
+        patch.object(scheduler, "_apply_fit", new=AsyncMock(return_value=True)),
         patch.object(scheduler, "_block_on_filament_deficit", new=AsyncMock(return_value=False)),
         patch.object(scheduler, "_prepare_drying_for_dispatch", new=AsyncMock(return_value=False)) as prepare,
         patch.object(scheduler, "_start_print", new=AsyncMock()) as start_print,

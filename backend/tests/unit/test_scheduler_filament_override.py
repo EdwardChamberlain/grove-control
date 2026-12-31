@@ -1,215 +1,105 @@
-"""Tests for the filament override feature in the print scheduler."""
+"""Tests for how a queue item's per-slot settings shape the job's slots (filament match service)."""
 
-from unittest.mock import MagicMock, patch
+import json
+from unittest.mock import AsyncMock, patch
 
-import pytest
+from backend.app.services import filament_match_service
+from backend.app.services.filament_match_service import job_slots
+from backend.app.services.filament_matcher import JobSlot, build_ams_mapping, match_slots
 
-from backend.app.services.print_scheduler import PrintScheduler
 
-
-class TestCountOverrideColorMatches:
-    """Test the _count_override_color_matches method."""
-
-    @pytest.fixture
-    def scheduler(self):
-        return PrintScheduler()
-
-    @patch("backend.app.services.print_scheduler.printer_manager")
-    def test_no_status_returns_zero(self, mock_pm, scheduler):
-        """When printer_manager.get_status() returns None, should return 0."""
-        mock_pm.get_status.return_value = None
-
-        result = scheduler._count_override_color_matches(1, [{"type": "PLA", "color": "#FF0000"}])
-        assert result == 0
-
-    @patch("backend.app.services.print_scheduler.printer_manager")
-    def test_exact_match(self, mock_pm, scheduler):
-        """Override with matching type+color on printer returns 1."""
-        mock_pm.get_status.return_value = MagicMock(
-            raw_data={
-                "ams": [{"id": 0, "tray": [{"id": 0, "tray_type": "PLA", "tray_color": "FF0000FF"}]}],
-            }
+async def _slots(requirements, overrides=None):
+    with patch.object(filament_match_service, "job_requirements", new=AsyncMock(return_value=requirements)):
+        return await job_slots(
+            None,
+            archive_id=1,
+            library_file_id=None,
+            plate_id=None,
+            filament_overrides=json.dumps(overrides) if overrides is not None else None,
         )
 
-        result = scheduler._count_override_color_matches(1, [{"type": "PLA", "color": "#FF0000"}])
-        assert result == 1
 
-    @patch("backend.app.services.print_scheduler.printer_manager")
-    def test_no_match(self, mock_pm, scheduler):
-        """Override with type+color not on printer returns 0."""
-        mock_pm.get_status.return_value = MagicMock(
-            raw_data={
-                "ams": [{"id": 0, "tray": [{"id": 0, "tray_type": "PLA", "tray_color": "FF0000FF"}]}],
-            }
-        )
-
-        result = scheduler._count_override_color_matches(1, [{"type": "PETG", "color": "#00FF00"}])
-        assert result == 0
-
-    @patch("backend.app.services.print_scheduler.printer_manager")
-    def test_multiple_overrides_partial_match(self, mock_pm, scheduler):
-        """2 overrides, only 1 matching = returns 1."""
-        mock_pm.get_status.return_value = MagicMock(
-            raw_data={
-                "ams": [{"id": 0, "tray": [{"id": 0, "tray_type": "PLA", "tray_color": "FF0000FF"}]}],
-            }
-        )
-
-        overrides = [
-            {"type": "PLA", "color": "#FF0000"},  # Matches
-            {"type": "PETG", "color": "#00FF00"},  # Does not match
-        ]
-        result = scheduler._count_override_color_matches(1, overrides)
-        assert result == 1
-
-    @patch("backend.app.services.print_scheduler.printer_manager")
-    def test_color_normalization(self, mock_pm, scheduler):
-        """Override color '#FF0000' matches printer tray_color 'FF0000FF' (with alpha)."""
-        mock_pm.get_status.return_value = MagicMock(
-            raw_data={
-                "ams": [{"id": 0, "tray": [{"id": 0, "tray_type": "PLA", "tray_color": "FF0000FF"}]}],
-            }
-        )
-
-        # Override uses #-prefixed color; printer uses 8-char RGBA without hash
-        result = scheduler._count_override_color_matches(1, [{"type": "PLA", "color": "#FF0000"}])
-        assert result == 1
-
-    @patch("backend.app.services.print_scheduler.printer_manager")
-    def test_external_spool_match(self, mock_pm, scheduler):
-        """Override matches filament in vt_tray."""
-        mock_pm.get_status.return_value = MagicMock(
-            raw_data={
-                "ams": [],
-                "vt_tray": [{"tray_type": "TPU", "tray_color": "0000FFFF"}],
-            }
-        )
-
-        result = scheduler._count_override_color_matches(1, [{"type": "TPU", "color": "#0000FF"}])
-        assert result == 1
+def _map(slots, loaded):
+    return build_ams_mapping(match_slots(slots, loaded))
 
 
-class TestFilamentOverrideInMatching:
-    """Test that when overrides are applied to filament requirements, the matching uses overridden values."""
+class TestJobSlots:
+    async def test_slots_come_from_the_3mf_with_both_checks_on(self):
+        reqs = [{"slot_id": 1, "type": "PLA", "color": "#000000", "tray_info_idx": "GFA00", "nozzle_id": 1}]
 
-    @pytest.fixture
-    def scheduler(self):
-        return PrintScheduler()
+        assert await _slots(reqs) == [JobSlot(1, "PLA", "GFA00", "#000000", 1, True, True)]
 
-    def _apply_overrides(self, filament_reqs, overrides):
-        """Simulate override application as done in _compute_ams_mapping_for_printer."""
-        override_map = {o["slot_id"]: o for o in overrides}
-        for req in filament_reqs:
-            if req["slot_id"] in override_map:
-                override = override_map[req["slot_id"]]
-                req["type"] = override["type"]
-                req["color"] = override["color"]
-                req["tray_info_idx"] = ""  # Clear for override
-        return filament_reqs
-
-    def test_override_changes_color_match(self, scheduler):
-        """Original req has color A, loaded has color B. Override to color B gives exact match."""
-        filament_reqs = [{"slot_id": 1, "type": "PLA", "color": "#000000", "tray_info_idx": ""}]
-        loaded = [
-            {"type": "PLA", "color": "#FF0000", "global_tray_id": 0},
-        ]
-
-        # Without override: type-only match (colors differ)
-        result_without = scheduler._match_filaments_to_slots(filament_reqs, loaded)
-        assert result_without == [0]  # Matches by type only
-
-        # Now apply override changing color to match loaded
+    async def test_override_replaces_type_and_colour_but_keeps_finish_and_nozzle(self):
+        reqs = [{"slot_id": 1, "type": "PLA", "color": "#000000", "tray_info_idx": "GFA00", "nozzle_id": 1}]
         overrides = [{"slot_id": 1, "type": "PLA", "color": "#FF0000"}]
-        filament_reqs_overridden = [{"slot_id": 1, "type": "PLA", "color": "#000000", "tray_info_idx": ""}]
-        self._apply_overrides(filament_reqs_overridden, overrides)
 
-        result_with = scheduler._match_filaments_to_slots(filament_reqs_overridden, loaded)
-        assert result_with == [0]  # Exact color match now
-        # Verify the override actually changed the color in the requirement
-        assert filament_reqs_overridden[0]["color"] == "#FF0000"
+        assert await _slots(reqs, overrides) == [JobSlot(1, "PLA", "GFA00", "#FF0000", 1, True, True)]
 
-    def test_override_clears_tray_info_idx(self, scheduler):
-        """When tray_info_idx is cleared, matching falls to color-based instead of tray_info_idx-based."""
-        loaded = [
-            {"type": "PLA", "color": "#FF0000", "global_tray_id": 0, "tray_info_idx": "GFA00"},
-            {"type": "PLA", "color": "#00FF00", "global_tray_id": 1, "tray_info_idx": "GFB00"},
-        ]
-
-        # Without override: tray_info_idx "GFA00" matches tray 0 (red)
-        filament_reqs_original = [{"slot_id": 1, "type": "PLA", "color": "#FF0000", "tray_info_idx": "GFA00"}]
-        result_original = scheduler._match_filaments_to_slots(filament_reqs_original, loaded)
-        assert result_original == [0]  # Matched by tray_info_idx
-
-        # With override: tray_info_idx is cleared, color changed to green -> matches tray 1
-        filament_reqs_overridden = [{"slot_id": 1, "type": "PLA", "color": "#FF0000", "tray_info_idx": "GFA00"}]
-        overrides = [{"slot_id": 1, "type": "PLA", "color": "#00FF00"}]
-        self._apply_overrides(filament_reqs_overridden, overrides)
-
-        assert filament_reqs_overridden[0]["tray_info_idx"] == ""  # Cleared
-        result_overridden = scheduler._match_filaments_to_slots(filament_reqs_overridden, loaded)
-        assert result_overridden == [1]  # Now matches tray 1 by color
-
-    def test_override_type_change(self, scheduler):
-        """Override changes type from PLA to PETG, loaded has PETG -> matches."""
-        loaded = [
-            {"type": "PETG", "color": "#FF0000", "global_tray_id": 0},
-        ]
-
-        # Without override: PLA requirement, PETG loaded -> no match
-        filament_reqs_original = [{"slot_id": 1, "type": "PLA", "color": "#FF0000", "tray_info_idx": ""}]
-        result_original = scheduler._match_filaments_to_slots(filament_reqs_original, loaded)
-        assert result_original == [-1]  # Type mismatch
-
-        # With override: type changed to PETG -> matches
-        filament_reqs_overridden = [{"slot_id": 1, "type": "PLA", "color": "#FF0000", "tray_info_idx": ""}]
-        overrides = [{"slot_id": 1, "type": "PETG", "color": "#FF0000"}]
-        self._apply_overrides(filament_reqs_overridden, overrides)
-
-        result_overridden = scheduler._match_filaments_to_slots(filament_reqs_overridden, loaded)
-        assert result_overridden == [0]  # Exact match now
-
-    def test_partial_override(self, scheduler):
-        """2 slots, only slot 1 overridden. Slot 1 uses override, slot 2 uses original."""
-        loaded = [
-            {"type": "PLA", "color": "#FF0000", "global_tray_id": 0},
-            {"type": "PETG", "color": "#00FF00", "global_tray_id": 1},
-        ]
-
-        filament_reqs = [
+    async def test_flags_apply_per_slot_and_a_missing_flag_means_on(self):
+        reqs = [
             {"slot_id": 1, "type": "PLA", "color": "#000000", "tray_info_idx": "GFA00"},
             {"slot_id": 2, "type": "PETG", "color": "#00FF00", "tray_info_idx": "GFG02"},
         ]
+        overrides = [{"slot_id": 1, "type": "PLA", "color": "#FF0000", "force_color_match": False}]
 
-        # Override only slot 1: change color to red
-        overrides = [{"slot_id": 1, "type": "PLA", "color": "#FF0000"}]
-        self._apply_overrides(filament_reqs, overrides)
+        slots = await _slots(reqs, overrides)
 
-        # Slot 1: overridden to PLA/#FF0000, tray_info_idx cleared -> matches tray 0 by exact color
-        assert filament_reqs[0]["color"] == "#FF0000"
-        assert filament_reqs[0]["tray_info_idx"] == ""
+        # Slot 1 turned colour off only: finish is not derived from it. Slot 2 has no entry: both on.
+        assert [(s.match_colour, s.match_series) for s in slots] == [(False, True), (True, True)]
 
-        # Slot 2: NOT overridden, retains original tray_info_idx
-        assert filament_reqs[1]["color"] == "#00FF00"
-        assert filament_reqs[1]["tray_info_idx"] == "GFG02"
+    async def test_explicit_finish_flag_is_kept(self):
+        reqs = [{"slot_id": 1, "type": "PLA", "color": "#000000", "tray_info_idx": "GFA00"}]
+        overrides = [
+            {"slot_id": 1, "type": "PLA", "color": "#000000", "force_color_match": True, "force_series_match": False}
+        ]
 
-        result = scheduler._match_filaments_to_slots(filament_reqs, loaded)
-        assert result == [0, 1]  # Slot 1 -> tray 0 (red PLA), slot 2 -> tray 1 (green PETG)
+        slots = await _slots(reqs, overrides)
 
-    def test_nozzle_filtering_with_override(self, scheduler):
-        """Override to a type only available on the wrong nozzle returns -1."""
+        assert (slots[0].match_colour, slots[0].match_series) == (True, False)
+
+    async def test_a_malformed_flag_means_on(self):
+        reqs = [{"slot_id": 1, "type": "PLA", "color": "#000000", "tray_info_idx": "GFA00"}]
+        overrides = [{"slot_id": 1, "force_color_match": "false", "force_series_match": 0}]
+
+        slots = await _slots(reqs, overrides)
+
+        assert (slots[0].match_colour, slots[0].match_series) == (True, True)
+
+    async def test_pinned_tray_is_a_strict_non_negative_int(self):
+        reqs = [{"slot_id": i, "type": "PLA", "color": "#000000"} for i in (1, 2, 3, 4)]
+        overrides = [
+            {"slot_id": 1, "pinned_tray_id": 5},
+            {"slot_id": 2, "pinned_tray_id": True},
+            {"slot_id": 3, "pinned_tray_id": "5"},
+            {"slot_id": 4, "pinned_tray_id": -1},
+        ]
+
+        assert [s.pinned_tray_id for s in await _slots(reqs, overrides)] == [5, None, None, None]
+
+    async def test_without_a_readable_3mf_the_overrides_describe_the_slots(self):
+        overrides = [{"slot_id": 2, "type": "PETG", "color": "#0000FF"}]
+
+        assert await _slots(None, overrides) == [JobSlot(2, "PETG", "", "#0000FF", None, True, True)]
+
+    async def test_a_job_with_no_readable_slots_has_no_slots(self):
+        assert await _slots(None) == []
+
+    async def test_overridden_type_change_within_the_job(self):
+        reqs = [{"slot_id": 1, "type": "PLA", "color": "#FF0000", "tray_info_idx": ""}]
+        overrides = [{"slot_id": 1, "type": "PETG", "color": "#FF0000"}]
+        loaded = [{"type": "PETG", "color": "#FF0000", "global_tray_id": 0}]
+
+        assert _map(await _slots(reqs), loaded) == [-1]
+        assert _map(await _slots(reqs, overrides), loaded) == [-1]  # finish idx empty
+        assert _map(await _slots(reqs, [{**overrides[0], "force_series_match": False}]), loaded) == [0]
+
+    async def test_nozzle_position_still_applies_to_an_overridden_slot(self):
+        reqs = [{"slot_id": 1, "type": "PLA", "color": "#000000", "tray_info_idx": "", "nozzle_id": 1}]
+        overrides = [{"slot_id": 1, "type": "PETG", "color": "#FF0000", "force_series_match": False}]
         loaded = [
-            # PETG on RIGHT nozzle (extruder 0) only
             {"type": "PETG", "color": "#FF0000", "global_tray_id": 0, "extruder_id": 0},
-            # PLA on LEFT nozzle (extruder 1) only
             {"type": "PLA", "color": "#00FF00", "global_tray_id": 4, "extruder_id": 1},
         ]
 
-        # Override to PETG on LEFT nozzle — but PETG is only on RIGHT
-        filament_reqs = [{"slot_id": 1, "type": "PLA", "color": "#000000", "tray_info_idx": "GFA00", "nozzle_id": 1}]
-        overrides = [{"slot_id": 1, "type": "PETG", "color": "#FF0000"}]
-        self._apply_overrides(filament_reqs, overrides)
-
-        result = scheduler._match_filaments_to_slots(filament_reqs, loaded)
-        # Nozzle filter limits to extruder 1 (LEFT) which only has PLA.
-        # Override changed type to PETG, so no type match on LEFT nozzle -> -1
-        assert result == [-1]
+        # PETG is only on the right nozzle; the slot is sliced for the left one.
+        assert _map(await _slots(reqs, overrides), loaded) == [-1]

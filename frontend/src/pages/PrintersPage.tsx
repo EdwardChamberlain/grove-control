@@ -88,12 +88,15 @@ import { CameraWall } from '../components/CameraWall';
 import { CameraPlaceholder } from '../components/CameraPlaceholder';
 import { MQTTDebugModal } from '../components/MQTTDebugModal';
 import { HMSErrorModal, filterKnownHMSErrors } from '../components/HMSErrorModal';
+import { NextFinishing } from '../components/NextFinishing';
+import { pickNextFinish } from '../utils/nextFinish';
 import { effectiveState, isPlateClearTracked, printerBucket } from '../utils/printerStatus';
 import { needsPlateClear as printerNeedsPlateClear } from '../utils/plateClear';
 import { IDLE_DOT, OFFLINE_DOT } from '../utils/printerStatusDots';
 import { AiDetectionModal } from '../components/AiDetectionModal';
 import { aiDetectionClass, type AiDetection } from '../utils/aiDetection';
 import { PrinterQueueWidget } from '../components/PrinterQueueWidget';
+import { usePrinterQueue } from '../hooks/usePrinterQueue';
 import { PrinterHASensorRow } from '../components/PrinterHASensorRow';
 import { AMSHistoryModal } from '../components/AMSHistoryModal';
 import { AmsBackupModal } from '../components/AmsBackupModal';
@@ -133,7 +136,7 @@ import { usePrintControls } from '../hooks/usePrintControls';
 import type { DryingPresets } from '../hooks/useAmsDryingControls';
 import { PrinterInfoModal } from '../components/PrinterInfoModal';
 import { getAmsLabel, getGlobalTrayId, getSlotPresetKey, getFillBarColor, installedNozzleDiameters } from '../utils/amsHelpers';
-import { getPrinterImage, getWifiStrength, filterCompatibleQueueItems, isGcodeCompatible } from '../utils/printer';
+import { getPrinterImage, getWifiStrength, isGcodeCompatible } from '../utils/printer';
 import { isDirectPrintFile } from '../utils/directPrint';
 import { FilamentSlotCircle } from '../components/FilamentSlotCircle';
 import { Collapsible } from '../components/Collapsible';
@@ -438,9 +441,7 @@ function StatusSummaryBar({ printers, requirePlateClear }: { printers: Printer[]
     let offline = 0;
     let loading = 0;
     let error = 0;
-    let nextPrinterName: string | null = null;
-    let nextRemainingMin: number | null = null;
-    let nextProgress: number = 0;
+    const runningCandidates: Parameters<typeof pickNextFinish>[0] = [];
 
     printers?.forEach((printer) => {
       const status = queryClient.getQueryData<{ connected: boolean; state: string | null; remaining_time: number | null; progress: number | null; awaiting_plate_clear?: boolean; preheating?: boolean; hms_errors?: HMSError[] }>(['printerStatus', printer.id]);
@@ -462,13 +463,7 @@ function StatusSummaryBar({ printers, requirePlateClear }: { printers: Printer[]
             break;
           case 'printing':
             printing++;
-            if (status.state === 'RUNNING' && status.remaining_time != null && status.remaining_time > 0) {
-              if (nextRemainingMin === null || status.remaining_time < nextRemainingMin) {
-                nextRemainingMin = status.remaining_time;
-                nextPrinterName = printer.name;
-                nextProgress = status.progress || 0;
-              }
-            }
+            runningCandidates.push({ name: printer.name, status });
             break;
           case 'paused':
             paused++;
@@ -487,7 +482,7 @@ function StatusSummaryBar({ printers, requirePlateClear }: { printers: Printer[]
 
     return {
       counts: { printing, paused, finished, idle, offline, loading, error, total: (printers?.length || 0) },
-      nextFinish: nextPrinterName && nextRemainingMin ? { name: nextPrinterName, remainingMin: nextRemainingMin, progress: nextProgress } : null,
+      nextFinish: pickNextFinish(runningCandidates),
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [printers, queryClient, cacheTick, requirePlateClear]);
@@ -516,22 +511,7 @@ function StatusSummaryBar({ printers, requirePlateClear }: { printers: Printer[]
       {nextFinish && (
         <>
           <div className="w-px h-4 bg-bambu-dark-tertiary" />
-          <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-2">
-            <div className="flex items-center gap-2">
-              <span className="text-bambu-green font-medium">{t('printers.nextAvailable')}:</span>
-              <span className="text-white font-medium">{nextFinish.name}</span>
-            </div>
-            <div className="flex items-center gap-2 w-full sm:w-auto">
-              <div className="w-full sm:w-16 bg-bambu-dark-tertiary rounded-full h-1.5">
-                <div
-                  className="bg-bambu-green h-1.5 rounded-full transition-all"
-                  style={{ width: `${nextFinish.progress}%` }}
-                />
-              </div>
-              <span className="text-white font-medium">{Math.round(nextFinish.progress)}%</span>
-              <span className="text-bambu-gray">({formatDuration(nextFinish.remainingMin * 60)})</span>
-            </div>
-          </div>
+          <NextFinishing nextFinish={nextFinish} />
         </>
       )}
     </div>
@@ -1495,34 +1475,6 @@ function SinglePrinterCockpit({
     enabled: cockpitTrayInfoIds.length > 0,
     staleTime: 5 * 60 * 1000,
   });
-  const loadedFilamentTypes = useMemo(() => {
-    const types = new Set<string>();
-    for (const ams of status?.ams ?? []) {
-      for (const tray of ams.tray ?? []) {
-        if (tray.tray_type) types.add(tray.tray_type.toUpperCase());
-      }
-    }
-    for (const tray of status?.vt_tray ?? []) {
-      if (tray.tray_type) types.add(tray.tray_type.toUpperCase());
-    }
-    return types;
-  }, [status?.ams, status?.vt_tray]);
-  const loadedFilaments = useMemo(() => {
-    const filaments = new Set<string>();
-    for (const ams of status?.ams ?? []) {
-      for (const tray of ams.tray ?? []) {
-        if (tray.tray_type && tray.tray_color) {
-          filaments.add(`${tray.tray_type.toUpperCase()}:${tray.tray_color.replace('#', '').toLowerCase().slice(0, 6)}`);
-        }
-      }
-    }
-    for (const tray of status?.vt_tray ?? []) {
-      if (tray.tray_type && tray.tray_color) {
-        filaments.add(`${tray.tray_type.toUpperCase()}:${tray.tray_color.replace('#', '').toLowerCase().slice(0, 6)}`);
-      }
-    }
-    return filaments;
-  }, [status?.ams, status?.vt_tray]);
   const { data: cockpitSlotPresets } = useQuery({
     queryKey: ['slotPresets', printer.id],
     queryFn: () => api.getSlotPresets(printer.id),
@@ -2692,8 +2644,7 @@ function SinglePrinterCockpit({
             <PrinterQueueWidget
               printerId={printer.id}
               printerModel={printer.model}
-              loadedFilamentTypes={loadedFilamentTypes}
-              loadedFilaments={loadedFilaments}
+              status={status}
               variant="panelExtension"
             />
           </section>
@@ -3168,45 +3119,6 @@ function PrinterCard({
     return Array.from(ids);
   }, [status?.ams, status?.vt_tray, status?.nozzle_rack]);
 
-  // Collect loaded filament types for queue widget filtering
-  const loadedFilamentTypes = useMemo(() => {
-    const types = new Set<string>();
-    if (status?.ams) {
-      for (const ams of status.ams) {
-        for (const tray of ams.tray || []) {
-          if (tray.tray_type) types.add(tray.tray_type.toUpperCase());
-        }
-      }
-    }
-    for (const vt of status?.vt_tray ?? []) {
-      if (vt.tray_type) types.add(vt.tray_type.toUpperCase());
-    }
-    return types;
-  }, [status?.ams, status?.vt_tray]);
-
-  // Collect loaded filament type+color pairs for queue widget override matching
-  // Format: "TYPE:rrggbb" (e.g., "PETG:ffffff") — mirrors backend _count_override_color_matches()
-  const loadedFilaments = useMemo(() => {
-    const filaments = new Set<string>();
-    if (status?.ams) {
-      for (const ams of status.ams) {
-        for (const tray of ams.tray || []) {
-          if (tray.tray_type && tray.tray_color) {
-            const color = tray.tray_color.replace('#', '').toLowerCase().slice(0, 6);
-            filaments.add(`${tray.tray_type.toUpperCase()}:${color}`);
-          }
-        }
-      }
-    }
-    for (const vt of status?.vt_tray ?? []) {
-      if (vt.tray_type && vt.tray_color) {
-        const color = vt.tray_color.replace('#', '').toLowerCase().slice(0, 6);
-        filaments.add(`${vt.tray_type.toUpperCase()}:${color}`);
-      }
-    }
-    return filaments;
-  }, [status?.ams, status?.vt_tray]);
-
   // Fetch cloud filament info for tooltips (name includes color, also has K value)
   const { data: filamentInfo } = useQuery({
     queryKey: ['filamentInfo', trayInfoIds],
@@ -3304,19 +3216,9 @@ function PrinterCard({
     ? currentTrayNow
     : cachedTrayNow.current;
 
-  // Fetch queue count for this printer
-  const { data: queueItems } = useQuery({
-    queryKey: ['queue', printer.id, 'pending', printer.model],
-    queryFn: () => api.getQueue(printer.id, 'pending', printer.model || undefined),
-    refetchInterval: 30000,
-  });
-  // Filter queue items by filament compatibility (same logic as PrinterQueueWidget)
-  // so the badge only shows on printers that can actually run the queued jobs.
-  // An empty Set means no filaments are loaded — jobs requiring specific types are incompatible.
-  const queueCount = useMemo(() => {
-    if (!queueItems?.length) return 0;
-    return filterCompatibleQueueItems(queueItems, loadedFilamentTypes, loadedFilaments).length;
-  }, [queueItems, loadedFilamentTypes, loadedFilaments]);
+  // Queue count: the jobs this printer can take now, decided by the backend (shared with the widget).
+  const { data: compatibleQueue } = usePrinterQueue(printer.id, printer.model, status);
+  const queueCount = compatibleQueue?.length ?? 0;
 
   // Fetch last completed print for this printer
   const { data: lastPrints } = useQuery({
@@ -4544,8 +4446,7 @@ function PrinterCard({
                       <PrinterQueueWidget
                         printerId={printer.id}
                         printerModel={printer.model}
-                        loadedFilamentTypes={loadedFilamentTypes}
-                        loadedFilaments={loadedFilaments}
+                        status={status}
                         variant="panelExtension"
                       />
                     </div>

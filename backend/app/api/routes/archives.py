@@ -33,6 +33,7 @@ from backend.app.schemas.library import FileUploadResponse
 from backend.app.schemas.print_log import PrintLogResponse
 from backend.app.schemas.slicer import SliceRequest
 from backend.app.services.archive import ArchiveDeletionBlockedError, ArchiveService
+from backend.app.services.filament_label import add_labels_to_requirements
 from backend.app.utils.http import build_content_disposition
 from backend.app.utils.local_time import local_zone, to_naive_utc
 from backend.app.utils.safe_path import safe_join_under
@@ -3219,7 +3220,7 @@ async def get_archive_capabilities(
                     slice_content = zf.read("Metadata/slice_info.config").decode("utf-8")
                     root = ET.fromstring(slice_content)
 
-                    filaments = root.findall(".//filament")
+                    filaments = root.findall("./plate/filament")
                     filament_map: dict[int, str] = {}
                     for f in filaments:
                         fid = f.get("id")
@@ -3913,7 +3914,7 @@ async def get_filament_requirements(
                 else:
                     # No plate_id specified - extract all filaments with used_g > 0
                     # This is the legacy behavior for single-plate files
-                    for filament_elem in root.findall(".//filament"):
+                    for filament_elem in root.findall("./plate/filament"):
                         filament_id = filament_elem.get("id")
                         filament_type = filament_elem.get("type", "")
                         filament_color = filament_elem.get("color", "")
@@ -3976,6 +3977,8 @@ async def get_filament_requirements(
 
     except Exception as e:
         logger.warning("Failed to parse filament requirements from archive %s: %s", archive_id, e)
+
+    add_labels_to_requirements(filaments)
 
     return {
         "archive_id": archive_id,

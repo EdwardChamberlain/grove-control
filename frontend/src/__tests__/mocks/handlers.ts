@@ -92,6 +92,11 @@ export const handlers = [
   // Smart Plugs
   // ========================================================================
 
+  // The catalogue behind the queue's "Filament to use" picker. Tests that need rows override it with server.use.
+  http.get('/api/v1/printers/filament-series', () => {
+    return HttpResponse.json([]);
+  }),
+
   http.get('/api/v1/smart-plugs/', () => {
     return HttpResponse.json(mockSmartPlugs);
   }),
@@ -217,6 +222,9 @@ export const handlers = [
   // ========================================================================
 
   http.get('/api/v1/printers/queue-work', () => HttpResponse.json({})),
+  http.get('*/api/v1/queue/hold', () => HttpResponse.json({ held: false })),
+  // Filament match preview: nothing matched unless a test supplies its own.
+  http.post('/api/v1/queue/filament-match', () => HttpResponse.json({ slots: [], ams_mapping: null })),
 
   http.get('/api/v1/printers/', () => {
     return HttpResponse.json(mockPrinters);
@@ -398,6 +406,16 @@ export const handlers = [
   // ========================================================================
   // Archives
   // ========================================================================
+
+  // The print dialog stays blocked until it has the file's details. A file that declares no sliced model is the
+  // neutral default; tests about compatibility override these.
+  http.get('/api/v1/archives/:id', ({ params }) =>
+    HttpResponse.json({ id: Number(params.id), sliced_for_model: null }),
+  ),
+
+  http.get('/api/v1/library/files/:id', ({ params }) =>
+    HttpResponse.json({ id: Number(params.id), sliced_for_model: null }),
+  ),
 
   http.get('/api/v1/archives/:id/plates', ({ params }) => {
     const archiveId = Number(params.id);

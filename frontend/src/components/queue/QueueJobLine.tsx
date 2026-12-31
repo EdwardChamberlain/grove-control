@@ -1,3 +1,4 @@
+import type { TFunction } from 'i18next';
 import { useEffect, useState, type CSSProperties, type MouseEventHandler, type ReactNode, type Ref } from 'react';
 import type { LucideIcon } from 'lucide-react';
 import { AlertCircle, Check, Clock, Code, Hand, Layers, Power, Printer, Timer, User, Weight } from 'lucide-react';
@@ -5,8 +6,9 @@ import { api } from '../../api/client';
 import type { PrintQueueItem } from '../../api/client';
 import { getBedTypeInfo } from '../../utils/bedType';
 import { type TimeFormat, formatDate, formatDuration, formatETA, formatRelativeTime, parseUTCDate } from '../../utils/date';
+import { requiredFilamentTypes } from '../../utils/printer';
 import { formatWeight } from './format';
-import { QUEUE_TONES, resolveQueueTone, type QueueJobProgress, type QueueTone } from './queueTones';
+import { QUEUE_TONES, hasStaleWait, isFutureSchedule, resolveQueueTone, type QueueJobProgress, type QueueTone } from './queueTones';
 
 function formatHeatSoakCountdown(totalSeconds: number): string {
   const minutes = Math.floor(totalSeconds / 60);
@@ -22,7 +24,7 @@ export type QueueJobLineItem = Pick<
   | 'printer_name'
   | 'target_model'
   | 'target_location'
-  | 'required_filament_types'
+  | 'filament_overrides'
   | 'variants'
   | 'archive_id'
   | 'library_file_id'
@@ -62,7 +64,7 @@ export interface QueueJobLineProps {
   /** Live printer state ('PAUSE', 'RUNNING', ...) for the printer running this job. */
   printerState?: string | null;
   timeFormat?: TimeFormat;
-  t: (key: string, options?: Record<string, unknown>) => string;
+  t: TFunction;
   progress?: QueueJobProgress | null;
   pauseReasonKey?: string;
   /** Replaces the tone, icon and label derived from the item. */
@@ -71,6 +73,8 @@ export interface QueueJobLineProps {
   alert?: boolean;
   /** Extra footer strip, laid out in the line's tone. */
   extraFooter?: ReactNode;
+  /** Button filling the end of the extra footer strip. */
+  extraFooterAction?: ReactNode;
   /** Draws the selection ring and thumbnail ring. */
   selected?: boolean;
 
@@ -89,10 +93,30 @@ export interface QueueJobLineProps {
   titleAdornments?: ReactNode;
   /** Right-hand action buttons. */
   actions?: ReactNode;
-  /** Start button for a staged job. */
+  /** Start button for a staged job, filling the end of its footer strip. */
   startAction?: ReactNode;
-  /** Skip button while heat soaking. */
+  /** Skip button while heat soaking, filling the end of its footer strip. */
   skipHeatSoakAction?: ReactNode;
+}
+
+/**
+ * A footer strip that can end in an action. The action stretches to the strip's height and adds none of its own,
+ * so strips with and without one are the same height.
+ */
+function FooterStrip({ tone, contentClassName, title, action, children }: {
+  tone: string;
+  /** Padding, text size and spacing of everything but the action. */
+  contentClassName: string;
+  title?: string;
+  action?: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <div data-testid="queue-footer-strip" className={`flex items-stretch border-t ${tone}`} title={title}>
+      <div className={`flex min-w-0 flex-1 items-center ${contentClassName}`}>{children}</div>
+      {action}
+    </div>
+  );
 }
 
 /** Icons for the print options set on a queue item. */
@@ -167,6 +191,7 @@ export function QueueJobLine({
   status,
   alert = false,
   extraFooter,
+  extraFooterAction,
   selected = false,
   rootRef,
   rootStyle,
@@ -202,10 +227,14 @@ export function QueueJobLine({
         ? t('heatSoak.remaining', { time: formatHeatSoakCountdown(heatSoakRemainingSeconds) })
         : t('heatSoak.waitingForConfirmation'))
     : null;
+  // The wait for the heater is too long for a phone's strip. The kiosk has no button beside it and keeps it whole.
+  const shortHeatSoakText = !k && item.status === 'preheating' && heatSoakRemainingSeconds === null
+    ? t('heatSoak.waitingForConfirmationShort')
+    : null;
 
   const bed = getBedTypeInfo(item.bed_type);
   const showStartButton = isPending && item.manual_start;
-  const showWaitingReason = isPending && !!item.waiting_reason;
+  const showWaitingReason = isPending && !!item.waiting_reason && !hasStaleWait(item);
   const showStagedFooter = (showStartButton && !!startAction) || showWaitingReason;
   // Filament-short flag from the dispatch pre-flight (#1496). It shares the staged
   // footer with the Start button when there is one, so a staged job that is also
@@ -219,16 +248,16 @@ export function QueueJobLine({
         // first and read as a lie the moment the other one runs.
         `${t('queue.filter.any')} ${item.variants!.map(v => v.target_model).join(' / ')}${item.target_location ? ` @ ${item.target_location}` : ''}`
       : item.target_model && !item.printer_id
-        ? `${t('queue.filter.any')} ${item.target_model}${item.target_location ? ` @ ${item.target_location}` : ''}${item.required_filament_types?.length ? ` (${item.required_filament_types.join(', ')})` : ''}`
+        ? `${t('queue.filter.any')} ${item.target_model}${item.target_location ? ` @ ${item.target_location}` : ''}${requiredFilamentTypes(item).length ? ` (${requiredFilamentTypes(item).join(', ')})` : ''}`
         : item.printer_id === null
           ? t('queue.filter.unassigned')
           : (item.printer_name || `${t('common.printer')} #${item.printer_id}`);
-  const isFutureSchedule = !!item.scheduled_time && (parseUTCDate(item.scheduled_time)?.getTime() ?? 0) > Date.now();
+  const futureSchedule = isFutureSchedule(item);
   const scheduleText = isPending && !item.manual_start
     ? (item.scheduled_time
         ? ((parseUTCDate(item.scheduled_time)?.getTime() ?? 0) - Date.now() < -60000
             ? t('queue.time.overdue')
-            : isFutureSchedule
+            : futureSchedule
               ? formatDate(item.scheduled_time)
               : formatRelativeTime(item.scheduled_time, timeFormat, t))
         : t('queue.time.asap'))
@@ -271,7 +300,7 @@ export function QueueJobLine({
 
       {/* Status gutter: status icon + label. The Queue page swaps in a drag handle. */}
       <div
-        className={`relative z-10 flex flex-none flex-col items-center justify-center border-r ${k ? 'w-[104px]' : 'w-12 sm:w-[80px]'} ${tone.gutter} ${tone.text}`}
+        className={`relative z-10 flex flex-none flex-col items-center justify-center border-r ${k ? 'w-[104px]' : 'w-12 sm:w-[80px]'} ${tone.gutter} ${tone.gutterText ?? tone.text}`}
         data-no-card-click
       >
         {gutter ?? (
@@ -390,17 +419,23 @@ export function QueueJobLine({
 
         {/* Footer strips: only rendered when there is something to say */}
         {extraFooter && (
-          <div className={`flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t ${footerPad} ${tone.footer}`}>
+          <FooterStrip
+            tone={tone.footer}
+            contentClassName={`flex-wrap gap-x-3 gap-y-1.5 ${footerPad}`}
+            action={extraFooterAction}
+          >
             {extraFooter}
-          </div>
+          </FooterStrip>
         )}
 
         {showStagedFooter && (
-          <div
-            className={`flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t ${footerPad} ${tone.footer}`}
+          <FooterStrip
+            tone={tone.footer}
+            contentClassName={`flex-wrap gap-x-3 gap-y-1.5 ${footerPad}`}
             // Covers the whole strip, as the stand-alone filament-short strip did; the Start button keeps its own title.
             // With a waiting reason in the strip it moves to the filament line, so it does not describe the wrong text.
             title={showFilamentShort && !showWaitingReason ? t('queue.filamentShort.rowTooltip') : undefined}
+            action={showStartButton ? startAction : undefined}
           >
             {showWaitingReason || showFilamentShort ? (
               <span className="flex min-w-0 flex-1 flex-col gap-1">
@@ -412,17 +447,18 @@ export function QueueJobLine({
                   )}
               </span>
             ) : (
-              <span className="flex-1" />
+              // A zero-width space: with nothing to say, the strip still holds one line of text and matches the others.
+              <span className="flex-1">{'\u200b'}</span>
             )}
             {/* The gutter already says Staged unless a waiting reason or filament flag took its place. */}
             {item.manual_start && (showWaitingReason || showFilamentShort) && (
               <span className="flex items-center gap-1.5">
                 <Hand className="h-3 w-3" />
-                {t('queue.badges.staged')}
+                {/* Phones show the hand alone: in some languages the word would push the strip onto two lines. */}
+                <span className={k ? undefined : 'sr-only sm:not-sr-only'}>{t('queue.badges.staged')}</span>
               </span>
             )}
-            {showStartButton && startAction}
-          </div>
+          </FooterStrip>
         )}
 
         {/* Filament-short flag on its own strip when no staged footer can carry it. */}
@@ -469,11 +505,17 @@ export function QueueJobLine({
         )}
 
         {item.status === 'preheating' && (
-          <div className={`flex items-center gap-2 border-t ${footerPad} ${tone.footer}`}>
+          <FooterStrip tone={tone.footer} contentClassName={`gap-2 ${footerPad}`} action={skipHeatSoakAction}>
             <Timer className={`flex-shrink-0 ${footerIcon}`} />
-            <span className="flex-1">{heatSoakText}</span>
-            {skipHeatSoakAction}
-          </div>
+            <span className="flex-1">
+              {shortHeatSoakText ? (
+                <>
+                  <span className="sm:hidden">{shortHeatSoakText}</span>
+                  <span className="hidden sm:inline">{heatSoakText}</span>
+                </>
+              ) : heatSoakText}
+            </span>
+          </FooterStrip>
         )}
 
         {/* Error message */}

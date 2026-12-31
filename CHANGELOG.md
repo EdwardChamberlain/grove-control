@@ -11,6 +11,271 @@
   the next job was ignored. A job that stops without an error is shown as
   cancelled, including an H2D cancel, whose extra motion-controller code
   (`0C00_001B`) is no longer shown as a fault on the printer card.
+- Queue: the webhook queue-add now refuses, with a 400, a file sliced for a printer it cannot run on. Assigning a
+  printer to model-targeted jobs with bulk edit now replaces the model and location target instead of keeping both
+  (#493).
+- Appearance: Safari's Adaptive Dark Mode should no longer recolour Grove, which turned some white text black in the
+  dark theme. No browser setting needs changing (#508).
+- Queue: holding the queue no longer adds a box that pushes the queue down (#504). The switch is now labelled
+  "On hold" in orange, and the "Up next" heading says no queued jobs will start (not on phones). The page no longer
+  says that jobs already started will finish, or to turn off Hold Queue to resume; both still apply.
+- Queue: while the queue is held, the hold switch is now named "On hold" to match its visible label, so voice control
+  finds it by what it says (#507).
+- Queue: in the dark theme (on the Print Queue page and the kiosk), the labels and icons on the purple and green job card gutters and the footer button text
+  are now white. "Mark plate as cleared" now fills the end of its card's footer strip like the other footer buttons, still
+  in yellow, and reads "Clear" on phones (#502).
+- Queue: the Start Now and Skip heat soak buttons now fill the end of their job card's footer strip, with a larger
+  touch target that is easier to hit on a touch screen. Skip heat soak is now labelled "Skip soaking"
+  instead of showing only an icon. On phones the buttons read "Start" and "Skip", and the heater wait reads "Waiting
+  for heater"; the "Staged" tag in the strip shows as its hand icon. Both buttons now follow your accent colour, and the
+  messages after skipping use the same "soaking" wording (#365).
+- Queue: the postpone date and time fields now appear directly below the Postpone print toggle, not below the
+  location filter (#490).
+- Cancelling a job, holding the queue and other queue changes no longer fail with "database is locked" while a file from the library is uploading to a printer.
+- Queue: a new Hold Queue switch on the Print Queue page stops every queued job from being dispatched until you turn it
+  off (#338). Jobs already printing finish; a job that has begun heat soaking carries on and prints. Job order
+  and job settings are unchanged, and the hold survives a restart. Changing it needs the "Update All Queue" permission
+  (the default Operators group does not have it, and API keys cannot set it). API: `GET` and `PUT /api/v1/queue/hold`
+  with `{"held": true}`.
+- Queue: the summary bar no longer shows the History count, which the History tab already shows. On phones it shows the
+  remaining counts as icons and numbers, and Add Job has its own row (#338).
+- Print dialog: no target model or printer is preselected, and Print stays disabled, until the file's sliced model has
+  loaded, so a job can no longer be submitted against the wrong model while the dialog is still loading (#491).
+- Queue API: adding, editing and bulk-editing queue items now reject a printer or target model the file was not sliced
+  for with a 400. A bulk edit containing any such item, or assigning a printer to a job with printer alternatives,
+  changes nothing. Editing a job already queued for an incompatible model now preselects a compatible one; saving
+  then clears its filament overrides, as changing the model always has (#491).
+- Queue: the scheduler now runs as soon as a job is added to the queue or a
+  printer's plate is cleared (#418), instead of waiting for its next 30 second
+  check, so a new job starts straight away on an available printer. The
+  periodic check is unchanged as a fallback.
+- Queue: the "Filament to use" picker now offers the whole filament catalogue, not only what is loaded (#469).
+  Open it to choose from Loaded now, then browse Brand > Family > Series > Colour, or type to search every
+  colour (for example "matte red"). Match Series and Match Colour check against the filament you select, so a job for a loaded filament marked
+  "No series" waits while Match Series is ticked; untick it to run the job. The choice keeps the series, so two loaded trays that differ only by series (Matte white and
+  Basic white) are now separate options, and a job queued for a colour that is not loaded yet waits for it as
+  before. Only series of the slot's material are listed, since an override cannot change the material. API:
+  `filament_overrides` entries take an optional `tray_info_idx` (series ID); without one the slot keeps the
+  sliced file's series, as before, so stored overrides need no migration. New endpoint
+  `GET /api/v1/printers/filament-series?type=PLA` serves the catalogue.
+- Navigation: the Maintenance item shows a numbered badge counting the overdue and due-soon tasks across printers, as
+  the Maintenance page's status view counts them (#462). It hides when nothing needs attention and updates as task
+  status changes.
+- Breaking: 3MF files whose `Metadata/slice_info.config` has no `<plate>` wrappers (written by old slicers) are no
+  longer read (#473). Grove treats them as having no filament data, so a queued print from one is held with "Filament
+  requirements unavailable: no filament information in file", and archive and library filament lists show none.
+  Re-slice the file with a current Bambu Studio or OrcaSlicer, which wrap every plate.
+- Security: upgraded the frontend's `i18next` to 27.2.16 and `react-i18next` to 18.0.4, which clears the moderate
+  advisory GHSA-6jcc-5g8w-32mx and leaves `npm audit --omit=dev` clean (#476). Building the frontend now needs
+  Node.js 22 or later, as the new versions require; the Docker image and CI already use it.
+- Filament usage: a queue print now stores the tray mapping dispatch assigned on its queue item (new nullable
+  `dispatched_ams_mapping` column), so usage is still charged to the dispatched spool, not an AMS filament backup
+  substitute, after Grove restarts mid-print. It ranks above the live printer mapping, as before the matching rework
+  (#468).
+- Security: upgraded the frontend's `vite` to 8.4.4, which fixes the critical
+  dev-server remote code execution advisory GHSA-p4f5-76q4-ffq7 and the failing
+  Frontend Security Audit check (#466).
+- Queue: adding a multi-plate sliced file no longer fails with "Cannot override
+  unknown sliced filament slot(s)" (#464). Colour and material overrides for
+  filament slots that only other plates use are now dropped for each plate's
+  queue item, when adding it, editing it or queueing cross-model alternatives,
+  while slots the file does not contain are still rejected. A plate that uses no
+  filament now keeps none of another plate's overrides, where cross-model
+  alternatives used to keep them all.
+- Printers: the AMS tray hover card is redesigned (#457). The header strip shows the colour name from the
+  tray's own series (a matte white tray reads "Ivory White", not the Basic "Jade White") with the hex under it, or
+  the hex and a reason when the series has no name for it. Rows show the material family, K factor, series
+  (with its series ID), Remaining (renamed from Fill; it reads "59%", or "590g • 59%" with the assigned
+  spool's weight first when a spool is assigned and the fill level is known) and the assigned spool (its name links to the inventory;
+  an Assign spool button shows when none is assigned), and Configure, Re-read RFID, Load and Unload sit in a 2x2 grid of labelled buttons. The BBL badge is gone.
+  The printer status API adds `series`, `colour_name` and `colour_name_reason` to each tray.
+  The card's Profile row is labelled "Slicer profile".
+- Printers: a tray's colour name, series and label no longer vanish after the first live printer update (#457).
+  The live update now carries the same naming fields as the status API.
+- Print dialog: filament names and tray choices now come only from the backend (#458). This is not a pure
+  refactor; what changes for you:
+  (1) Names come from the series-aware lookup: sliced filaments, loaded trays, the matched tray and every
+  "Filament to use" list read like "Bambu PLA Matte Ivory White" or "Bambu PLA Basic Jade White" (the same
+  white differs by series) instead of a name guessed from the hex, and a model-based list shows two trays that
+  differ only by series as two choices.
+  (2) A manual tray pick lists exactly the trays the matcher honours a pin to: the slot's material, on any
+  nozzle. The multi-printer editor used to narrow a dual-nozzle slot to its own nozzle and now lists trays on
+  either nozzle, like the single-printer one.
+  (3) Model-based assignment ("Any X1C"): for a slot sliced for one nozzle, a filament whose printer reports no
+  nozzle for it (a printer with no AMS nozzle map, such as a single-nozzle model in a cross-model job) is no
+  longer offered, as dispatch would not use it either; before, it was offered.
+  (4) A tray picker with no eligible tray is disabled instead of showing an empty list.
+  `GET .../filament-requirements`, `POST /queue/filament-match` and `GET /printers/available-filaments` send
+  the new `label`, `series`, `colour_name` and `colour_name_reason` fields; the preview returns
+  `eligible_trays` per slot and `available-filaments` takes repeatable `slot=<id>:<material>[:<nozzle>]` and
+  returns `eligible_slot_ids`. A slot's `color_name` is no longer accepted in
+  `filament_overrides` (see the BREAKING Queue entry). `GET /printers/available-filaments` now returns 400 for a slot ID of 0
+  or one with non-ASCII digits (it used to accept slot 0); slots are 1-based.
+- BREAKING, Filament labels: series and colour names now come from shipped data files instead of the
+  colour catalogue (#455). Bambu Lab names come from a trimmed copy of Bambu Studio's Bambu tables (with a script to refresh it,
+  and OrcaSlicer as an optional second source), and the
+  third-party and Generic series from a hand-edited corrections file. Colours you add or edit in the colour
+  catalogue no longer change a label (the inventory screens still use it). Colours are named by their first
+  six hex digits per series, so a tray's `8E8E8E80` and a 3MF slot's `#8E8E8E` read the same; the alpha only
+  separates colours of one series that share those digits. New series: Bambu PLA Lite, Tough+, Translucent,
+  Pure, Palette, PETG Matte, TPU 90A/85A and TPU 75A(2.85mm). Silk gold, Silk+, the Support filaments,
+  PVA and TPU 95A HF now name
+  their colours, and a Bambu Support For PLA/PETG tray at `00000000` reads "Nature" instead of "Clear".
+  The Generic presets no longer name colours ("Generic PLA #000000"). Names the catalogue gave a Bambu
+  series that Bambu's table does not list (for example Silk and PLA Tough sibling colours) show as a hex.
+  Matching is unchanged.
+- Queue: cross-model alternatives now check their per-slot filament overrides like a single file does (#470).
+  An invalid pinned tray, a non-boolean match flag, a material-family change or an unknown slot returns a 400
+  instead of being stored as sent.
+- BREAKING, Print dialog: `POST /api/v1/queue/filament-match` now returns 422 for a slot ID that is not in the
+  file (#470); the message names the plate ("Slot IDs not on plate 2: 3") when the slot exists only on another plate.
+- Queue: the printer card's "Next in queue" and its count now show exactly the
+  jobs dispatch would consider for that printer (#451). The backend decides,
+  with the same fit check as dispatch on the printer's live trays (nozzle,
+  series or material, colour and pinned trays), instead of the browser comparing
+  material types alone. `GET /api/v1/queue/` takes a new `compatible=true`
+  option, used with a `printer_id`, that keeps only the jobs that printer can
+  take. A job whose file cannot be read is no longer shown on any printer card.
+- Queue: a job sliced for a nozzle size that is not fitted is now held in the
+  queue with "Nozzle not available: 0.4 mm" instead of failing when it reaches
+  the printer (#436). It is the first step of the same fit check as the
+  material, so it is also checked at dispatch, where the job returns to the
+  queue held. The hold clears once a matching mounted or H2C rack nozzle is
+  fitted. A job for a model, rather than one printer, only goes to printers
+  that have the nozzle. Sizes are compared exactly after rounding to 0.01 mm,
+  so a 0.45 mm nozzle no longer counts as 0.4 mm. A job pinned to one printer
+  waits until the nozzle is fitted.
+- BREAKING, Queue: the job-level `force_color_match`, `ams_mapping` and
+  `required_filament_types` are removed from the queue API (#446): from the
+  create and update requests and the queue item response, from the webhook
+  `queue/add` request and from the library `add-to-queue` request. A request
+  that still sends one is rejected with a 422 that names the replacement. A
+  tray picked by hand is now the per-slot `pinned_tray_id` in
+  `filament_overrides`. A slot's `color_name` there is removed too (nothing read
+  it) and is rejected with a 422, on the queue, webhook and cross-model requests.
+  The webhook `queue/add` request now validates `filament_overrides` with the same schema as the queue, so a
+  malformed override returns 422 where it used to be checked later and return 400.
+  Matching is set per slot only, with
+  `force_color_match` and `force_series_match` both on for a new slot.
+  Changing the plate of a job keeps its per-slot switches (not the picked
+  trays).
+  The database columns are dropped on the first start after the upgrade. Jobs
+  still waiting (including skipped ones) keep their behaviour: their old
+  job-level setting and any tray picked by hand with both checks off are
+  written to their slots first. A SQLite backup restored into PostgreSQL gets
+  the same conversion, reading each job's file from the backup or, for library
+  files, from the data directory; a job whose file cannot be found keeps the
+  stricter defaults (all checks on, no pinned tray) and a warning is logged.
+  The queue label "Any H2D (PLA, PETG)" and the printer selector use the slot
+  materials instead. A virtual printer's queue colour match setting still sets
+  the default of both checks (Match Colour and Match Series) of the slots of
+  its jobs. SQLite older than 3.35 keeps the unused columns and logs a warning.
+- Queue: the Filament Mapping panel in the print and edit queue item dialog is
+  now a table (#438) with Sliced Filament, Filament to use, Match Series and
+  Match Colour columns. Each slot has its own Match Series and Match Colour
+  checkbox, both on for new jobs, in every panel (one printer, several
+  printers, any printer of a model). Picking a tray by hand pins it to the slot,
+  turns the select blue and greys out the slot's checkboxes; "Use Sliced
+  Filament" (was "Use Sliced Profile") restores them. Names such as "Bambu PLA
+  Matte Ivory White" come from the shared label, and dual-nozzle printers show an [L]
+  or [R] badge after the name. The small line under the name reads the series
+  ID, the colour and the weight, such as "GFA01 · #BB3D43 · 36.5g". The two
+  checkboxes use the app's green accent rather than the browser's default look,
+  as does the "Custom printer mapping" checkbox in the printer selector. The dialog no longer matches filaments itself:
+  it asks the queue's matcher, so what it shows is what the queue does.
+- Queue: the per-slot "Match Finish" of this release is now "Match Series"
+  (#453), and each slot is compared on one of two levels. With Match Series on
+  (the default) the series ID the printer reports for the tray, the filament
+  preset ID such as "Bambu PLA Matte" or "eSUN PLA+", must equal the one in the
+  file, and neither may be empty; the ID names the product and its brand, so
+  the material is not compared separately. With it off, the material must be
+  equal, so another brand of the same material is accepted. Match Colour is
+  unchanged. The column has a tooltip with an example in all languages. A held
+  job names the level that failed: "Series not available: Bambu PLA Matte Ivory
+  White" for slots that match on series and "Material not available: PETG" for
+  slots that match on material only (both appear, separated by "; ", when a job
+  has both). The per-slot field is renamed `force_series_match` everywhere
+  (queue API, `filament_overrides`, the filament match preview and the upgrade
+  conversion of #446); the old name was never released, so it is not read and a
+  development database that stored `force_finish_match` treats it as on. Names
+  read "<series name> <colour name>" from one table keyed by the series ID
+  ("Bambu PLA Matte Ivory White"); an ID Grove does not know shows the material
+  and the raw ID ("PLA P4d64437"), and an empty one the material alone. Colour
+  names are series-keyed: the same hex is "Jade White" in Bambu PLA Basic and
+  "Ivory White" in Bambu PLA Matte, so a Bambu series does not borrow another
+  series' colour names.
+- Queue: one filament matcher now decides whether a job can start, why it
+  waits and which tray each slot uses (#435). The series ID or
+  the material (PA-CF, PA12-CF and PAHT-CF are one family; Match Series), the
+  nozzle side on dual-nozzle printers and the exact colour (Match Colour) are
+  yes or no checks; near colours, type-only fallbacks and ranking by closeness are
+  gone, and a clear spool is no longer taken for a black one. Each slot's
+  `filament_overrides` entry gains `force_series_match` and `pinned_tray_id`
+  (a tray picked by hand, always honoured). A missing flag means the check is
+  on (the series check no longer follows the colour check when a job is
+  queued), and a job without material information waits with "Filament
+  requirements unavailable" (file unreadable) or "Filament requirements
+  unavailable: no filament information in file" instead of being dispatched
+  unverified, as does a dispatch while the printer's status is missing
+  ("Printer status unavailable"). Starting a held job by hand now checks the
+  filament deficit against the trays it would use. The queue only
+  checks that every slot has a tray; the trays are chosen when the job is
+  dispatched, from what is loaded then, and a job whose spool was swapped in
+  the meantime returns to the queue held instead of failing. The queue no
+  longer stores an AMS mapping for the job. A job with no usable tray waits
+  with "Series not available: Bambu PLA Matte Ivory White (Left Nozzle)". New
+  `POST /api/v1/queue/filament-match` previews the result for a file and
+  printer.
+- BREAKING, Queue API: the queue endpoints now return 422 for the removed job-level fields `ams_mapping`,
+  `force_color_match` and `required_filament_types` (#446). They are replaced by the per-slot
+  `filament_overrides` entries: `force_color_match`, `force_series_match` and `pinned_tray_id` (a manual tray
+  pick, instead of `ams_mapping`). The types now come from the file's sliced filaments. This applies to creating
+  and updating queue items, adding library files to the queue, cross-model candidates and the webhook queue
+  endpoint, so older scripts, webhooks and browser tabs left open from before the upgrade must be updated or
+  reloaded.
+- Queue: a 3MF that can be read but holds no filament data is now held ("Filament requirements unavailable: no
+  filament information in file") instead of being dispatched on a guess. A queued job with colour matching off
+  whose file could not be read when the database was upgraded keeps no per-slot settings for the slots it
+  could not list, so those are matched with Match Series and Match Colour both on. Editing a queued item whose stored slots have
+  no Match Series setting (created before Match Series existed) opens with Match Series on.
+- API: AMS trays in the printer status response and the filament requirements
+  of archives and library files now carry a `label` such as "Bambu PLA Matte Ivory
+  White" (#437). It is the same for a loaded tray and a 3MF slot, and a preset
+  ID Grove does not know (a custom preset) is shown as the raw ID.
+- Queue: the "Location Filter (optional)" dropdown no longer sits above the
+  filament and print options in the add and edit queue item modal (#432). It is
+  now a "Location filter" toggle under Queue options that expands to the
+  location picker when switched on, like Postpone print and Chamber heat-soak.
+- Queue: the summary bar no longer wraps untidily (#427). It stays on one row
+  when everything fits and only wraps when it has to, dropping the next
+  finishing printer and Add Job to a second row together. The rows are the same
+  height, and no divider is ever left at the start of a wrapped line.
+- Security: the frontend now uses DOMPurify 3.5.1, which fixes two high
+  severity `SAFE_FOR_TEMPLATES` sanitiser bypasses (#428). The i18next advisory
+  from the same issue is not yet fixed.
+- Queue: the summary bar now shows "Next finishing" (#425), the running printer
+  that finishes soonest with its progress and time left, as the Printers page
+  already did. It is hidden when no printer is printing. Both pages share one
+  component, and the label on both pages changes from "Next available" to
+  "Next finishing" because it only considers running prints, not idle printers.
+- Queue: the Timeline tab now shows the queue of a printer that is waiting for
+  a plate clear (#420). Its jobs used to disappear because nothing was anchoring
+  them. They are now forecast from now, as if the printer were released at this
+  moment, and move back with the clock until it is. The printer's row is
+  highlighted in yellow with the hand icon and "Waiting for plate clear", the
+  forecast bars are dashed yellow and the legend explains them. With plate-clear
+  tracking turned off nothing changes.
+- Queue: a job postponed to a later time no longer shows a stale "Busy" waiting
+  reason (#422). It now reads as Scheduled with its start time. A leftover
+  reason that clears by itself, such as a busy printer, is dropped when the job
+  is postponed and the card ignores it for any job with a future start time; a
+  reason that needs you to act, such as missing material, is kept.
+- Multi-select: the floating action bar is redesigned (#414). A lead block
+  shows the selected count and the exit button, actions are icon-over-label
+  tiles with destructive ones (Stop, Delete, Cancel) tinted red and set apart at
+  the end, and on the Printers page Select all / by state / by location now live
+  in one Select menu with Clear HMS and Clear Bed under More. On phones the bar
+  is a full-width card whose actions scroll sideways.
 - Printers: the Printers page and the kiosk now agree on which printers are
   idle and which are waiting for a plate clear (#408). Both use one rule: a
   printer is "finished" (the kiosk's "Clear plate") while its plate is waiting

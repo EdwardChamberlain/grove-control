@@ -2019,3 +2019,80 @@ class TestResolvePlateId:
             dispatched_subtask=None,
         )
         assert resolve_plate_id(state) is None
+
+
+class TestPrinterStateToDictTrayNames:
+    """The WebSocket push carries the same tray naming fields as the REST status (#457).
+
+    The frontend shallow-merges a push over the REST status, replacing the whole ``ams`` array, so a push
+    without these fields made the card lose its colour name and series.
+    """
+
+    @staticmethod
+    def _state(ams_trays, vt_tray=None):
+        state = MagicMock()
+        state.connected = True
+        state.state = "IDLE"
+        state.current_print = None
+        state.subtask_name = None
+        state.subtask_id = None
+        state.gcode_file = None
+        state.progress = 0
+        state.remaining_time = 0
+        state.layer_num = 0
+        state.total_layers = 0
+        state.temperatures = {}
+        state.hms_errors = []
+        state.ams_status_main = 0
+        state.ams_status_sub = 0
+        state.tray_now = "0"
+        state.wifi_signal = -50
+        state.stg_cur = -1
+        state.firmware_version = None
+        state.raw_data = {"ams": [{"id": 0, "tray": ams_trays}]}
+        if vt_tray is not None:
+            state.raw_data["vt_tray"] = vt_tray
+        return state
+
+    def test_known_series_tray_carries_names(self):
+        trays = [{"id": 0, "tray_type": "PLA", "tray_info_idx": "GFA07", "tray_color": "F7F3F0FF"}]
+        tray = printer_state_to_dict(self._state(trays))["ams"][0]["tray"][0]
+        assert tray["label"] == "Bambu PLA Marble White Marble"
+        assert tray["series"] == "Bambu PLA Marble"
+        assert tray["colour_name"] == "White Marble"
+        assert tray["colour_name_reason"] is None
+
+    def test_generic_unknown_and_empty_trays(self):
+        trays = [
+            {"id": 0, "tray_type": "PLA", "tray_info_idx": "GFL99", "tray_color": "123456FF"},
+            {"id": 1, "tray_type": "PETG", "tray_info_idx": "GFX99", "tray_color": "123456FF"},
+            {"id": 2},
+        ]
+        got = [
+            (t["series"], t["colour_name"], t["colour_name_reason"])
+            for t in printer_state_to_dict(self._state(trays))["ams"][0]["tray"]
+        ]
+        assert got == [
+            ("Generic PLA", None, "generic"),
+            ("PETG GFX99", None, "unknown_series"),
+            ("", None, None),
+        ]
+
+    def test_external_tray_carries_names(self):
+        vt = [{"id": 254, "tray_type": "PLA", "tray_info_idx": "GFA01", "tray_color": "FFFFFFFF"}]
+        tray = printer_state_to_dict(self._state([], vt))["vt_tray"][0]
+        assert (tray["series"], tray["colour_name"]) == ("Bambu PLA Matte", "Ivory White")
+        assert tray["label"] == "Bambu PLA Matte Ivory White"
+
+    def test_websocket_tray_has_every_rest_tray_field(self):
+        """A WebSocket push replaces the whole ``ams`` array on the client, so a tray field that only the
+        REST schema carries is lost after the first push. Guard it for every tray and external-tray field."""
+        from backend.app.schemas.printer import AMSTray
+
+        trays = [{"id": 0, "tray_type": "PLA", "tray_info_idx": "GFA01", "tray_color": "FFFFFFFF"}]
+        out = printer_state_to_dict(self._state(trays, trays))
+        for tray in (out["ams"][0]["tray"][0], out["vt_tray"][0]):
+            # the external tray has no AMS drying or tray state; REST leaves them at their defaults too
+            missing = set(AMSTray.model_fields) - set(tray)
+            assert missing <= {"drying_temp", "drying_time", "state"}, missing
+        assert not set(AMSTray.model_fields) - set(out["ams"][0]["tray"][0])

@@ -2,12 +2,12 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { ArrowLeft, RotateCcw, Save, Trash2 } from 'lucide-react';
+import { ArrowLeft, RotateCcw, Save, Trash2, ListChecks } from 'lucide-react';
 import { Spinner } from '../components/Spinner';
 
 import { api } from '../api/client';
 import { Button } from '../components/Button';
-import { SelectModeToggle, SelectionBar, SelectionBarDivider, SelectionCheckbox, useSelection } from '../components/selection';
+import { SelectModeToggle, SelectionBar, SelectionBarDivider, SelectionCheckbox, useSelection, SelectionBarAction } from '../components/selection';
 import { ConfirmModal } from '../components/ConfirmModal';
 import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../contexts/ToastContext';
@@ -354,28 +354,21 @@ export function LibraryTrashPage() {
 
       {selectionMode && items.length > 0 && (
         <SelectionBar count={selected.size} onClose={selection.exit}>
-          <Button variant="secondary" size="sm" onClick={toggleAll}>
-            {allSelected ? t('libraryTrash.deselectAll') : t('libraryTrash.selectAll')}
-          </Button>
+          <SelectionBarAction icon={ListChecks} label={allSelected ? t('libraryTrash.deselectAll') : t('libraryTrash.selectAll')} onClick={toggleAll} />
           <SelectionBarDivider />
-          <Button
-            variant="secondary"
-            size="sm"
+          <SelectionBarAction
+            icon={RotateCcw}
+            label={t('libraryTrash.bulkRestore')}
             onClick={() => bulkRestoreMutation.mutate(Array.from(selected))}
             disabled={selected.size === 0 || bulkRestoreMutation.isPending}
-          >
-            <RotateCcw className="w-4 h-4" />
-            {t('libraryTrash.bulkRestore')}
-          </Button>
-          <Button
-            size="sm"
-            className="bg-red-500 hover:bg-red-600"
+          />
+          <SelectionBarAction
+            icon={Trash2}
+            tone="danger"
+            label={t('libraryTrash.bulkPurge')}
             onClick={() => setPending({ type: 'bulkDelete', count: selected.size })}
             disabled={selected.size === 0 || bulkDeleteMutation.isPending}
-          >
-            <Trash2 className="w-4 h-4" />
-            {t('libraryTrash.bulkPurge')}
-          </Button>
+          />
         </SelectionBar>
       )}
 

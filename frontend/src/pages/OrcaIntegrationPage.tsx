@@ -2,7 +2,6 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { AuthProvider, useAuth } from '../contexts/AuthContext';
-import { ColorCatalogProvider } from '../contexts/ColorCatalogContext';
 import { SliceJobTrackerProvider } from '../contexts/SliceJobTrackerContext';
 import { ThemeProvider } from '../contexts/ThemeContext';
 import { api, ApiError, clearMemoryAuthTokenOverride, getAuthToken, setAuthToken } from '../api/client';
@@ -542,21 +541,19 @@ function VerifiedPrintProviders({
 
   return (
     <ThemeProvider>
-      <ColorCatalogProvider>
-        <SliceJobTrackerProvider>
-          <PrintModal
-            mode="create"
-            libraryFileId={initialization.library_file_id}
-            archiveName={filename}
-            initialPlateId={initialization.plate_id ?? undefined}
-            cancelRequested={cancelRequested}
-            cancelRequestedRef={cancelRequestedRef}
-            onSubmissionStateChange={notifySubmissionStateChange}
-            onResult={onResult}
-            onClose={onClose}
-          />
-        </SliceJobTrackerProvider>
-      </ColorCatalogProvider>
+      <SliceJobTrackerProvider>
+        <PrintModal
+          mode="create"
+          libraryFileId={initialization.library_file_id}
+          archiveName={filename}
+          initialPlateId={initialization.plate_id ?? undefined}
+          cancelRequested={cancelRequested}
+          cancelRequestedRef={cancelRequestedRef}
+          onSubmissionStateChange={notifySubmissionStateChange}
+          onResult={onResult}
+          onClose={onClose}
+        />
+      </SliceJobTrackerProvider>
     </ThemeProvider>
   );
 }

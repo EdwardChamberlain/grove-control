@@ -25,6 +25,7 @@ from backend.app.core.database import Base
 from backend.app.models.library import LibraryFile
 from backend.app.models.print_queue import PrintQueueItem, PrintQueueVariant
 from backend.app.models.printer import Printer
+from backend.app.services.filament_matcher import JobSlot
 from backend.app.services.print_scheduler import (
     PrintScheduler,
     _candidate_model_label,
@@ -49,8 +50,9 @@ def _fake_variant(*, vid, position, model, attempts=0, trashed=False, file_missi
             file_metadata={"sliced_for_model": model},
             deleted_at="2026-01-01" if trashed else None,
         ),
-        required_filament_types=None,
         filament_overrides=None,
+        library_file_id=vid,
+        plate_id=None,
     )
 
 
@@ -62,7 +64,7 @@ def _fake_item(variants):
         archive_id=None,
         library_file=None,
         library_file_id=None,
-        required_filament_types=None,
+        plate_id=None,
         filament_overrides=None,
     )
 
@@ -77,14 +79,14 @@ def test_no_variants_yields_the_items_own_columns():
         archive_id=None,
         library_file_id=7,
         library_file=SimpleNamespace(file_metadata={"sliced_for_model": "H2D"}),
-        required_filament_types='["PLA"]',
+        plate_id=None,
         filament_overrides=None,
     )
     candidates = _candidates_for(item)
     assert len(candidates) == 1
     assert candidates[0].target_model == "H2D"
     assert candidates[0].sliced_for == "H2D"
-    assert candidates[0].required_filament_types == '["PLA"]'
+    assert candidates[0].filament_overrides is None
     assert candidates[0].variant is None
 
 
@@ -250,9 +252,6 @@ async def _add_variant_item(ctx, specs):
             status="pending",
             position=1,
             target_model=specs[0]["model"],
-            # These tests isolate candidate selection. The real queue API keeps
-            # the safe default enabled and persists sliced filament metadata.
-            force_color_match=False,
         )
         db.add(item)
         await db.flush()
@@ -274,7 +273,6 @@ async def _add_variant_item(ctx, specs):
                     library_file_id=lib.id,
                     target_model=spec["model"],
                     plate_id=spec.get("plate_id"),
-                    ams_mapping=spec.get("ams_mapping"),
                     nozzle_mapping=spec.get("nozzle_mapping"),
                     print_time_seconds=spec.get("print_time_seconds"),
                     attempt_count=spec.get("attempts", 0),
@@ -299,10 +297,12 @@ async def _run_check_queue(ctx, scheduler, finder, waiting_notification=None):
             AsyncMock(),
         ),
         patch.object(scheduler, "_find_idle_printer_for_model", finder),
+        patch(
+            "backend.app.services.print_scheduler.job_slots", AsyncMock(return_value=[JobSlot(slot_id=1, type="PLA")])
+        ),
         patch.object(scheduler, "_check_auto_drying", AsyncMock()),
-        # Selection is what's under test — keep AMS recomputation and the
+        # Selection is what's under test — keep the
         # filament-deficit probe out of the way, and never actually dispatch.
-        patch.object(scheduler, "_ensure_ams_mapping", AsyncMock()),
         patch.object(scheduler, "_block_on_filament_deficit", AsyncMock(return_value=False)),
         patch.object(scheduler, "_launch_uploads", MagicMock()),
     ]
@@ -335,11 +335,10 @@ async def test_first_matching_variant_wins_and_is_folded_onto_the_row(queue_db):
     item_id = await _add_variant_item(
         queue_db,
         [
-            {"model": "H2S", "plate_id": 1, "ams_mapping": "[1]", "print_time_seconds": 900},
+            {"model": "H2S", "plate_id": 1, "print_time_seconds": 900},
             {
                 "model": "H2C",
                 "plate_id": 3,
-                "ams_mapping": "[4, 5]",
                 "nozzle_mapping": "[0, 1]",
                 "print_time_seconds": 1200,
             },
@@ -353,7 +352,6 @@ async def test_first_matching_variant_wins_and_is_folded_onto_the_row(queue_db):
     assert item.printer_id == 2, "assigned to the H2C"
     assert item.target_model == "H2C"
     assert item.plate_id == 3
-    assert item.ams_mapping == "[4, 5]"
     assert item.nozzle_mapping == "[0, 1]"
     assert item.print_time_seconds == 1200, "the estimate now describes what will actually run"
     assert item.waiting_reason is None
@@ -428,7 +426,7 @@ async def test_item_with_no_files_left_is_held_with_an_actionable_reason(queue_d
     every candidate used to sail into dispatch and die there on "No archive_id
     or library_file_id"; hold it where the user can see why."""
     async with queue_db.session_maker() as db:
-        db.add(PrintQueueItem(status="pending", position=1, target_model="H2S", force_color_match=False))
+        db.add(PrintQueueItem(status="pending", position=1, target_model="H2S"))
         await db.commit()
     scheduler = PrintScheduler()
     finder = _finder_for({"H2S": 1})
@@ -464,7 +462,6 @@ async def test_plain_model_based_item_is_untouched(queue_db):
                 target_model="H2S",
                 library_file_id=lib.id,
                 plate_id=2,
-                force_color_match=False,
             )
         )
         await db.commit()

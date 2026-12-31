@@ -23,6 +23,7 @@ from backend.app.core.database import Base
 from backend.app.models.library import LibraryFile
 from backend.app.models.print_queue import PrintQueueItem
 from backend.app.models.printer import Printer
+from backend.app.services.filament_matcher import JobSlot
 from backend.app.services.print_scheduler import PrintScheduler
 
 
@@ -82,11 +83,6 @@ async def _add_item(ctx, *, printer_id=None, target_model=None):
             printer_id=printer_id,
             target_model=target_model,
             library_file_id=lib.id,
-            # This suite isolates Home Assistant availability. Grove's
-            # safe-default colour gate is covered separately; explicitly opt
-            # out here so its metadata precondition cannot mask the interlock
-            # waiting reason under test.
-            force_color_match=False,
         )
         db.add(item)
         await db.commit()
@@ -109,7 +105,10 @@ async def _run(ctx, scheduler, blocked, launched, finder=None, idle=True, drying
         ),
         patch.object(scheduler, "_is_printer_idle", MagicMock(return_value=idle)),
         patch.object(scheduler, "_check_auto_drying", drying or AsyncMock()),
-        patch.object(scheduler, "_compute_ams_mapping_for_printer", AsyncMock(return_value=None)),
+        patch.object(scheduler, "_apply_fit", AsyncMock(return_value=True)),
+        patch(
+            "backend.app.services.print_scheduler.job_slots", AsyncMock(return_value=[JobSlot(slot_id=1, type="PLA")])
+        ),
         patch.object(scheduler, "_block_on_filament_deficit", AsyncMock(return_value=False)),
         patch.object(scheduler, "_prepare_drying_for_dispatch", AsyncMock(return_value=True)),
         patch.object(scheduler, "_launch_uploads", launched),

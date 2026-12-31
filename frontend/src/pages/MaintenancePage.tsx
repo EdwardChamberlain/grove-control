@@ -1,3 +1,4 @@
+import type { TFunction } from 'i18next';
 import { useEffect, useRef, useState, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useInfiniteQuery, useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
@@ -99,7 +100,6 @@ function getIcon(iconName: string | null) {
   return iconMap[iconName] || Wrench;
 }
 
-type TFunction = (key: string, options?: Record<string, unknown>) => string;
 
 // Icon for an interval type: calendar for time-based, printer for job-based, timer for print hours
 function IntervalTypeIcon({ type, className }: { type: MaintenanceIntervalType; className: string }) {

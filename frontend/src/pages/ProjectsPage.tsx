@@ -1,3 +1,4 @@
+import type { TFunction } from 'i18next';
 import { useState, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
@@ -45,7 +46,6 @@ const PROJECT_COLORS = [
   '#6b7280', // gray
 ];
 
-type TFunction = (key: string, options?: Record<string, unknown>) => string;
 
 interface ProjectModalProps {
   project?: ProjectListItem;

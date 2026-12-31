@@ -4,7 +4,7 @@
  */
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { screen, waitFor } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { render } from '../utils';
@@ -77,6 +77,16 @@ describe('QueuePage plate clear', () => {
 
     await waitFor(() => expect(cleared).toEqual([1]));
     await waitFor(() => expect(screen.queryByTestId('plate-clear-1')).not.toBeInTheDocument());
+  });
+
+  it('ends the footer strip with the button, like the other footer actions', async () => {
+    render(<QueuePage />);
+
+    const line = await screen.findByTestId('plate-clear-1');
+    const button = within(line).getByRole('button', { name: 'Mark plate as cleared' });
+    expect(button.parentElement).toBe(within(line).getByTestId('queue-footer-strip'));
+    expect(button).toHaveTextContent('Clear');
+    expect(button).toHaveClass('border-yellow-400');
   });
 
   it('hides the line when plate-clear confirmation is off', async () => {
@@ -194,5 +204,49 @@ describe('QueuePage plate clear', () => {
     await waitFor(() => expect(button).toBeDisabled());
     expect(button.querySelector('.spinner')).not.toBeNull();
     release();
+  });
+
+  describe('Timeline tab', () => {
+    const queued = [
+      { id: 4, printer_id: 1, archive_id: 2, position: 1, status: 'pending', archive_name: 'Cable clip x12', printer_name: 'Workshop P1S', print_time_seconds: 3600, created_at: '2026-11-22T10:00:00Z' },
+    ];
+
+    beforeEach(() => {
+      vi.mocked(localStorage.getItem).mockImplementation((key: string) => {
+        if (key === 'queue.viewMode') return 'list';
+        if (key === 'queue.activeTab') return 'timeline';
+        return null;
+      });
+      server.use(http.get('/api/v1/queue/', () => HttpResponse.json(queued)));
+    });
+
+    it('forecasts the queue of a printer waiting for a plate clear and highlights its lane', async () => {
+      render(<QueuePage />);
+
+      const lane = await screen.findByTestId('queue-timeline-lane-printer:1');
+      await waitFor(() => expect(lane).toHaveAttribute('data-awaiting-plate', 'true'));
+      expect(await screen.findByTestId('queue-timeline-item-4')).toHaveAttribute('data-status', 'queued');
+      expect(screen.getByTestId('queue-timeline-lane-printer:2')).not.toHaveAttribute('data-awaiting-plate');
+    });
+
+    it('does not forecast an offline printer', async () => {
+      statusOverrides = { 1: { connected: false } };
+      render(<QueuePage />);
+
+      const lane = await screen.findByTestId('queue-timeline-lane-printer:1');
+      await screen.findByText('Print Queue');
+      expect(lane).not.toHaveAttribute('data-awaiting-plate');
+      expect(screen.queryByTestId('queue-timeline-item-4')).not.toBeInTheDocument();
+    });
+
+    it('does not forecast it when plate-clear confirmation is off', async () => {
+      settings = { require_plate_clear: false };
+      render(<QueuePage />);
+
+      const lane = await screen.findByTestId('queue-timeline-lane-printer:1');
+      await screen.findByText('Print Queue');
+      expect(lane).not.toHaveAttribute('data-awaiting-plate');
+      expect(screen.queryByTestId('queue-timeline-item-4')).not.toBeInTheDocument();
+    });
   });
 });

@@ -7,7 +7,7 @@ abort an expired attempt, never resume its timer or dispatch its job.
 
 import logging
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 
 from sqlalchemy import and_, or_, select, update
@@ -18,6 +18,7 @@ from backend.app.core.tasks import spawn_background_task
 from backend.app.models.print_queue import PrintQueueItem
 from backend.app.models.printer import Printer
 from backend.app.services.printer_manager import printer_manager, supports_chamber_heater
+from backend.app.services.queue_hold import queue_not_held
 
 logger = logging.getLogger(__name__)
 HEARTBEAT_TIMEOUT = 90
@@ -82,8 +83,14 @@ def _heaters_off(printer: Printer) -> None:
             logger.exception("Heat-soak heater shutdown failed for printer %s", printer.id)
 
 
-async def abort_heat_soak(db: AsyncSession, item: PrintQueueItem, reason: str, *, status: str = "pending") -> None:
-    """Caller holds the queue write lock. Persist cleanup even if the item is deleted."""
+async def abort_heat_soak(
+    db: AsyncSession, item: PrintQueueItem, reason: str | None, *, status: str = "pending", hold: bool = False
+) -> None:
+    """Caller holds the queue write lock. Persist cleanup even if the item is deleted.
+
+    ``hold`` returns the item to the queue as a plain hold (no error, no manual start) for a job
+    that releases itself once its waiting reason clears.
+    """
     printer = await db.get(Printer, item.printer_id)
     if printer:
         printer.heat_soak_shutdown_pending = True
@@ -91,33 +98,23 @@ async def abort_heat_soak(db: AsyncSession, item: PrintQueueItem, reason: str, *
         _heaters_off(printer)
     _show_preheating(item.printer_id, False)
     item.status = status
-    item.error_message = reason
-    item.completed_at = utcnow()
+    item.error_message = None if hold else reason
+    item.completed_at = None if hold else utcnow()
     item.preheat_owner = None
     item.preheat_started_at = None
     item.preheat_checked_at = None
     # An explicit retry must repeat the complete soak.
-    item.manual_start = True
+    item.manual_start = not hold
     await db.commit()
 
 
 async def skip_heat_soak(db: AsyncSession, item: PrintQueueItem) -> None:
-    """Release an active soak and let the queue dispatch the item normally.
+    """End an active soak's timer, so the normal handoff prints the job straight away.
 
-    Skipping is different from stopping: keep the printer's current heater
-    targets so the print can start immediately, but remove the preheating
-    reservation and disable the soak for this queue item.
+    The job has already started soaking, so the queue hold does not stop it, and the
+    heaters stay under the soak's control until the print command is sent.
     """
-    _show_preheating(item.printer_id, False)
-    item.status = "pending"
-    item.chamber_heat_soak = False
-    item.manual_start = False
-    item.error_message = None
-    item.completed_at = None
-    item.preheat_owner = None
-    item.preheat_requested_at = None
-    item.preheat_checked_at = None
-    item.preheat_started_at = None
+    item.preheat_started_at = utcnow() - timedelta(minutes=item.heat_soak_minutes)
     await db.commit()
 
 
@@ -138,7 +135,7 @@ class ChamberHeatSoak:
         try:
             result = await db.execute(
                 update(PrintQueueItem)
-                .where(PrintQueueItem.id == item_id, PrintQueueItem.status == "pending")
+                .where(PrintQueueItem.id == item_id, PrintQueueItem.status == "pending", queue_not_held())
                 .values(
                     status="preheating",
                     printer_id=printer_id,
@@ -148,6 +145,7 @@ class ChamberHeatSoak:
                     preheat_started_at=None,
                     dispatched_at=None,
                     dispatch_subtask_id=None,
+                    dispatched_ams_mapping=None,
                     error_message=None,
                     waiting_reason=None,
                 )

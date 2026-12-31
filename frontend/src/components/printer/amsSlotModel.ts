@@ -5,7 +5,6 @@ import type {
   SlotPresetMapping,
   SpoolAssignment,
 } from '../../api/client';
-import { getColorName } from '../../utils/colors';
 import {
   getFallbackSpoolTag,
   getSpoolmanFillLevel,
@@ -146,10 +145,14 @@ export function resolveAmsSlotModel({
     canLinkSpool: spoolmanEnabled && !spoolmanAssignment && !inventoryAssignment,
     fillLevel,
     filamentData: tray?.tray_type ? {
-      vendor: isBambuLab ? 'Bambu Lab' : 'Generic',
       profile,
-      colorName: getColorName(tray.tray_color || ''),
+      // Names come from the backend, which looks them up in the tray's own series; no lookup here.
+      colorName: tray.colour_name ?? null,
+      colorReason: tray.colour_name_reason ?? null,
       colorHex: tray.tray_color || null,
+      family: tray.tray_type || '',
+      series: tray.series || '',
+      seriesId: tray.tray_info_idx || null,
       kFactor: (tray.k ?? 0.020).toFixed(3),
       fillLevel,
       trayUuid: tray.tray_uuid || null,

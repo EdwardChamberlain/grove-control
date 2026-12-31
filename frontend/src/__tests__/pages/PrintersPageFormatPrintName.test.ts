@@ -7,13 +7,14 @@
  * over the gcode_file regex fallback, including for plate 1.
  */
 
+import type { TFunction } from 'i18next';
 import { describe, it, expect } from 'vitest';
 import { formatPrintName } from '../../utils/printName';
 
 // Minimal translator stub: returns the fallback with the plate number interpolated
 // the same way i18next would. Keeps these tests independent of the i18n setup.
-const t = (_key: string, fallback: string, opts?: Record<string, unknown>) =>
-  fallback.replace('{{number}}', String(opts?.number ?? ''));
+const t = ((_key: string, fallback: string, opts?: Record<string, unknown>) =>
+  fallback.replace('{{number}}', String(opts?.number ?? ''))) as unknown as TFunction;
 
 describe('formatPrintName', () => {
   it('returns the name unchanged when neither plate source is available', () => {

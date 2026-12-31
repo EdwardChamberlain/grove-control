@@ -1,3 +1,4 @@
+import type { TFunction } from 'i18next';
 import { useEffect, useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
@@ -278,7 +279,7 @@ interface ConnectFlowProps {
   isFinishing: boolean;
   isPasswordLoading: boolean;
   canManage: boolean;
-  t: (key: string, opts?: Record<string, string>) => string;
+  t: TFunction;
 }
 
 function ConnectFlow(props: ConnectFlowProps) {

@@ -1,5 +1,7 @@
 import asyncio
+import json
 import logging
+from pathlib import Path
 
 from sqlalchemy import event
 from sqlalchemy.exc import IntegrityError, OperationalError, ProgrammingError
@@ -591,7 +593,6 @@ _QUEUE_INSERT_COLUMN_DEFINITIONS: dict[str, tuple[str, str]] = {
     "printer_id": ("INTEGER", "INTEGER"),
     "target_model": ("VARCHAR(50)", "VARCHAR(50)"),
     "target_location": ("VARCHAR(100)", "VARCHAR(100)"),
-    "required_filament_types": ("TEXT", "TEXT"),
     "waiting_reason": ("TEXT", "TEXT"),
     "archive_id": ("INTEGER", "INTEGER"),
     "library_file_id": ("INTEGER", "INTEGER"),
@@ -610,9 +611,7 @@ _QUEUE_INSERT_COLUMN_DEFINITIONS: dict[str, tuple[str, str]] = {
     "wait_for_drying_complete": ("BOOLEAN DEFAULT 0", "BOOLEAN DEFAULT false"),
     "require_previous_success": ("BOOLEAN DEFAULT 0", "BOOLEAN DEFAULT false"),
     "auto_off_after": ("BOOLEAN DEFAULT 0", "BOOLEAN DEFAULT false"),
-    "ams_mapping": ("TEXT", "TEXT"),
     "filament_overrides": ("TEXT", "TEXT"),
-    "force_color_match": ("BOOLEAN DEFAULT 1", "BOOLEAN DEFAULT true"),
     "plate_id": ("INTEGER", "INTEGER"),
     "print_time_seconds": ("INTEGER", "INTEGER"),
     "been_jumped": ("BOOLEAN DEFAULT 0", "BOOLEAN DEFAULT false"),
@@ -636,6 +635,7 @@ _QUEUE_INSERT_COLUMN_DEFINITIONS: dict[str, tuple[str, str]] = {
     "gate_acknowledged": ("BOOLEAN DEFAULT 0", "BOOLEAN DEFAULT false"),
     "dispatched_at": ("DATETIME", "TIMESTAMP"),
     "dispatch_subtask_id": ("VARCHAR(32)", "VARCHAR(32)"),
+    "dispatched_ams_mapping": ("TEXT", "TEXT"),
     "started_at": ("DATETIME", "TIMESTAMP"),
     "completed_at": ("DATETIME", "TIMESTAMP"),
     "error_message": ("TEXT", "TEXT"),
@@ -965,6 +965,278 @@ async def _migrate_widen_spoolman_slot_ams_id_range(conn) -> None:
             exc_info=True,
         )
         raise
+
+
+# Job-level matching columns replaced by per-slot settings in ``filament_overrides`` (#446). The
+# variants table has no job-level colour flag: a candidate follows its queue item's.
+_LEGACY_MATCH_COLUMNS: dict[str, tuple[str, ...]] = {
+    "print_queue": ("force_color_match", "ams_mapping", "required_filament_types"),
+    "print_queue_variants": ("ams_mapping", "required_filament_types"),
+}
+# SQLite added ``ALTER TABLE ... DROP COLUMN`` in 3.35.
+_SQLITE_DROP_COLUMN_MIN = (3, 35, 0)
+
+
+async def _legacy_colour_off_slots(read_requirements) -> list[dict]:
+    """The file's slots with both match flags off (what a colour-off job meant), or ``[]`` if unreadable."""
+    from backend.app.services.filament_requirements import build_queue_filament_overrides
+
+    requirements = await read_requirements()
+    if not requirements:
+        return []
+    return build_queue_filament_overrides(requirements, default_match=False)
+
+
+async def _convert_legacy_match_settings(
+    raw_overrides: str | None,
+    job_colour: bool,
+    raw_mapping: str | None,
+    read_requirements,
+) -> str | None:
+    """Per-slot settings equivalent to a row's legacy job-level matching, or ``None`` to leave it.
+
+    * With ``filament_overrides``: every slot gets explicit ``force_color_match`` (its own flag, else
+      the job-level one) and ``force_series_match`` (its own flag, else the slot's colour flag), the
+      defaulting rule the scheduler used to apply.
+    * Without overrides and with the job-level flag on: nothing to write (a missing flag means on).
+    * Without overrides and with the flag off: the slots come from the file (``read_requirements``)
+      with both flags off; if the file cannot be read the row is left alone.
+    * A slot with both flags off takes its stored ``ams_mapping`` entry (position ``slot_id - 1``,
+      ``-1`` unassigned) as a manual ``pinned_tray_id``; every other entry is discarded, since dispatch
+      assigns those trays itself.
+    """
+    overrides: list | None = None
+    if raw_overrides:
+        try:
+            parsed = json.loads(raw_overrides)
+        except (json.JSONDecodeError, TypeError):
+            return None
+        if not isinstance(parsed, list):
+            return None
+        overrides = [dict(o) if isinstance(o, dict) else o for o in parsed]
+
+    if overrides:
+        for override in overrides:
+            if not isinstance(override, dict):
+                continue
+            colour = override["force_color_match"] if type(override.get("force_color_match")) is bool else job_colour
+            series = override["force_series_match"] if type(override.get("force_series_match")) is bool else colour
+            override["force_color_match"] = colour
+            override["force_series_match"] = series
+        if not job_colour:
+            # Overrides are sparse: the slots they leave out followed the job-level switch too.
+            listed = {o.get("slot_id") for o in overrides if isinstance(o, dict)}
+            for missing in await _legacy_colour_off_slots(read_requirements):
+                if missing["slot_id"] not in listed:
+                    overrides.append(missing)
+    elif job_colour:
+        return None
+    else:
+        overrides = await _legacy_colour_off_slots(read_requirements)
+        if not overrides:
+            return None
+
+    try:
+        mapping = json.loads(raw_mapping) if raw_mapping else None
+    except (json.JSONDecodeError, TypeError):
+        mapping = None
+    if isinstance(mapping, list):
+        for override in overrides:
+            if (
+                not isinstance(override, dict)
+                or override.get("force_color_match")
+                or override.get("force_series_match")
+            ):
+                continue
+            slot_id = override.get("slot_id")
+            if (
+                type(slot_id) is not int
+                or not 1 <= slot_id <= len(mapping)
+                or override.get("pinned_tray_id") is not None
+            ):
+                continue
+            tray_id = mapping[slot_id - 1]
+            if type(tray_id) is int and tray_id >= 0:
+                override["pinned_tray_id"] = tray_id
+
+    return json.dumps(overrides)
+
+
+async def _migrate_legacy_match_data(conn, columns: dict[str, set[str]], files_root: Path | None = None) -> None:
+    """Write the legacy job-level matching of every open queue row (and candidate) as per-slot settings."""
+    from sqlalchemy import text
+
+    from backend.app.services.filament_requirements import extract_filament_requirements
+    from backend.app.services.temporary_files import LIVE_QUEUE_STATUSES
+
+    # Rows that may still be dispatched (``skipped`` and ``dispatching`` return to ``pending``).
+    # Everything else just loses the columns.
+    open_statuses = "(" + ", ".join(f"'{status}'" for status in LIVE_QUEUE_STATUSES) + ")"
+
+    def requirements_reader(what: str, file_query: str, file_id: int | None, plate_id: int | None):
+        async def read() -> list[dict]:
+            if file_id is None:
+                logger.warning("Legacy matching of %s not converted: it has no source file", what)
+                return []
+            file_path = (await conn.execute(text(file_query), {"id": file_id})).scalar_one_or_none()
+            if not file_path:
+                logger.warning("Legacy matching of %s not converted: its source file is gone", what)
+                return []
+            path = Path(file_path)
+            # Relative paths are under the data directory. A restore passes the extracted backup as
+            # ``files_root`` first, but the backup has no library directory, so fall back to the data
+            # directory for those (absolute external-library paths are used as stored).
+            candidates = [path] if path.is_absolute() else [settings.base_dir / path]
+            if files_root and not path.is_absolute():
+                candidates.insert(0, files_root / path)
+            for candidate in candidates:
+                if candidate.exists():
+                    requirements = extract_filament_requirements(candidate, plate_id)
+                    if requirements:
+                        return requirements
+                    break
+            logger.warning(
+                "Legacy matching of %s not converted: no filament requirements could be read from %s", what, path
+            )
+            return []
+
+        return read
+
+    queue_columns = columns.get("print_queue", set())
+    colour = "q.force_color_match" if "force_color_match" in queue_columns else "NULL"
+    ams = "q.ams_mapping" if "ams_mapping" in queue_columns else "NULL"
+    rows = (
+        await conn.execute(
+            text(
+                f"SELECT q.id, q.archive_id, q.library_file_id, q.plate_id, {colour}, {ams}, q.filament_overrides "
+                f"FROM print_queue q WHERE q.status IN {open_statuses}"
+            )
+        )
+    ).all()
+    for row_id, archive_id, library_file_id, plate_id, job_colour, raw_mapping, raw_overrides in rows:
+        if archive_id is not None:
+            read = requirements_reader(
+                f"queue item {row_id}", "SELECT file_path FROM print_archives WHERE id = :id", archive_id, plate_id
+            )
+        else:
+            read = requirements_reader(
+                f"queue item {row_id}",
+                "SELECT file_path FROM library_files WHERE id = :id AND deleted_at IS NULL",
+                library_file_id,
+                plate_id,
+            )
+        converted = await _convert_legacy_match_settings(
+            raw_overrides, job_colour is None or bool(job_colour), raw_mapping, read
+        )
+        if converted is not None and converted != raw_overrides:
+            await conn.execute(
+                text("UPDATE print_queue SET filament_overrides = :overrides WHERE id = :id"),
+                {"overrides": converted, "id": row_id},
+            )
+
+    variant_columns = columns.get("print_queue_variants", set())
+    if variant_columns:
+        v_ams = "v.ams_mapping" if "ams_mapping" in variant_columns else "NULL"
+        rows = (
+            await conn.execute(
+                text(
+                    f"SELECT v.id, v.library_file_id, v.plate_id, {colour}, {v_ams}, v.filament_overrides "
+                    "FROM print_queue_variants v JOIN print_queue q ON q.id = v.queue_item_id "
+                    f"WHERE q.status IN {open_statuses}"
+                )
+            )
+        ).all()
+        for row_id, library_file_id, plate_id, job_colour, raw_mapping, raw_overrides in rows:
+            read = requirements_reader(
+                f"candidate {row_id}",
+                "SELECT file_path FROM library_files WHERE id = :id AND deleted_at IS NULL",
+                library_file_id,
+                plate_id,
+            )
+            converted = await _convert_legacy_match_settings(
+                raw_overrides, job_colour is None or bool(job_colour), raw_mapping, read
+            )
+            if converted is not None and converted != raw_overrides:
+                await conn.execute(
+                    text("UPDATE print_queue_variants SET filament_overrides = :overrides WHERE id = :id"),
+                    {"overrides": converted, "id": row_id},
+                )
+
+    # The stored mapping has been folded into pins; clear it so a later run (the columns survive on a
+    # SQLite too old to drop them) cannot pin a tray the user has since unpinned.
+    for table, table_columns in columns.items():
+        if "ams_mapping" in table_columns:
+            await conn.execute(text(f"UPDATE {table} SET ams_mapping = NULL WHERE ams_mapping IS NOT NULL"))
+
+
+async def _legacy_match_columns_present(conn) -> dict[str, set[str]]:
+    return {table: set(legacy) & await _table_columns(conn, table) for table, legacy in _LEGACY_MATCH_COLUMNS.items()}
+
+
+async def convert_legacy_match_settings_in_sqlite_file(db_path: Path, files_root: Path | None = None) -> None:
+    """Run the legacy-matching data conversion on a SQLite file that is about to be imported elsewhere.
+
+    The cross-database restore copies only the columns the current schema has, so the job-level
+    columns of an old backup would be lost. Converting the source file first (the same code the
+    startup migration uses) folds them into ``filament_overrides``, which is imported. Relative
+    source-file paths resolve against ``files_root`` (the extracted backup) instead of the data
+    directory. A file without the legacy columns is left untouched.
+    """
+    engine = create_async_engine(f"sqlite+aiosqlite:///{db_path}")
+    try:
+        async with engine.begin() as conn:
+            columns = await _legacy_match_columns_present(conn)
+            if any(columns.values()):
+                await _migrate_legacy_match_data(conn, columns, files_root)
+    except OperationalError as exc:  # a backup older than the columns the conversion reads
+        logger.warning("Could not convert the legacy job-level matching settings of %s: %s", db_path, exc)
+    finally:
+        await engine.dispose()
+
+
+async def _migrate_drop_legacy_match_columns(conn) -> None:
+    """Fold the job-level matching columns into per-slot settings, then drop them (#446).
+
+    ``print_queue.force_color_match``, ``ams_mapping`` and ``required_filament_types`` (and the
+    variants' ``ams_mapping`` and ``required_filament_types``) are replaced by per-slot flags and
+    ``pinned_tray_id`` in ``filament_overrides``. Order:
+
+    1. Data first, in one savepoint. A failure rolls it back and raises, so startup stops with every
+       column and row intact; nothing has been dropped.
+    2. Then ``DROP COLUMN``, one statement per column, only for columns that exist, so the migration
+       is idempotent. SQLite older than 3.35 cannot drop columns: the migration logs a warning and
+       keeps them (nothing reads them any more). A SQLite refusal to drop (for example a schema object
+       that references the column) is logged and skipped the same way.
+    """
+    import sqlite3
+
+    from sqlalchemy import text
+
+    columns = await _legacy_match_columns_present(conn)
+    if not any(columns.values()):
+        return
+
+    async with conn.begin_nested():
+        await _migrate_legacy_match_data(conn, columns)
+
+    sqlite = conn.dialect.name == "sqlite"
+    if sqlite and sqlite3.sqlite_version_info < _SQLITE_DROP_COLUMN_MIN:
+        logger.warning(
+            "SQLite %s cannot drop columns (3.35 or newer needed): leaving the unused legacy matching columns %s in place",
+            sqlite3.sqlite_version,
+            {table: sorted(cols) for table, cols in columns.items() if cols},
+        )
+        return
+    for table, table_columns in columns.items():
+        for column in sorted(table_columns):
+            statement = f"ALTER TABLE {table} DROP COLUMN {'' if sqlite else 'IF EXISTS '}{column}"
+            try:
+                async with conn.begin_nested():
+                    await conn.execute(text(statement))
+            except OperationalError as exc:
+                if not sqlite:
+                    raise
+                logger.warning("Could not drop %s.%s, leaving it in place (unused): %s", table, column, exc)
 
 
 async def _ensure_active_queue_printer_reservation(conn) -> None:
@@ -1308,6 +1580,10 @@ async def run_migrations(conn):
 
     await _safe_execute(conn, "ALTER TABLE print_queue ADD COLUMN dispatch_subtask_id VARCHAR(32)")
 
+    # The tray mapping dispatch assigned, kept so usage attribution survives a restart and still
+    # outranks the live MQTT mapping (AMS filament backup rewrites that to the substitute tray).
+    await _safe_execute(conn, "ALTER TABLE print_queue ADD COLUMN dispatched_ams_mapping TEXT")
+
     for column in (
         "chamber_heat_soak",
         "heat_soak_temperature",
@@ -1339,9 +1615,6 @@ async def run_migrations(conn):
         await _safe_execute(conn, "ALTER TABLE virtual_printers ADD COLUMN tailscale_disabled BOOLEAN DEFAULT 1")
     else:
         await _safe_execute(conn, "ALTER TABLE virtual_printers ADD COLUMN tailscale_disabled BOOLEAN DEFAULT true")
-
-    # Migration: Add ams_mapping column to print_queue for storing filament slot assignments
-    await _safe_execute(conn, "ALTER TABLE print_queue ADD COLUMN ams_mapping TEXT")
 
     # Migration: filament_short flag on print_queue (#1496). Set by the
     # dispatch scheduler when the assigned spool can't satisfy the print's
@@ -1503,12 +1776,15 @@ async def run_migrations(conn):
                     )
                 """)
                 )
+                # ``ams_mapping`` is no longer added by the migration chain (it is dropped at the end
+                # of it), so a database old enough to need this rebuild may not have it.
+                ams_select = "ams_mapping" if "ams_mapping" in await _table_columns(conn, "print_queue") else "NULL"
                 await conn.execute(
-                    text("""
+                    text(f"""
                     INSERT INTO print_queue_new
                     SELECT id, printer_id, archive_id, project_id, position, scheduled_time,
                            manual_start, COALESCE(wait_for_drying_complete, 0),
-                           require_previous_success, auto_off_after, ams_mapping,
+                           require_previous_success, auto_off_after, {ams_select},
                            COALESCE(filament_short, 0), COALESCE(skip_filament_check, 0),
                            COALESCE(cleanup_library_after_dispatch, 0), nozzle_mapping, nozzles_info,
                            status, started_at, completed_at, error_message, created_at
@@ -1732,12 +2008,13 @@ async def run_migrations(conn):
                     )
                 """)
                 )
+                ams_select = "ams_mapping" if "ams_mapping" in await _table_columns(conn, "print_queue") else "NULL"
                 await conn.execute(
-                    text("""
+                    text(f"""
                     INSERT INTO print_queue_new2
                     SELECT id, printer_id, archive_id, NULL, project_id, position, scheduled_time,
                            manual_start, COALESCE(wait_for_drying_complete, 0),
-                           require_previous_success, auto_off_after, ams_mapping,
+                           require_previous_success, auto_off_after, {ams_select},
                            COALESCE(filament_short, 0), COALESCE(skip_filament_check, 0),
                            COALESCE(cleanup_library_after_dispatch, 0), nozzle_mapping, nozzles_info,
                            plate_id,
@@ -1986,7 +2263,6 @@ async def run_migrations(conn):
 
     # Migration: Add model-based queue assignment columns to print_queue
     await _safe_execute(conn, "ALTER TABLE print_queue ADD COLUMN target_model VARCHAR(50)")
-    await _safe_execute(conn, "ALTER TABLE print_queue ADD COLUMN required_filament_types TEXT")
     await _safe_execute(conn, "ALTER TABLE print_queue ADD COLUMN waiting_reason TEXT")
 
     # Migration: Add nozzle_count column to printers (for dual-extruder detection)
@@ -3823,14 +4099,6 @@ async def run_migrations(conn):
     else:
         await _safe_execute(conn, "ALTER TABLE print_queue ADD COLUMN gate_acknowledged BOOLEAN DEFAULT false")
 
-    # Queue-level fail-closed colour/material preference. Existing rows also
-    # take the safe default: unverifiable jobs wait rather than dispatching with
-    # an unknown material or colour.
-    if is_sqlite():
-        await _safe_execute(conn, "ALTER TABLE print_queue ADD COLUMN force_color_match BOOLEAN DEFAULT 1")
-    else:
-        await _safe_execute(conn, "ALTER TABLE print_queue ADD COLUMN force_color_match BOOLEAN DEFAULT true")
-
     # Migration: Add is_autologin column to oidc_providers (#1589). Postgres
     # rejects ``DEFAULT 0`` for BOOLEAN columns.
     if is_sqlite():
@@ -3917,6 +4185,10 @@ async def run_migrations(conn):
     # other relationships use explicit cleanup/preservation rules. Keep the
     # archive-backed queue relationship safe with targeted triggers instead.
     await _ensure_sqlite_archive_queue_integrity(conn)
+
+    # Last, once every table rebuild above has run: fold the legacy job-level matching columns into
+    # per-slot settings and drop them (#446).
+    await _migrate_drop_legacy_match_columns(conn)
 
 
 async def _ensure_sqlite_archive_queue_integrity(conn) -> None:

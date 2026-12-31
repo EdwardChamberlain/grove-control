@@ -3,23 +3,26 @@
 The scheduler used to own this logic (`PrintScheduler._get_filament_requirements`)
 because it ran during dispatch decisions. Extracted here so the VP queue-mode
 write path can use the same parser to populate `filament_overrides` /
-`required_filament_types` at upload time (#1188 — Grove Control was creating queue
+per-slot `filament_overrides` at upload time (#1188 — Grove Control was creating queue
 items with no filament fields, which made the scheduler fall through to
 model-only matching and dispatch onto whatever printer happened to be free
 regardless of loaded colour).
 
 The shape returned here matches the `filament_overrides` JSON shape the
-scheduler validates against, minus the `force_color_match` flag — callers
-add that themselves based on their own setting.
+scheduler validates against, minus the `force_color_match` / `force_series_match` flags, which
+`build_queue_filament_overrides` adds.
 """
 
 from __future__ import annotations
 
 import logging
+import re
 import xml.etree.ElementTree as ET
 import zipfile
 from pathlib import Path
 
+from backend.app.utils.filament_types import preset_materials, printer_filament_type
+from backend.app.utils.preset_names import BUILTIN_FILAMENT_NAMES
 from backend.app.utils.threemf_tools import extract_nozzle_mapping_from_3mf
 
 logger = logging.getLogger(__name__)
@@ -34,6 +37,12 @@ def canonical_filament_type(filament_type: str) -> str:
     """Return the material-family identifier used for safe substitutions."""
     upper = filament_type.strip().upper()
     return _FILAMENT_EQUIV_MAP.get(upper, upper)
+
+
+def _base_polymer(filament_type: str) -> str:
+    """The polymer a type is made of: ``PA6-CF``, ``PA-S`` and ``PA-GF`` are all ``PA``."""
+    canonical = canonical_filament_type(printer_filament_type(filament_type))
+    return re.match(r"[A-Z]*", canonical)[0]
 
 
 def extract_filament_requirements(file_path: Path, plate_id: int | None = None) -> list[dict]:
@@ -77,25 +86,20 @@ def extract_filament_requirements(file_path: Path, plate_id: int | None = None) 
                         _collect_filaments(plate_elem, filaments)
                         break
             else:
-                # Modern BambuStudio format wraps filaments inside <plate> elements.
-                # When no plate filter is requested, collect from every plate and
-                # deduplicate by slot_id (first occurrence wins after sort).
-                plate_elems = root.findall("./plate")
-                if plate_elems:
-                    for plate_elem in plate_elems:
-                        _collect_filaments(plate_elem, filaments)
-                    # Deduplicate: same slot_id can appear on multiple plates.
-                    # Keep the entry with the highest used_grams; ties go to the
-                    # first plate (stable after sort + dict insertion order).
-                    seen: dict[int, dict] = {}
-                    for f in filaments:
-                        sid = f["slot_id"]
-                        if sid not in seen or f["used_grams"] > seen[sid]["used_grams"]:
-                            seen[sid] = f
-                    filaments = list(seen.values())
-                else:
-                    # Older / non-plate-wrapped format: filaments are direct children of root.
-                    _collect_filaments(root, filaments)
+                # Every plate is wrapped in a <plate> element. With no plate filter, collect
+                # from every plate and deduplicate by slot_id. A file with no <plate>
+                # elements (not written by a current slicer) yields no requirements.
+                for plate_elem in root.findall("./plate"):
+                    _collect_filaments(plate_elem, filaments)
+                # Deduplicate: same slot_id can appear on multiple plates.
+                # Keep the entry with the highest used_grams; ties go to the
+                # first plate (stable after sort + dict insertion order).
+                seen: dict[int, dict] = {}
+                for f in filaments:
+                    sid = f["slot_id"]
+                    if sid not in seen or f["used_grams"] > seen[sid]["used_grams"]:
+                        seen[sid] = f
+                filaments = list(seen.values())
 
             filaments.sort(key=lambda x: x["slot_id"])
 
@@ -117,13 +121,13 @@ def build_queue_filament_overrides(
     requirements: list[dict],
     provided_overrides: list[dict] | None = None,
     *,
-    force_color_match: bool = True,
+    default_match: bool = True,
 ) -> list[dict]:
     """Merge source requirements with client overrides for queue persistence.
 
-    Exact colour matching is the safe default. Clients may opt out globally
-    with ``force_color_match=False`` or per slot by explicitly providing
-    ``force_color_match: false``. Explicit per-slot values always win.
+    Both ``force_color_match`` and ``force_series_match`` are persisted for every slot. A slot the
+    client does not set takes ``default_match`` for both flags (on, unless the caller is a virtual
+    printer whose ``queue_force_color_match`` setting is off); a value the client sets always wins.
     """
     provided_by_slot = {
         override.get("slot_id"): override
@@ -161,55 +165,101 @@ def build_queue_filament_overrides(
                 f"{sliced_type or 'unknown'} to {filament_type}"
             )
 
-        provided_force_color_match = provided.get("force_color_match", force_color_match)
+        provided_force_color_match = provided.get("force_color_match", default_match)
         if type(provided_force_color_match) is not bool:
             raise ValueError(f"Filament slot {slot_id} force_color_match must be a boolean")
+        provided_force_series_match = provided.get("force_series_match", default_match)
+        if type(provided_force_series_match) is not bool:
+            raise ValueError(f"Filament slot {slot_id} force_series_match must be a boolean")
 
         entry = {
             "slot_id": slot_id,
             "type": filament_type,
             "color": color,
             "force_color_match": provided_force_color_match,
+            "force_series_match": provided_force_series_match,
         }
-        if provided.get("color_name"):
-            entry["color_name"] = provided["color_name"]
+        series_id = provided.get("tray_info_idx")
+        if series_id is not None:
+            if type(series_id) is not str:
+                raise ValueError(f"Filament slot {slot_id} tray_info_idx must be a string")
+            series_id = series_id.strip()  # the matcher compares stripped IDs
+            # A known preset must be the slot's base polymer, since series matching compares IDs only. An
+            # ID Grove does not know (a custom or cloud preset loaded on a printer) is kept as it is.
+            name = BUILTIN_FILAMENT_NAMES.get(series_id)
+            materials = {_base_polymer(m) for m in preset_materials(name)} if name else set()
+            if materials and _base_polymer(filament_type) not in materials:
+                raise ValueError(f"Filament slot {slot_id} series {name} is not a {filament_type} series")
+            entry["tray_info_idx"] = series_id
+        pinned_tray_id = provided.get("pinned_tray_id")
+        if pinned_tray_id is not None:
+            if type(pinned_tray_id) is not int or pinned_tray_id < 0:
+                raise ValueError(f"Filament slot {slot_id} pinned_tray_id must be a non-negative integer")
+            entry["pinned_tray_id"] = pinned_tray_id
         resolved.append(entry)
 
     return resolved
 
 
+def _override_slot_id(override: object) -> int | None:
+    """Slot id of a client override, or None when it is not a plain integer.
+
+    Uses the same ``isinstance(..., int)`` rule as
+    ``build_queue_filament_overrides``, so both agree on what counts as a slot
+    and nothing is coerced (``"2"``, ``1.5`` and ``inf`` are all left alone).
+    """
+    slot = override.get("slot_id") if isinstance(override, dict) else None
+    return slot if isinstance(slot, int) else None
+
+
 def overrides_for_plate(
-    overrides: list[dict],
+    overrides: list[dict] | None,
     file_path: Path | None,
     plate_id: int | None,
-) -> list[dict]:
-    """Keep only override slots consumed by the selected plate.
+    *,
+    plate_requirements: list[dict] | None = None,
+    keep_unknown: bool = False,
+) -> list[dict] | None:
+    """Narrow a shared override list to the slots the selected plate uses.
 
-    A multi-plate submission can build one shared override list before creating
-    its individual queue rows. Each row must retain only the slots used by its
-    own plate, otherwise a forced colour from a different plate can block
-    dispatch unnecessarily.
+    Slot ids are global to a multi-plate project, and a client may send one
+    override list covering every plate it offers. Each queue row must keep only
+    the slots used by its own plate: a forced colour from another plate would
+    otherwise block dispatch, or be rejected as an unknown slot.
+
+    Slots used only by other plates of the file are always dropped. Slots the
+    file does not contain at all are dropped by default, or kept with
+    ``keep_unknown=True`` so ``build_queue_filament_overrides`` can still reject
+    them. Overrides without an integer slot id are kept for the same reason.
+
+    ``plate_requirements`` saves re-parsing the plate when the caller already
+    has it. The file is only parsed a second time when an override names a slot
+    the plate does not use. If the file's slots cannot be read at all, the list
+    is returned unchanged.
     """
     if not overrides or plate_id is None or file_path is None or not file_path.exists():
         return overrides
 
-    plate_slots = {filament["slot_id"] for filament in extract_filament_requirements(file_path, plate_id)}
-    if not plate_slots:
+    if plate_requirements is None:
+        plate_requirements = extract_filament_requirements(file_path, plate_id)
+    plate_slots = {r["slot_id"] for r in plate_requirements if isinstance(r.get("slot_id"), int)}
+
+    if all((slot := _override_slot_id(o)) is None or slot in plate_slots for o in overrides):
+        return overrides
+
+    file_slots = {r["slot_id"] for r in extract_filament_requirements(file_path) if isinstance(r.get("slot_id"), int)}
+    if not file_slots:
         logger.warning(
-            "Cannot read filament requirements for plate %s in %s; keeping all overrides",
-            plate_id,
+            "Cannot read filament requirements for %s; keeping all overrides for plate %s",
             file_path.name,
+            plate_id,
         )
         return overrides
 
     narrowed: list[dict] = []
     for override in overrides:
-        try:
-            slot_id = int(override["slot_id"])
-        except (KeyError, TypeError, ValueError):
-            narrowed.append(override)
-            continue
-        if slot_id in plate_slots:
+        slot = _override_slot_id(override)
+        if slot is None or slot in plate_slots or (keep_unknown and slot not in file_slots):
             narrowed.append(override)
     return narrowed
 

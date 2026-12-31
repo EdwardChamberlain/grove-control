@@ -353,6 +353,7 @@ async def _failed_dispatch_message(dispatch_case, *, handshake_fails: bool) -> s
             patch("backend.app.services.print_scheduler.upload_file_async", _upload),
             patch("backend.app.services.print_scheduler.notification_service.on_queue_job_failed", AsyncMock()),
             patch.object(scheduler, "_propagate_owner_to_printer_manager", AsyncMock()),
+            patch("backend.app.services.print_scheduler.assign_trays", AsyncMock(return_value=(None, None))),
             patch.object(scheduler, "_power_off_if_needed", AsyncMock()),
         ]
         with ExitStack() as stack:
