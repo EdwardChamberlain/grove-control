@@ -413,6 +413,7 @@ export default {
     },
     plateStatus: {
       markCleared: 'Platte als freigegeben markieren',
+      markClearedShort: 'Freigegeben',
       cleared: 'Platte freigegeben',
       notCleared: 'Platte nicht freigegeben',
       inUse: 'Platte in Benutzung',

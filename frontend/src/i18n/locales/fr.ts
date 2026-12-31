@@ -413,6 +413,7 @@ export default {
     },
     plateStatus: {
       markCleared: 'Marquer le plateau comme dégagé',
+      markClearedShort: 'Dégagé',
       cleared: 'Plateau dégagé',
       notCleared: 'Plateau non dégagé',
       inUse: 'Plateau en cours d\'utilisation',

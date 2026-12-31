@@ -413,6 +413,7 @@ export default {
     },
     plateStatus: {
       markCleared: 'Plakayı temizlendi olarak işaretle',
+      markClearedShort: 'Temizlendi',
       cleared: 'Plaka Temiz',
       notCleared: 'Plaka Temiz Değil',
       inUse: 'Plaka Kullanımda',

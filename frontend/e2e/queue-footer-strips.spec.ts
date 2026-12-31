@@ -94,6 +94,88 @@ test('both footer actions share the accent colour', async ({ page }) => {
   expect(blue[0]).not.toBe(green[0]);
 });
 
+test('gutters and footer actions are white in the dark theme', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('theme-mode', 'dark'));
+  await stubWebSocket(page);
+  await mockApi(page);
+  await page.goto('/queue');
+  await expect(page.getByTestId('queue-footer-strip')).toHaveCount(queue.length);
+
+  // Three waiting or staged cards (purple) and one heat soaking (green).
+  const gutters = page.locator('div.border-r[data-no-card-click]');
+  await expect(gutters).toHaveCount(queue.length);
+  for (const gutter of await gutters.all()) await expect(gutter).toHaveCSS('color', 'rgb(255, 255, 255)');
+  for (const button of await page.locator('[data-testid="queue-footer-strip"] > button').all()) {
+    await expect(button).toHaveCSS('color', 'rgb(255, 255, 255)');
+  }
+});
+
+// A finished job on a second printer, waiting for its plate to be cleared.
+async function mockPlateClear(page: Page) {
+  await page.route(/\/api\/v1\/printers\/?(\?.*)?$/, (route) =>
+    route.fulfill({ json: [...printers, { ...printers[0], id: 2, name: 'X1', serial_number: 'S2' }] }),
+  );
+  await page.route(/\/api\/v1\/printers\/2\/status/, (route) =>
+    route.fulfill({
+      json: { connected: true, state: 'FINISH', awaiting_plate_clear: true, awaiting_plate_clear_print: { print_name: 'Done' } },
+    }),
+  );
+}
+
+for (const width of [1440, 390, 360]) {
+  for (const language of Object.keys(languages)) {
+    test(`the plate-clear button fills its footer strip at ${width}px in ${language}`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await page.addInitScript((value) => localStorage.setItem('bambutrack_language', value), language);
+      await stubWebSocket(page);
+      await mockApi(page, []);
+      await mockPlateClear(page);
+      await page.goto('/queue');
+
+      const strip = page.getByTestId('plate-clear-2').getByTestId('queue-footer-strip');
+      const button = strip.locator('> button');
+      await button.scrollIntoViewIfNeeded();
+      const box = await button.evaluate((el) => {
+        const own = el.getBoundingClientRect();
+        const parent = el.parentElement!.getBoundingClientRect();
+        return {
+          gapRight: parent.right - own.right,
+          // The strip's top border sits above the button.
+          spareHeight: parent.height - own.height,
+          reach: document.elementFromPoint(own.left + own.width / 2, own.bottom - 31)?.closest('button') === el,
+          overflow: el.parentElement!.scrollWidth - el.parentElement!.clientWidth,
+        };
+      });
+      expect(box.gapRight).toBeLessThan(1);
+      expect(box.spareHeight).toBeLessThanOrEqual(1.5);
+      expect(box.reach).toBe(true);
+      expect(box.overflow).toBeLessThanOrEqual(0);
+      if (language === 'en') {
+        await expect(button).toHaveText(width < 640 ? 'Clear' : 'Mark plate as cleared', { useInnerText: true });
+      }
+    });
+  }
+}
+
+test('a long next job name wraps beside the plate-clear button', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 900 });
+  await stubWebSocket(page);
+  const name = 'Gridfinity_baseplate_6x4_magnet_holes_0.2mm_PETG_v3';
+  await mockApi(page, [job(1, { printer_id: 2, library_file_name: name })]);
+  await mockPlateClear(page);
+  await page.goto('/queue');
+
+  const strip = page.getByTestId('plate-clear-2').getByTestId('queue-footer-strip');
+  await expect(strip).toContainText(name);
+  const overlap = await strip.evaluate((el) => {
+    const range = document.createRange();
+    range.selectNodeContents(el.querySelector('div > span')!);
+    const textRight = Math.max(...[...range.getClientRects()].map((r) => r.right));
+    return textRight - el.querySelector('button')!.getBoundingClientRect().left;
+  });
+  expect(overlap).toBeLessThanOrEqual(0);
+});
+
 // jsdom cannot see layout or hit testing, so check both in a real browser (#365).
 test.describe('queue footer strips', () => {
   test.use({ hasTouch: true });

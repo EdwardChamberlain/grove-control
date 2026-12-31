@@ -413,6 +413,7 @@ export default {
     },
     plateStatus: {
       markCleared: 'Segna il piatto come liberato',
+      markClearedShort: 'Liberato',
       cleared: 'Piatto libero',
       notCleared: 'Piatto non libero',
       inUse: 'Piatto in uso',

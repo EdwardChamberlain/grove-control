@@ -413,6 +413,7 @@ export default {
     },
     plateStatus: {
       markCleared: 'Marcar cama como despejada',
+      markClearedShort: 'Despejada',
       cleared: 'Cama despejada',
       notCleared: 'Cama no despejada',
       inUse: 'Cama en uso',
