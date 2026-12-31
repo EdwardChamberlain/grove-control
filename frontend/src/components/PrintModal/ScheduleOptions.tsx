@@ -216,8 +216,8 @@ export function ScheduleOptionsPanel({
   const postponeFields = (
     <div>
       <label className="mb-1 block text-sm text-bambu-gray" htmlFor="postponeDate">{t('printModal.doNotStartBefore', 'Do not start before')}</label>
-      <div className="flex gap-2">
-        <div className="relative flex-1">
+      <div className="flex flex-wrap gap-2">
+        <div className="relative min-w-40 flex-1">
           <input id="postponeDate" type="text" value={dateValue} onChange={(event) => { setDateValue(event.target.value); updateScheduledTime(event.target.value, timeValue); }} placeholder={getDatePlaceholder(dateFormat as DateFormat)} className={`w-full rounded-lg border bg-bambu-dark px-3 py-2 pr-10 text-white focus:outline-none ${isDateValid ? 'border-bambu-dark-tertiary focus:border-bambu-green' : 'border-red-500'}`} />
           <button ref={calendarTriggerRef} type="button" aria-haspopup="dialog" aria-expanded={isCalendarOpen} onClick={openCalendar} className="absolute right-2 top-1/2 -translate-y-1/2 text-bambu-gray hover:text-white" title={t('printModal.openCalendar')}><Calendar className="w-4 h-4" /></button>
           {isCalendarOpen && (
@@ -247,7 +247,7 @@ export function ScheduleOptionsPanel({
             </div>
           )}
         </div>
-        <input type="time" aria-label={t('printModal.postponeTime', 'Postpone time')} step="60" value={timeValue} onChange={(event) => { setTimeValue(event.target.value); updateScheduledTime(dateValue, event.target.value); }} className={`w-32 rounded-lg border bg-bambu-dark px-3 py-2 text-white focus:outline-none ${isTimeValid && !isPast ? 'border-bambu-dark-tertiary focus:border-bambu-green' : 'border-red-500'}`} />
+        <input type="time" aria-label={t('printModal.postponeTime', 'Postpone time')} step="60" value={timeValue} onChange={(event) => { setTimeValue(event.target.value); updateScheduledTime(dateValue, event.target.value); }} className={`w-auto min-w-32 shrink-0 rounded-lg border bg-bambu-dark px-3 py-2 text-white focus:outline-none ${isTimeValid && !isPast ? 'border-bambu-dark-tertiary focus:border-bambu-green' : 'border-red-500'}`} />
       </div>
       {isPast ? <p className="mt-1 text-xs text-red-400">{t('printModal.futureDateTime')}</p> : (!isDateValid || !isTimeValid) && <p className="mt-1 text-xs text-red-400">{t('printModal.invalidDateTime')}</p>}
     </div>

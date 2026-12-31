@@ -303,6 +303,44 @@ test('postponed print submits its UTC start time and is shown as scheduled in th
   await expect(page.getByText(/Dec 31, 2099, 09:30 AM/)).toBeVisible();
 });
 
+// Chromium's native time input takes its format from the browser's own language,
+// not the context locale. playwright.config.ts pins it to en_US, so these see the
+// 12-hour field: the widest form, and the one that was clipped (#499).
+test('postpone time field is wide enough to show the whole time', async ({ page }) => {
+  await mockApi(page, []);
+
+  await page.goto('/archives');
+  await page.getByRole('button', { name: 'Reprint', exact: true }).click();
+  await page.getByRole('button', { name: /Queue options/i }).click();
+  await page.locator('label', { hasText: 'Postpone print' }).click();
+  const widths = await page.getByLabel(/Postpone time/i).evaluate((input: HTMLInputElement) => {
+    const unconstrained = input.cloneNode() as HTMLInputElement;
+    unconstrained.value = input.value;
+    unconstrained.style.cssText = 'position:absolute;width:max-content;min-width:0';
+    input.after(unconstrained);
+    const content = unconstrained.getBoundingClientRect().width;
+    unconstrained.remove();
+    return { rendered: input.getBoundingClientRect().width, content };
+  });
+
+  expect(widths.rendered).toBeGreaterThanOrEqual(widths.content);
+});
+
+test('postpone date stays readable on a narrow phone', async ({ page }) => {
+  await mockApi(page, []);
+
+  await page.goto('/archives');
+  await page.getByRole('button', { name: 'Reprint', exact: true }).click();
+  await page.getByRole('button', { name: /Queue options/i }).click();
+  await page.locator('label', { hasText: 'Postpone print' }).click();
+  await page.setViewportSize({ width: 320, height: 800 });
+
+  const clipped = await page
+    .getByLabel(/Do not start before/i)
+    .evaluate((input: HTMLInputElement) => input.scrollWidth - input.clientWidth);
+  expect(clipped).toBeLessThanOrEqual(0);
+});
+
 test('invalid postponed dates cannot create a queue item', async ({ page }) => {
   const calls: ApiCall[] = [];
   await mockApi(page, calls);

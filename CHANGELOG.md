@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Print dialog: the postpone time field no longer cuts off the AM/PM suffix in browsers that show a 12-hour time
+  (#499), and on narrow phones the time moves below the date so both can be read in full. The field still follows the
+  browser's language rather than the app's time format setting.
 - Library: files added to the queue from the library are now numbered after the other unassigned pending jobs, as in
   the print dialog, instead of after the highest position of any job (any printer, finished ones included) (#485).
 - Queue: the webhook queue-add now refuses, with a 400, a file sliced for a printer it cannot run on. Assigning a
