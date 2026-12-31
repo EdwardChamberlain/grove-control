@@ -2,8 +2,8 @@
 
 ## Unreleased
 
-- Queue: the "Queue on hold" notice now sits at the end of the Queue, History and Timeline tabs instead of pushing
-  the queue down (#504). On screens narrower than 1024px it sits on its own line under the tabs.
+- Queue: holding the queue no longer adds a box that pushes the queue down (#504). The switch is now labelled
+  "On hold" in orange, and the "Up next" heading says no queued jobs will start (not on phones).
 - Queue: the Start Now and Skip heat soak buttons now fill the end of their job card's footer strip, with a larger
   touch target that is easier to hit on a touch screen. Skip heat soak is now labelled "Skip soaking"
   instead of showing only an icon. On phones the buttons read "Start" and "Skip", and the heater wait reads "Waiting

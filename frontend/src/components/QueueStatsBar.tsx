@@ -79,9 +79,17 @@ export function QueueStatsBar({
               className={`order-1 ms-auto flex min-h-[44px] items-center gap-2 whitespace-nowrap pe-3 text-sm font-medium text-white sm:order-none sm:ms-0 sm:min-h-9 sm:pe-0 ${
                 hold.canChange ? 'cursor-pointer' : 'cursor-not-allowed'
               }`}
-              title={hold.canChange ? undefined : t('queue.hold.noPermission')}
+              title={
+                  hold.canChange ? undefined : t(hold.held ? 'queue.hold.noticeNoPermission' : 'queue.hold.noPermission')
+                }
             >
-              {t('queue.hold.label')}
+              {hold.held ? (
+                <span role="status" data-testid="queue-hold-status" className="font-semibold text-amber-700 dark:text-amber-400">
+                  {t('queue.hold.onHold')}
+                </span>
+              ) : (
+                t('queue.hold.label')
+              )}
               <Toggle
                 checked={hold.held}
                 onChange={hold.onChange}

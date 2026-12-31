@@ -1139,9 +1139,9 @@ export default {
   queue: {
     hold: {
       label: 'Kuyruğu beklet',
-      bannerTitle: 'Kuyruk bekletiliyor. Sıradaki hiçbir iş başlamayacak.',
-      bannerHint: 'Başlamış işler tamamlanacak. Sürdürmek için “Kuyruğu beklet” seçeneğini kapatın.',
-      bannerHintNoPermission: 'Başlamış işler tamamlanacak. Bekletmeyi yalnızca yetkili kullanıcılar kaldırabilir.',
+      onHold: 'Bekletiliyor',
+      notice: 'Bekletiliyor. Sıradaki hiçbir iş başlamayacak.',
+      noticeNoPermission: 'Bekletiliyor. Yalnızca yetkili kullanıcılar kaldırabilir.',
       noPermission: 'Kuyruğu bekletme izniniz yok',
       failed: 'Kuyruk bekletme durumu değiştirilemedi',
     },

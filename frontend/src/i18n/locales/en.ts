@@ -1153,9 +1153,9 @@ export default {
   queue: {
     hold: {
       label: 'Hold Queue',
-      bannerTitle: 'Queue on hold. No queued jobs will start.',
-      bannerHint: 'Jobs already started will finish. Turn off Hold Queue to resume.',
-      bannerHintNoPermission: 'Jobs already started will finish. Only users with permission can release the hold.',
+      onHold: 'On hold',
+      notice: 'On hold. No queued jobs will start.',
+      noticeNoPermission: 'On hold. Only users with permission can release it.',
       noPermission: 'You do not have permission to hold the queue',
       failed: 'Could not change the queue hold',
     },

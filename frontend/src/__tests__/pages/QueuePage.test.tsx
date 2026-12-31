@@ -204,15 +204,14 @@ describe('QueuePage', () => {
       const holdSwitch = await screen.findByRole('switch', { name: 'Hold Queue' });
       await waitFor(() => expect(holdSwitch).toBeEnabled());
       expect(holdSwitch).not.toBeChecked();
-      expect(screen.queryByText(/Queue on hold/)).not.toBeInTheDocument();
+      expect(screen.queryByText(/On hold/)).not.toBeInTheDocument();
 
       await user.click(holdSwitch);
-      expect(await screen.findByText('Queue on hold. No queued jobs will start.')).toBeInTheDocument();
-      expect(screen.getByText(/Turn off Hold Queue to resume/)).toBeInTheDocument();
+      expect(await screen.findByTestId('queue-hold-status')).toHaveTextContent('On hold');
       expect(held).toBe(true);
 
       await user.click(holdSwitch);
-      await waitFor(() => expect(screen.queryByText(/Queue on hold/)).not.toBeInTheDocument());
+      await waitFor(() => expect(screen.queryByText(/On hold/)).not.toBeInTheDocument());
       expect(held).toBe(false);
     });
 
@@ -242,10 +241,16 @@ describe('QueuePage', () => {
           HttpResponse.json({ id: 7, username: 'operator', is_admin: false, permissions: ['queue:read', 'queue:update_own'] }),
         ),
       );
+      server.use(
+        http.get('*/api/v1/queue/', () =>
+          HttpResponse.json([{ id: 1, position: 1, status: 'pending', library_file_id: 1, library_file_name: 'Job 1' }]),
+        ),
+      );
       localStorage.setItem('auth_token', 'test-token');
       render(<QueuePage />);
 
-      expect(await screen.findByText(/Only users with permission can release the hold/)).toBeInTheDocument();
+      // Said beside Up next, so it does not depend on a hover tooltip.
+      expect(await screen.findByText('On hold. Only users with permission can release it.')).toBeInTheDocument();
       expect(screen.getByRole('switch', { name: 'Hold Queue' })).toBeDisabled();
     });
 

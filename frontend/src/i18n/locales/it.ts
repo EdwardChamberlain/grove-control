@@ -1139,9 +1139,9 @@ export default {
   queue: {
     hold: {
       label: 'Sospendi coda',
-      bannerTitle: 'Coda sospesa. Nessun lavoro in coda verrà avviato.',
-      bannerHint: 'I lavori già avviati verranno completati. Disattiva «Sospendi coda» per riprendere.',
-      bannerHintNoPermission: 'I lavori già avviati verranno completati. Solo gli utenti autorizzati possono riattivare la coda.',
+      onHold: 'Sospesa',
+      notice: 'Coda sospesa. Nessun lavoro in coda verrà avviato.',
+      noticeNoPermission: 'Coda sospesa. Solo gli utenti autorizzati possono riattivarla.',
       noPermission: 'Non hai il permesso di sospendere la coda',
       failed: 'Impossibile modificare la sospensione della coda',
     },

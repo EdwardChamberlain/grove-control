@@ -1139,9 +1139,9 @@ export default {
   queue: {
     hold: {
       label: 'Reter fila',
-      bannerTitle: 'Fila retida. Nenhum trabalho na fila será iniciado.',
-      bannerHint: 'Os trabalhos já iniciados serão concluídos. Desative “Reter fila” para retomar.',
-      bannerHintNoPermission: 'Os trabalhos já iniciados serão concluídos. Somente usuários com permissão podem liberar a fila.',
+      onHold: 'Retida',
+      notice: 'Fila retida. Nenhum trabalho na fila será iniciado.',
+      noticeNoPermission: 'Fila retida. Somente usuários com permissão podem liberá-la.',
       noPermission: 'Você não tem permissão para reter a fila',
       failed: 'Não foi possível alterar a retenção da fila',
     },

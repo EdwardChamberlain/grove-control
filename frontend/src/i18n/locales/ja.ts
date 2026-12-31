@@ -1138,9 +1138,9 @@ export default {
   queue: {
     hold: {
       label: 'キューを保留',
-      bannerTitle: 'キューは保留中です。待機中のジョブは開始されません。',
-      bannerHint: '開始済みのジョブは完了します。再開するには「キューを保留」をオフにしてください。',
-      bannerHintNoPermission: '開始済みのジョブは完了します。保留を解除できるのは権限のあるユーザーのみです。',
+      onHold: '保留中',
+      notice: '保留中です。待機中のジョブは開始されません。',
+      noticeNoPermission: '保留中です。解除できるのは権限のあるユーザーのみです。',
       noPermission: 'キューを保留する権限がありません',
       failed: 'キューの保留状態を変更できませんでした',
     },

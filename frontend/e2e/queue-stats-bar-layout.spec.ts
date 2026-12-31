@@ -6,7 +6,7 @@ const printers = [
   { id: 1, name: 'P1S - 2', serial_number: 'S1', ip_address: '10.0.0.1', access_code: 'x', model: 'P1S', is_active: true },
 ];
 
-async function mockApi(page: Page, { held = false, readOnly = false } = {}) {
+async function mockApi(page: Page, { held = false, readOnly = false, jobs = [] as unknown[] } = {}) {
   await page.route('**/api/v1/**', async (route) => {
     const { pathname } = new URL(route.request().url());
     let json: unknown = [];
@@ -17,6 +17,7 @@ async function mockApi(page: Page, { held = false, readOnly = false } = {}) {
     else if (pathname.endsWith('/settings/')) json = { currency: 'USD', time_format: 'system', date_format: 'system' };
     else if (pathname.endsWith('/queue/hold')) json = { held };
     else if (pathname.endsWith('/updates/check')) json = { update_available: false };
+    else if (/\/queue\/?$/.test(pathname)) json = jobs;
     else if (/\/printers\/?$/.test(pathname)) json = printers;
     else if (/\/printers\/1\/status/.test(pathname)) {
       json = { connected: true, state: 'RUNNING', progress: 94, remaining_time: 3, stg_cur: 0 };
@@ -74,34 +75,41 @@ test('on a phone the hold shares the counts row and Add Job has its own', async 
   expect(add.width).toBeGreaterThan(bar.width * 0.85);
 });
 
-// The notice must not add height on desktop (#504). Checked in every language
-// with the longer, no-permission hint, since longer strings are what wrap.
+// Holding the queue must not move the jobs down (#504). Checked in every language with the longer,
+// no-permission note, since longer strings are what wrap.
 const locales = readdirSync(new URL('../src/i18n/locales', import.meta.url)).map((file) => file.replace('.ts', ''));
-// 1024 is where the notice moves beside the tabs; 1144 is where the sidebar expands.
-// Both leave it the least room.
-for (const width of [1024, 1144]) {
-  test(`holding the queue does not push the queue down at ${width}px`, async ({ page }) => {
+const pending = {
+  id: 1, printer_id: 1, printer_name: 'P1S - 2', position: 1, status: 'pending', library_file_id: 1,
+  library_file_name: 'Job 1', manual_start: false, created_at: '2026-01-01T00:00:00Z',
+};
+// 390 is a phone, 1024 the narrowest desktop layout and 1144 where the sidebar expands.
+for (const width of [390, 1024, 1144]) {
+  test(`holding the queue does not push the jobs down at ${width}px`, async ({ page }) => {
     test.setTimeout(120_000); // every language, held and not, on the dev server
     await page.setViewportSize({ width, height: 800 });
     await stubWebSocket(page);
     await page.addInitScript(() => localStorage.setItem('auth_token', 'x'));
-    // The search box sits below the summary bar, so a held-only box anywhere above moves it.
-    const search = page.getByRole('searchbox');
-    const notice = page.getByTestId('queue-hold-notice');
+    // The heading sits below the summary bar and toolbar; the job line follows the heading.
+    const heading = page.getByTestId('queue-section-up-next');
 
     for (const locale of locales) {
       // Init scripts run in the order added, so the latest language wins.
       await page.addInitScript((lng) => localStorage.setItem('bambutrack_language', lng), locale);
-      const top = async (held: boolean) => {
-        await mockApi(page, { held, readOnly: true });
+      const measure = async (held: boolean) => {
+        await mockApi(page, { held, readOnly: true, jobs: [pending] });
         await page.goto('/queue');
         await expect(page.getByRole('switch')).toBeVisible();
-        if (held) await expect(notice).toBeVisible();
+        if (held) await expect(page.getByTestId('queue-hold-status')).toBeVisible();
+        await expect(heading).toBeVisible();
         await page.evaluate(() => document.fonts.ready);
-        return (await search.boundingBox())!.y;
+        const box = (await heading.boundingBox())!;
+        return [box.y, box.height];
       };
-      const before = await top(false);
-      expect(await top(true), locale).toBe(before);
+      const before = await measure(false);
+      const after = await measure(true);
+      // Never lower. A shorter "On hold" label may let a wrapped bar close up, which is fine.
+      expect(after[0], locale).toBeLessThanOrEqual(before[0]);
+      expect(after[1], locale).toBe(before[1]);
     }
   });
 }
