@@ -4,7 +4,7 @@ The PrintModal warns when an assigned spool can't satisfy a print's per-slot
 filament weight (``Pre-print checks now also warn when the spool has
 insufficient material`` — #720). That check only runs when the user clicks
 "Print" inside PrintModal; ``QueuePage`` Play button, ``start_queue_item``
-route, and the VP intake + scheduler auto-dispatch path all skip it (#1496).
+route, and scheduler auto-dispatch all skip it (#1496).
 
 This module is the single source of truth for the check. Both the route
 handler (``POST /print-queue/{id}/start``) and the dispatch scheduler call

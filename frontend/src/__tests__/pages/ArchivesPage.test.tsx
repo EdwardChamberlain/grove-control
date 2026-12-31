@@ -424,7 +424,7 @@ describe('ArchivesPage', () => {
     });
   });
 
-  // #1153 — Sylvain wanted to differentiate VP-uploaded archives (status='archived',
+  // #1153 — Sylvain wanted to differentiate uploaded archives (status='archived',
   // never sent to a printer) from those that have been printed at least once.
   describe('Not Printed / Printed collections', () => {
     const mixedStatusArchives = [

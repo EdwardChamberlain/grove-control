@@ -56,7 +56,6 @@ def boot(lifecycle):
         plugs=_service("resume_pending_auto_offs", "on_drying_complete"),
         notifications=_service("on_first_layer_complete", "on_bed_cooled"),
         scheduler=_service("run"),
-        virtual_printers=_service("sync_from_db", "stop_all"),
         engine=engine,
         funcs={name: MagicMock() for name in _START_STOP_FUNCS},
     )
@@ -81,7 +80,6 @@ def boot(lifecycle):
         patch("backend.app.main.archive_purge_service", _service("start_scheduler")),
         patch("backend.app.main.mqtt_smart_plug_service", _service("disconnect")),
         patch("backend.app.main.engine", engine),
-        patch("backend.app.services.virtual_printer.virtual_printer_manager", stubs.virtual_printers),
         patch("backend.app.services.loop_watchdog.start_loop_watchdog", MagicMock()),
         patch("backend.app.services.loop_watchdog.stop_loop_watchdog", MagicMock()),
         patch("backend.app.services.camera_fanout.shutdown_all_broadcasters", AsyncMock()),
@@ -110,7 +108,6 @@ async def test_startup_wires_callbacks_and_shutdown_stops_everything(lifecycle, 
         assert _callback(lifecycle, "set_status_change_callback") is main.on_printer_status_change
         boot.plugs.start_scheduler.assert_called_once()
         boot.plugs.resume_pending_auto_offs.assert_awaited_once()
-        boot.virtual_printers.sync_from_db.assert_awaited_once()
         for name in _START_STOP_FUNCS:
             if name.startswith("start_"):
                 boot.funcs[name].assert_called_once()
@@ -120,7 +117,6 @@ async def test_startup_wires_callbacks_and_shutdown_stops_everything(lifecycle, 
     boot.scheduler.stop.assert_called_once()
     boot.plugs.stop_scheduler.assert_called_once()
     lifecycle.printer_manager.disconnect_all.assert_called_once()
-    boot.virtual_printers.stop_all.assert_awaited_once()
     lifecycle.relay.disconnect.assert_awaited_once()
     boot.engine.dispose.assert_awaited_once()
     for name in _START_STOP_FUNCS:

@@ -31,7 +31,6 @@ _SENSITIVE_KEYS = {
     "ha_token",
     "ha_url",
     "prometheus_token",
-    "virtual_printer_access_code",
     "ldap_bind_password",
     "obico_ml_token",
     "ldap_bind_dn",

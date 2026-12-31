@@ -596,7 +596,7 @@ class TestCollectSupportInfo:
             # Regression: setting was leaking before the `auth_key` keyword was
             # added — and a value-prefix safety net (`tskey-`) was introduced
             # so future Tailscale settings auto-redact even if we forget the key.
-            MagicMock(key="virtual_printer_tailscale_auth_key", value="tskey-auth-secrettokenhere"),
+            MagicMock(key="tailscale_auth_key", value="tskey-auth-secrettokenhere"),
             # Value-prefix safety net standalone: a hypothetical future setting
             # named without "auth_key" but whose value starts with the Tailscale
             # prefix must still redact.
@@ -647,7 +647,7 @@ class TestCollectSupportInfo:
         assert s.get("empty_password") == ""
         assert s.get("benign_flag") == "true"
         assert s.get("mqtt_broker") == "[REDACTED]"
-        assert s.get("virtual_printer_tailscale_auth_key") == "[REDACTED]"
+        assert s.get("tailscale_auth_key") == "[REDACTED]"
         assert s.get("some_future_ts_setting") == "[REDACTED]"
 
 
@@ -1165,7 +1165,7 @@ class TestRedactRawPushStatus:
 
         out = _redact_raw_push_status(raw)
 
-        # LAN topology must be scrubbed (mirrors the #1429 VP fix).
+        # LAN topology must be scrubbed (#1429).
         assert out["net"]["info"][0]["ip"] == "0.0.0.0"  # nosec B104 - redaction sentinel, not a bind address
         assert out["net"]["info"][1]["ip"] == "0.0.0.0"  # nosec B104 - redaction sentinel, not a bind address
         # Non-IP siblings inside the entry survive so the shape stays

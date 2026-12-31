@@ -12,7 +12,9 @@ httpx>=0.27.0
 ruff>=0.8.0
 pre-commit>=4.0
 
-# Required by pyftpdlib TLS_FTPHandler for mock FTP server tests
+# Mock FTPS server for the printer FTP client tests
+pyftpdlib>=2.0.0
+# Required by pyftpdlib TLS_FTPHandler
 pyOpenSSL>=26.0.0
 
 # Security scanning

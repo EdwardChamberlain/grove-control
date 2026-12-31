@@ -130,9 +130,7 @@ the queue create or update endpoints, the webhook `queue/add` or the library
 `add-to-queue` is rejected with a 422 that names the replacement. New slots
 have both checks on.
 The queue label ("Any H2D (PLA, PETG)") and the printer selector's eligibility
-check derive the material types from the slots. A virtual printer's "queue
-force colour match" setting is the default of both checks (Match Colour and
-Match Series) of the slots of the jobs it creates. Changing a job's plate
+check derive the material types from the slots. Changing a job's plate
 keeps each slot's two switches (by slot number) but not its pinned tray.
 
 **Upgrading from the job-level fields (#446).** On the first start after the

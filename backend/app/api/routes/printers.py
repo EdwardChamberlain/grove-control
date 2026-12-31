@@ -88,8 +88,7 @@ async def _caller_can_view_printer_secrets(user: User | None, db: AsyncSession) 
 
     - Auth disabled  → True (single trust domain — same as today's local UI).
     - JWT user with PRINTERS_UPDATE → True (Admin or Operator; the same roles
-      that already manage printers and the Virtual Printer card UX that
-      surfaces a target's code for slicer configuration).
+      that already manage printers).
     - JWT Viewer → False (the bug fix: Viewers must not be able to read
       access_code via PRINTERS_READ and then go around Grove Control to MQTT).
     - API-key principal (``user is None`` because the dep returns None for

@@ -1,12 +1,6 @@
 """Parse per-slot filament requirements out of a 3MF file.
 
-The scheduler used to own this logic (`PrintScheduler._get_filament_requirements`)
-because it ran during dispatch decisions. Extracted here so the VP queue-mode
-write path can use the same parser to populate `filament_overrides` /
-per-slot `filament_overrides` at upload time (#1188 — Grove Control was creating queue
-items with no filament fields, which made the scheduler fall through to
-model-only matching and dispatch onto whatever printer happened to be free
-regardless of loaded colour).
+Shared by the dispatch scheduler and the queue routes.
 
 The shape returned here matches the `filament_overrides` JSON shape the
 scheduler validates against, minus the `force_color_match` / `force_series_match` flags, which

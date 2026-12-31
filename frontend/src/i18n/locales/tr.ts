@@ -1427,7 +1427,6 @@ export default {
     },
   },
 
-
   // İstatistikler sayfası
   stats: {
     title: 'İstatistikler',
@@ -1752,7 +1751,6 @@ export default {
       filament: 'Filament',
       network: 'Ağ',
       apiKeys: 'API Anahtarları',
-      virtualPrinter: 'Sanal Yazıcı',
       failureDetection: 'Başarısızlık Algılama',
       users: 'Kimlik Doğrulama',
       backup: 'Yedekleme',
@@ -3516,7 +3514,6 @@ export default {
     collectItem12: 'Docker ortam ayrıntıları',
     bundleGenerating: 'Paket oluşturuluyor...',
     bundleStepConnection: 'Yazıcı bağlantı kontrolleri çalıştırılıyor',
-    bundleStepVirtualPrinters: 'Sanal yazıcı kurulum kontrolleri çalıştırılıyor',
     bundleStepLogScan: 'Son günlüklerde bilinen sorunlar taranıyor',
     bundleStepBuild: 'Destek paketi ZIP oluşturuluyor',
   },
@@ -4683,7 +4680,6 @@ export default {
     restoreSuccess: 'Yedek başarıyla geri yüklendi',
     backupFailed: 'Yedekleme başarısız',
     restoreFailed: 'Geri yükleme başarısız',
-    restoreNote: 'Geri yükleme sırasında Sanal Yazıcı durdurulacak',
 
     // GitHub Yedekleme
     githubBackup: 'Git Yedekleme',
@@ -4799,8 +4795,6 @@ export default {
     matchFilamentsBy: 'ad + tür + markaya göre eşleşti',
     matchArchives: 'Arşivler',
     matchArchivesBy: 'içerik hash\'ine göre eşleşti (her zaman atlanır)',
-    matchPendingUploads: 'Bekleyen Yüklemeler',
-    matchPendingUploadsBy: 'dosya adına göre eşleşti',
     matchSettingsTemplates: 'Ayarlar ve Şablonlar',
     matchSettingsTemplatesBy: 'her zaman üzerine yazılır',
     replaceExisting: 'Mevcut veriyi değiştir',
@@ -4856,7 +4850,6 @@ export default {
       maintenance_types: 'Bakım Türleri',
       archives: 'Arşivler',
       projects: 'Projeler',
-      pending_uploads: 'Bekleyen Yüklemeler',
       external_links: 'Harici Bağlantılar',
       api_keys: 'API Anahtarları',
     },
@@ -5032,160 +5025,6 @@ export default {
       noDelete: 'K-profillerini silme izniniz yok',
       noExport: 'Profilleri dışa aktarma izniniz yok',
       noImport: 'Profilleri içe aktarma izniniz yok',
-    },
-  },
-
-  // Sanal Yazıcı
-  virtualPrinter: {
-    title: 'Sanal Yazıcı',
-    running: 'Çalışıyor',
-    stopped: 'Durduruldu',
-    description: {
-      default: 'Bambu Studio ve OrcaSlicer\'da görünen bir sanal yazıcı etkinleştirin. Bu yazıcıya gönderilen dosyalar yazdırılmadan doğrudan arşivlenecek.',
-      proxy: 'Dilimleyici trafiğini gerçek bir yazıcıya ileten bir proxy etkinleştirin, böylece herhangi bir ağ üzerinden uzaktan baskı yapabilirsiniz.',
-    },
-    enable: {
-      title: 'Sanal Yazıcıyı Etkinleştir',
-      visibleInSlicer: 'Dilimleyici keşfinde "Grove Control" olarak görünür',
-      proxyingTo: '{{name}} cihazına proxy yapılıyor',
-      notActive: 'Aktif değil',
-    },
-    model: {
-      title: 'Yazıcı Modeli',
-      description: 'Öykünülecek yazıcı modelini seçin.',
-      restartWarning: 'Modeli değiştirmek sanal yazıcıyı yeniden başlatacak',
-    },
-    accessCode: {
-      title: 'Erişim Kodu',
-      isSet: 'Erişim kodu ayarlandı',
-      notSet: 'Erişim kodu ayarlanmadı - etkinleştirmek için gerekli',
-      placeholder: '8 karakterli kodu girin',
-      placeholderChange: 'Değiştirmek için yeni kodu girin',
-      hint: 'Tam olarak 8 karakter olmalı. Dilimleyiciler tarafından kimlik doğrulama için kullanılır.',
-      charCount: '({{count}}/8)',
-      inheritedFromTarget: 'Hedef yazıcıdan devralındı',
-      derivedFromTargetHint: 'Hedef yazıcının erişim kodunu kullanır. Köprü, dilimleyicinin kimlik doğrulamasını gerçek yazıcıya iletir, bu nedenle kodlar eşleşmelidir — değiştirmek için yazıcının ayarlarında erişim kodunu düzenleyin.',
-      reveal: 'Erişim kodunu göster',
-      hide: 'Erişim kodunu gizle',
-    },
-    targetPrinter: {
-      title: 'Hedef Yazıcı',
-      configured: 'Proxy hedefi yapılandırıldı',
-      notConfigured: 'Hedef yazıcı seçilmedi - proxy modu için gerekli',
-      placeholder: 'Bir yazıcı seçin...',
-      hint: 'Dilimleyici trafiğine proxy yapmak için yazıcıyı seçin. Yazıcı LAN modunda olmalıdır.',
-      noPrinters: 'Yapılandırılmış yazıcı yok. Proxy modunu kullanmak için önce bir yazıcı ekleyin.',
-    },
-    remoteInterface: {
-      title: 'Ağ Arayüzü Geçersiz Kılma',
-      configured: 'Arayüz geçersiz kılma aktif',
-      optional: 'İsteğe bağlı - otomatik algılanan IP yanlışsa kullanın (örn. birden fazla NIC, Docker, VPN)',
-      placeholder: 'Otomatik algıla (varsayılan)...',
-      hint: 'SSDP üzerinden tanıtılan ve TLS sertifikasında kullanılan IP adresini geçersiz kıl. Grove Control birden fazla ağ arayüzüne sahip olduğunda kullanışlıdır.',
-    },
-    mode: {
-      title: 'Mod',
-      archive: 'Arşiv',
-      archiveDesc: 'Dosyaları hemen arşivle',
-      review: 'İnceleme',
-      reviewDesc: 'Arşivlemeden önce incele',
-      queue: 'Kuyruk',
-      queueDesc: 'Arşivle ve kuyruğa ekle',
-      proxy: 'Proxy',
-      proxyDesc: 'Gerçek yazıcıya ilet',
-    },
-    autoDispatch: {
-      title: 'Otomatik sevk',
-      description: 'Kuyruğa eklendiğinde baskıları otomatik olarak başlat. Kapalıyken, baskılar manuel sevki bekler.',
-    },
-    queueForceColorMatch: {
-      title: 'Renk ve malzemeyi eşleştir',
-      description: 'Yalnızca seçilen malzeme ve tam renk yüklü bir yazıcıya gönderir. Varsayılan olarak etkindir; aynı malzemedeki en yakın renge izin vermek için devre dışı bırakın.',
-    },
-    gcodeInjection: {
-      title: 'G-code enjeksiyonu',
-      description: "Ayarlar'da model bazında yapılandırılan G-code parçacıklarını bu VP'nin işlerine uygular. Varsayılan olarak kapalı.",
-    },
-    tailscaleDisabled: {
-      title: 'Tailscale entegrasyonu',
-      description: "Bu VP'yi Tailscale üzerinden açıkta olarak işaretlemek için etkinleştirin. Dilimleyiciye hangi IP'yi yapıştıracağınızı bilmeniz için ana bilgisayarın Tailscale adresini gösterir. CA içe aktarma adımı değişmedi — bu anahtarın sertifikalar üzerinde etkisi yoktur.",
-    },
-    setupRequired: {
-      title: 'Kurulum Gerekli',
-      description: 'Sanal yazıcı özelliği çalışmadan önce ek sistem yapılandırması gerektirir. Bu, port yönlendirme, güvenlik duvarı kuralları ve platforma özgü ayarları içerir.',
-      readGuide: 'Etkinleştirmeden önce kurulum kılavuzunu okuyun',
-    },
-    archiveNameSource: {
-      title: 'Arşiv ad kaynağı',
-      description: 'Dosyalar sanal yazıcı aracılığıyla geldiğinde yeni arşivlerin nasıl adlandırılacağını seçin. "Meta veri" 3MF\'den dilimleyici-gömülü başlığı kullanır (varsayılan). "Dosya adı" Bambu Studio\'nun FTP üzerinden gönderdiği dosya adını kullanır. Not: Bambu Studio, 3MF\'de bir Başlık alanı varsa "yazıcıya gönder" iletişim kutusunda yazdığınız adı bu alanla geçersiz kılar, bu nedenle her iki mod da genellikle aynı dizeyi üretir.',
-      metadata: 'Meta veri',
-      filename: 'Dosya adı',
-    },
-    caCert: {
-      title: 'Dilimleyici sertifikası',
-      description: "Sanal yazıcılar Grove Control CA tarafından imzalanmış bir TLS sertifikası kullanır. Bağlantıyı kabul etmesi için bu CA sertifikasını dilimleyicinizin güven deposuna bir kez içe aktarın — komut satırından kopyalamaya gerek yok.",
-      copy: 'Kopyala',
-      copied: 'Kopyalandı',
-      download: 'İndir',
-      fingerprint: 'SHA-256',
-    },
-    howItWorks: {
-      title: 'Nasıl çalışır',
-      step1: "Aynı LAN'da, sanal yazıcılar dilimleyicinizde (Bambu Studio / OrcaSlicer) keşif yoluyla otomatik olarak görünür. Diğer ağlardan, IP adresi ve erişim koduyla manuel olarak ekleyin.",
-      step2: '3MF dosyalarını Grove Control\'ye yüklemek için Arşiv, İnceleme ve Kuyruk modlarında dilimleyicinizdeki "Gönder" düğmesini kullanın. Dilimleyici "Baskı başarılı" gösterecek — dosya saklanır, yazdırılmaz.',
-      step3: 'Proxy modunda, sanal yazıcı tüm trafiği gerçek bir yazıcıya iletir — baskılar doğrudan bağlıymış gibi hemen başlar.',
-    },
-    status: {
-      title: 'Durum Ayrıntıları',
-      printerName: 'Yazıcı Adı',
-      model: 'Model',
-      serialNumber: 'Seri Numarası',
-      mode: 'Mod',
-      pendingFiles: 'Bekleyen Dosyalar',
-      targetPrinter: 'Hedef Yazıcı',
-      ftpPort: 'FTP Portu',
-      mqttPort: 'MQTT Portu',
-      ftpConnections: 'FTP Bağlantıları',
-      mqttConnections: 'MQTT Bağlantıları',
-    },
-    toast: {
-      updated: 'Sanal yazıcı ayarları güncellendi',
-      failedToUpdate: 'Ayarlar güncellenemedi',
-      copyFailed: 'Kopyalama başarısız — metni manuel olarak seçmeyi deneyin',
-      accessCodeRequired: 'Lütfen önce bir erişim kodu ayarlayın',
-      targetPrinterRequired: 'Lütfen önce bir hedef yazıcı seçin',
-      bindIpRequired: 'Lütfen önce bir bind IP\'si ayarlayın',
-      accessCodeEmpty: 'Erişim kodu boş olamaz',
-      accessCodeLength: 'Erişim kodu tam olarak 8 karakter olmalı',
-      targetCodeChangedRebind: 'Erişim kodu artık yeni hedef yazıcıyla eşleşiyor. Yeni kodu almak için bu cihazı dilimleyicinizde yeniden ekleyin.',
-      created: 'Sanal yazıcı oluşturuldu',
-      failedToCreate: 'Sanal yazıcı oluşturulamadı',
-      deleted: 'Sanal yazıcı silindi',
-      failedToDelete: 'Sanal yazıcı silinemedi',
-    },
-    list: {
-      title: 'Sanal Yazıcılar',
-      add: 'Ekle',
-      addFirst: 'Sanal Yazıcı Ekle',
-      empty: 'Yapılandırılmış sanal yazıcı yok. Başlamak için bir tane ekleyin.',
-    },
-    bindIp: {
-      title: 'Bind Arayüzü',
-      placeholder: 'Arayüz seç...',
-      hint: 'Bu sanal yazıcının bağlanacağı ağ arayüzü. Yazıcı başına benzersiz olmalıdır.',
-    },
-    proxy: {
-      accessCodeHint: 'Proxy modunda, dilimleyicide hedef yazıcınızın erişim kodunu kullanın. Bağlantı şeffaf olarak gerçek yazıcıya iletilir.',
-    },
-    addDialog: {
-      title: 'Sanal Yazıcı Ekle',
-      name: 'Ad',
-      hint: 'Oluşturduktan sonra erişim kodunu, hedef yazıcıyı ve diğer ayarları yapılandırabilirsiniz.',
-      create: 'Oluştur',
-    },
-    deleteConfirm: {
-      title: 'Sanal Yazıcıyı Sil',
-      message: '"{{name}}" silmek istediğinizden emin misiniz? Bu, bu yazıcı için tüm servisleri durduracak.',
     },
   },
 
@@ -5869,7 +5708,6 @@ export default {
       notificationProviders: 'Bildirim Sağlayıcıları',
       filaments: 'Filamentler',
       archives: 'Arşivler',
-      pendingUploads: 'Bekleyen Yüklemeler',
       settingsTemplates: 'Ayarlar ve Şablonlar',
     },
     matchingInfo: {
@@ -5878,7 +5716,6 @@ export default {
       notificationProviders: 'ada göre eşleşti',
       filaments: 'ad + tür + markaya göre eşleşti',
       archives: 'içerik hash\'ine göre eşleşti',
-      pendingUploads: 'dosya adına göre eşleşti',
       settingsTemplates: 'her zaman üzerine yazılır',
     },
     replaceExisting: 'Mevcut veriyi değiştir',
@@ -5917,7 +5754,6 @@ export default {
       maintenance: 'Özel bakım programları',
       archives: 'Tüm baskı verileri + dosyalar (3MF, küçük resimler, fotoğraflar)',
       projects: 'Projeler, BOM öğeleri ve ekler',
-      pendingUploads: 'İnceleme bekleyen sanal yazıcı yüklemeleri',
       apiKeys: 'Webhook API anahtarları (içe aktarımda yeni anahtarlar oluşturulur)',
     },
     requiresPrinters: 'Yazıcıların seçili olması gerekir',
@@ -5927,23 +5763,6 @@ export default {
     includeAccessCodesDescription: 'Başka bir makineye aktarmak için',
     includeAccessCodesWarning: 'Erişim kodları düz metin olarak dahil edilecek. Bu yedek dosyasını güvende tutun!',
     categoriesSelected: '{{selectedCount}} kategori seçildi',
-  },
-
-  // Bekleyen Yüklemeler Paneli
-  pendingUploads: {
-    placeholders: {
-      notes: 'Bu baskı hakkında notlar ekleyin...',
-    },
-    discardUpload: 'Yüklemeyi At',
-    archiveAllUploads: 'Tüm Yüklemeleri Arşivle',
-    discardAllUploads: 'Tüm Yüklemeleri At',
-    archive: 'Arşivle',
-    timeAgo: {
-      justNow: 'Az önce',
-      minutesAgo: '{{minutes}}dk önce',
-      hoursAgo: '{{hours}}sa önce',
-      daysAgo: '{{days}}g önce',
-    },
   },
 
   // API Tarayıcısı
@@ -6139,7 +5958,6 @@ export default {
     inDays: '{{count}}g sonra',
   },
 
-
   diagnostic: {
     modalTitle: 'Bağlantı tanılaması — {{name}}',
     running: 'Tanılama çalışıyor...',
@@ -6182,7 +6000,7 @@ export default {
       network_mode: {
         title: 'Docker ağ modu',
         pass: 'Ana bilgisayar ağ modunda çalışıyor.',
-        warn: 'Grove Control, Docker köprü ağı kullanılarak çalışıyor. Yazıcı keşfi ve Sanal Yazıcı, ana bilgisayar ağ modu gerektirir — konteyneri "network_mode: host" ile yeniden oluşturun.',
+        warn: 'Grove Control, Docker köprü ağı kullanılarak çalışıyor. Yazıcı keşfi ana bilgisayar ağ modu gerektirir — konteyneri "network_mode: host" ile yeniden oluşturun.',
         skip: 'Docker\'da çalışmıyor — uygulanamaz.',
       },
       subnet: {
@@ -6261,58 +6079,6 @@ export default {
     },
   },
 
-  vpDiagnostic: {
-    title: 'Kurulum kontrolü — {{name}}',
-    runButton: 'Kurulum kontrolünü çalıştır',
-    running: 'Kurulum kontrolü çalışıyor...',
-    runFailed: 'Kurulum kontrolü çalıştırılamadı: {{error}}',
-    retry: 'Tekrar çalıştır',
-    overall: {
-      ok: 'Tüm kontroller geçti — bu sanal yazıcı doğru şekilde kurulmuş.',
-      warnings: 'Sanal yazıcı çalışmalı, ancak bazı şeyler dikkat gerektiriyor.',
-      problems: 'Dilimleyicinin bu sanal yazıcıyı neden göremediğini veya kullanamadığını açıklayan sorunlar bulundu.',
-    },
-    check: {
-      enabled: {
-        title: 'Sanal yazıcı etkin',
-        fail: 'Bu sanal yazıcı kapatılmış. Keşfedilebilir hale getirmek için açın.',
-      },
-      running: {
-        title: 'Servisler çalışıyor',
-        fail: 'Sanal yazıcı etkin ancak servisleri çalışmıyor. Grove Control günlüğünü kontrol edin — bir bind IP çakışması veya bir izin hatası genellikle onları durdurur.',
-      },
-      bind_interface: {
-        title: 'Bind ağ arayüzü',
-        fail: 'Bind arayüzü ayarlanmamış veya artık bu ana bilgisayarda mevcut değil. Bind Arayüzü açılır menüsünde mevcut bir arayüz seçin.',
-      },
-      access_code: {
-        title: 'Erişim kodu ayarlandı',
-        fail: 'Erişim kodu ayarlanmamış. Dilimleyiciye burada ayarladığınız aynı 8 karakterli erişim kodunun verilmesi gerekir.',
-      },
-      target_printer: {
-        title: 'Hedef yazıcı',
-        fail: 'Hedef yazıcı seçilmemiş. Proxy modu iletmek için gerçek bir yazıcıya ihtiyaç duyar.',
-        warn: 'Hedef yazıcı şu anda çevrimdışı — yeniden bağlandığında proxy devam edecek.',
-      },
-      port_ftps: {
-        title: 'Dosya yükleme servisi (port {{port}})',
-        fail: 'Bind IP\'sinin {{port}} portunda hiçbir şey dinlemiyor, bu nedenle dilimleyici dosya yükleyemez. Bu arayüzde bir port çakışması genellikle nedendir.',
-      },
-      port_mqtt: {
-        title: 'Kontrol servisi (port {{port}})',
-        fail: 'Bind IP\'sinin {{port}} portunda hiçbir şey dinlemiyor, bu nedenle dilimleyici bağlanamaz veya durum gösteremez.',
-      },
-      port_bind: {
-        title: 'Keşif servisi (port {{port}})',
-        fail: 'Bind IP\'sinin {{port}} portunda hiçbir şey dinlemiyor, bu nedenle dilimleyicinin keşif el sıkışması başarısız oluyor.',
-      },
-      certificate: {
-        title: 'TLS sertifikası',
-        pass: 'Sertifika hazır. Grove Control CA sertifikasının (yukarıda) dilimleyicinizin güven deposuna içe aktarıldığından emin olun.',
-        fail: 'Bu sanal yazıcı için TLS sertifikası eksik. Grove Control veri dizininin yazılabilir olduğunu kontrol edin.',
-      },
-    },
-  },
   failureDetection: {
     title: 'AI Başarısızlık Algılama',
     description: 'Baskıları kendi barındırılan bir Obico ML API ile izle ve algılanan başarısızlıklara otomatik olarak yanıt ver.',

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Download, X, Settings, Bell, FileText, Plug, Printer, Palette, Wrench, Archive, Key, AlertTriangle, Link, FolderKanban, Upload, Camera } from 'lucide-react';
+import { Download, X, Settings, Bell, FileText, Plug, Printer, Palette, Wrench, Archive, Key, AlertTriangle, Link, FolderKanban, Camera } from 'lucide-react';
 import { Spinner } from './Spinner';
 import { useTranslation } from 'react-i18next';
 import { Card, CardContent } from './Card';
@@ -105,14 +105,6 @@ const BACKUP_CATEGORIES: BackupCategory[] = [
     icon: <FolderKanban className="w-4 h-4" />,
     default: false,
     description: 'Projects, BOM items, and attachments',
-  },
-  {
-    id: 'pending_uploads',
-    labelKey: 'backup.categories.pendingUploads',
-    defaultLabel: 'Pending Uploads',
-    icon: <Upload className="w-4 h-4" />,
-    default: false,
-    description: 'Virtual printer uploads awaiting review',
   },
   {
     id: 'api_keys',

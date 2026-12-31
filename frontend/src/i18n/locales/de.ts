@@ -1750,7 +1750,6 @@ export default {
       filament: 'Filament',
       network: 'Netzwerk',
       apiKeys: 'API-Schlüssel',
-      virtualPrinter: 'Virtueller Drucker',
       failureDetection: 'Fehlererkennung',
       users: 'Authentifizierung',
       backup: 'Sicherung',
@@ -3521,7 +3520,6 @@ export default {
     collectItem12: 'Docker-Umgebungsdetails',
     bundleGenerating: 'Bundle wird erstellt...',
     bundleStepConnection: 'Drucker-Verbindungsprüfungen werden ausgeführt',
-    bundleStepVirtualPrinters: 'Setup-Prüfungen für virtuelle Drucker werden ausgeführt',
     bundleStepLogScan: 'Aktuelle Protokolle werden auf bekannte Probleme überprüft',
     bundleStepBuild: 'Support-Bundle-ZIP wird erstellt',
   },
@@ -4706,7 +4704,6 @@ export default {
     restoreSuccess: 'Sicherung erfolgreich wiederhergestellt',
     backupFailed: 'Sicherung fehlgeschlagen',
     restoreFailed: 'Wiederherstellung fehlgeschlagen',
-    restoreNote: 'Virtueller Drucker wird während der Wiederherstellung gestoppt',
 
     // GitHub Backup
     githubBackup: 'Git-Backup',
@@ -4824,8 +4821,6 @@ export default {
     matchFilamentsBy: 'abgeglichen nach Name + Typ + Marke',
     matchArchives: 'Archive',
     matchArchivesBy: 'abgeglichen nach Inhaltshash (immer übersprungen)',
-    matchPendingUploads: 'Ausstehende Uploads',
-    matchPendingUploadsBy: 'abgeglichen nach Dateiname',
     matchSettingsTemplates: 'Einstellungen & Vorlagen',
     matchSettingsTemplatesBy: 'immer überschrieben',
     replaceExisting: 'Vorhandene Daten ersetzen',
@@ -4882,7 +4877,6 @@ export default {
       maintenance_types: 'Wartungstypen',
       archives: 'Archive',
       projects: 'Projekte',
-      pending_uploads: 'Ausstehende Uploads',
       external_links: 'Externe Links',
       api_keys: 'API-Schlüssel',
     },
@@ -5068,160 +5062,6 @@ export default {
       noDelete: 'Sie haben keine Berechtigung, K-Profile zu löschen',
       noExport: 'Sie haben keine Berechtigung, Profile zu exportieren',
       noImport: 'Sie haben keine Berechtigung, Profile zu importieren',
-    },
-  },
-
-  // Virtual Printer
-  virtualPrinter: {
-    title: 'Virtueller Drucker',
-    running: 'Läuft',
-    stopped: 'Gestoppt',
-    description: {
-      default: 'Aktiviere einen virtuellen Drucker, der in Bambu Studio und OrcaSlicer erscheint. Dateien, die an diesen Drucker gesendet werden, werden direkt archiviert ohne zu drucken.',
-      proxy: 'Aktiviere einen Proxy, der Slicer-Datenverkehr an einen echten Drucker weiterleitet, um Ferndruck über jedes Netzwerk zu ermöglichen.',
-    },
-    enable: {
-      title: 'Virtuellen Drucker aktivieren',
-      visibleInSlicer: 'Sichtbar als "Grove Control" in der Slicer-Erkennung',
-      proxyingTo: 'Proxy zu {{name}}',
-      notActive: 'Nicht aktiv',
-    },
-    model: {
-      title: 'Druckermodell',
-      description: 'Wähle welches Druckermodell emuliert werden soll.',
-      restartWarning: 'Das Ändern des Modells startet den virtuellen Drucker neu',
-    },
-    accessCode: {
-      title: 'Zugangscode',
-      isSet: 'Zugangscode ist gesetzt',
-      notSet: 'Kein Zugangscode gesetzt - erforderlich zum Aktivieren',
-      placeholder: '8-Zeichen-Code eingeben',
-      placeholderChange: 'Neuen Code eingeben zum Ändern',
-      hint: 'Muss genau 8 Zeichen lang sein. Wird von Slicern zur Authentifizierung verwendet.',
-      charCount: '({{count}}/8)',
-      inheritedFromTarget: 'Vom Zieldrucker übernommen',
-      derivedFromTargetHint: 'Verwendet den Zugangscode des Zieldruckers. Die Brücke leitet die Slicer-Authentifizierung an den echten Drucker weiter, daher müssen die Codes übereinstimmen — den Druckercode in dessen Einstellungen ändern.',
-      reveal: 'Zugangscode anzeigen',
-      hide: 'Zugangscode verbergen',
-    },
-    targetPrinter: {
-      title: 'Zieldrucker',
-      configured: 'Proxy-Ziel konfiguriert',
-      notConfigured: 'Kein Zieldrucker ausgewählt - erforderlich für Proxy-Modus',
-      placeholder: 'Drucker auswählen...',
-      hint: 'Wähle den Drucker aus, an den der Slicer-Datenverkehr weitergeleitet werden soll. Der Drucker muss im LAN-Modus sein.',
-      noPrinters: 'Keine Drucker konfiguriert. Füge zuerst einen Drucker hinzu, um den Proxy-Modus zu verwenden.',
-    },
-    remoteInterface: {
-      title: 'Netzwerkschnittstelle überschreiben',
-      configured: 'Schnittstellenüberschreibung aktiv',
-      optional: 'Optional - verwenden wenn die automatisch erkannte IP falsch ist (z.B. mehrere NICs, Docker, VPN)',
-      placeholder: 'Automatisch erkennen (Standard)...',
-      hint: 'Überschreibt die per SSDP beworbene und im TLS-Zertifikat verwendete IP-Adresse. Nützlich wenn Grove Control mehrere Netzwerkschnittstellen hat.',
-    },
-    mode: {
-      title: 'Modus',
-      archive: 'Archivieren',
-      archiveDesc: 'Dateien sofort archivieren',
-      review: 'Überprüfen',
-      reviewDesc: 'Vor dem Archivieren überprüfen',
-      queue: 'Warteschlange',
-      queueDesc: 'Archivieren und zur Warteschlange hinzufügen',
-      proxy: 'Proxy',
-      proxyDesc: 'An echten Drucker weiterleiten',
-    },
-    autoDispatch: {
-      title: 'Automatisch starten',
-      description: 'Drucke automatisch starten, wenn sie zur Warteschlange hinzugefügt werden. Wenn deaktiviert, warten Drucke auf manuellen Start.',
-    },
-    queueForceColorMatch: {
-      title: 'Farbe und Material abgleichen',
-      description: 'Nur an Drucker senden, auf denen das ausgewählte Material und die exakte Farbe geladen sind. Standardmäßig aktiviert; deaktivieren, um die ähnlichste Farbe desselben Materials zuzulassen.',
-    },
-    gcodeInjection: {
-      title: 'G-code-Injektion',
-      description: 'Wendet die in den Einstellungen pro Modell konfigurierten G-code-Snippets auf Jobs dieses VP an. Standardmäßig aus.',
-    },
-    tailscaleDisabled: {
-      title: 'Tailscale-Integration',
-      description: 'Aktivieren, um diesen VP als per Tailscale erreichbar zu markieren. Zeigt die Tailscale-Adresse des Hosts an, damit du weißt, welche IP du im Slicer eintragen musst. Der CA-Import bleibt unverändert — diese Option hat keinen Einfluss auf Zertifikate.',
-    },
-    setupRequired: {
-      title: 'Einrichtung erforderlich',
-      description: 'Die virtuelle Druckerfunktion erfordert zusätzliche Systemkonfiguration, bevor sie funktioniert. Dies beinhaltet Portweiterleitung, Firewall-Regeln und plattformspezifische Einstellungen.',
-      readGuide: 'Lese die Einrichtungsanleitung vor dem Aktivieren',
-    },
-    archiveNameSource: {
-      title: 'Quelle des Archivnamens',
-      description: 'Lege fest, wie neue Archive benannt werden, wenn Dateien über den virtuellen Drucker eintreffen. "Metadaten" verwendet den im 3MF eingebetteten Titel des Slicers (Standard). "Dateiname" nutzt den Dateinamen, den Bambu Studio per FTP gesendet hat. Hinweis: Bambu Studio überschreibt den im Dialog "Zum Drucker senden" eingegebenen Namen mit dem Titelfeld der 3MF, sofern eines vorhanden ist — beide Modi liefern daher oft denselben Wert.',
-      metadata: 'Metadaten',
-      filename: 'Dateiname',
-    },
-    caCert: {
-      title: 'Slicer-Zertifikat',
-      description: 'Virtuelle Drucker verwenden ein TLS-Zertifikat, das von der Grove Control-CA signiert ist. Importieren Sie dieses CA-Zertifikat einmalig in den Vertrauensspeicher Ihres Slicers, damit er die Verbindung akzeptiert — kein Abrufen über die Kommandozeile mehr nötig.',
-      copy: 'Kopieren',
-      copied: 'Kopiert',
-      download: 'Herunterladen',
-      fingerprint: 'SHA-256',
-    },
-    howItWorks: {
-      title: 'So funktioniert es',
-      step1: 'Im selben LAN erscheinen virtuelle Drucker automatisch in deinem Slicer (Bambu Studio / OrcaSlicer). Aus anderen Netzwerken füge sie manuell per IP-Adresse und Zugangscode hinzu.',
-      step2: 'Im Archiv-, Überprüfungs- und Warteschlangen-Modus verwende die "Senden"-Funktion im Slicer, um 3MF-Dateien an Grove Control zu senden. Der Slicer zeigt "Druck erfolgreich" — die Datei wird gespeichert, nicht gedruckt.',
-      step3: 'Im Proxy-Modus leitet der virtuelle Drucker den gesamten Datenverkehr an einen echten Drucker weiter — Drucke starten sofort wie bei einer direkten Verbindung.',
-    },
-    status: {
-      title: 'Status-Details',
-      printerName: 'Druckername',
-      model: 'Modell',
-      serialNumber: 'Seriennummer',
-      mode: 'Modus',
-      pendingFiles: 'Ausstehende Dateien',
-      targetPrinter: 'Zieldrucker',
-      ftpPort: 'FTP-Port',
-      mqttPort: 'MQTT-Port',
-      ftpConnections: 'FTP-Verbindungen',
-      mqttConnections: 'MQTT-Verbindungen',
-    },
-    toast: {
-      updated: 'Virtuelle Druckereinstellungen aktualisiert',
-      failedToUpdate: 'Einstellungen konnten nicht aktualisiert werden',
-      copyFailed: 'Kopieren fehlgeschlagen — bitte Text manuell markieren',
-      accessCodeRequired: 'Bitte zuerst einen Zugangscode setzen',
-      targetPrinterRequired: 'Bitte zuerst einen Zieldrucker auswählen',
-      bindIpRequired: 'Bitte zuerst eine Bind-IP setzen',
-      accessCodeEmpty: 'Zugangscode darf nicht leer sein',
-      accessCodeLength: 'Zugangscode muss genau 8 Zeichen lang sein',
-      targetCodeChangedRebind: 'Zugangscode wurde an den neuen Zieldrucker angepasst. Bitte dieses Gerät im Slicer neu hinzufügen, damit der neue Code übernommen wird.',
-      created: 'Virtueller Drucker erstellt',
-      failedToCreate: 'Virtueller Drucker konnte nicht erstellt werden',
-      deleted: 'Virtueller Drucker gelöscht',
-      failedToDelete: 'Virtueller Drucker konnte nicht gelöscht werden',
-    },
-    list: {
-      title: 'Virtuelle Drucker',
-      add: 'Hinzufügen',
-      addFirst: 'Virtuellen Drucker hinzufügen',
-      empty: 'Keine virtuellen Drucker konfiguriert. Fügen Sie einen hinzu, um zu beginnen.',
-    },
-    bindIp: {
-      title: 'Bind-Interface',
-      placeholder: 'Interface auswählen...',
-      hint: 'Netzwerkinterface, an das dieser virtuelle Drucker gebunden wird. Muss pro Drucker eindeutig sein.',
-    },
-    proxy: {
-      accessCodeHint: 'Im Proxy-Modus den Zugangscode des Zieldruckers im Slicer verwenden. Die Verbindung wird transparent zum echten Drucker weitergeleitet.',
-    },
-    addDialog: {
-      title: 'Virtuellen Drucker hinzufügen',
-      name: 'Name',
-      hint: 'Sie können Zugangscode, Zieldrucker und andere Einstellungen nach dem Erstellen konfigurieren.',
-      create: 'Erstellen',
-    },
-    deleteConfirm: {
-      title: 'Virtuellen Drucker löschen',
-      message: 'Möchten Sie "{{name}}" wirklich löschen? Dies stoppt alle Dienste für diesen Drucker.',
     },
   },
 
@@ -5925,7 +5765,6 @@ export default {
       notificationProviders: 'Benachrichtigungsanbieter',
       filaments: 'Filamente',
       archives: 'Archive',
-      pendingUploads: 'Ausstehende Uploads',
       settingsTemplates: 'Einstellungen & Vorlagen',
     },
     matchingInfo: {
@@ -5934,7 +5773,6 @@ export default {
       notificationProviders: 'abgeglichen nach Name',
       filaments: 'abgeglichen nach Name + Typ + Marke',
       archives: 'abgeglichen nach Inhalts-Hash',
-      pendingUploads: 'abgeglichen nach Dateiname',
       settingsTemplates: 'immer überschrieben',
     },
     replaceExisting: 'Vorhandene Daten ersetzen',
@@ -5973,7 +5811,6 @@ export default {
       maintenance: 'Benutzerdefinierte Wartungspläne',
       archives: 'Alle Druckdaten + Dateien (3MF, Thumbnails, Fotos)',
       projects: 'Projekte, BOM-Elemente und Anhänge',
-      pendingUploads: 'Virtueller Drucker-Uploads zur Überprüfung',
       apiKeys: 'Webhook-API-Schlüssel (neue Schlüssel bei Import generiert)',
     },
     requiresPrinters: 'Drucker müssen ausgewählt sein',
@@ -5983,23 +5820,6 @@ export default {
     includeAccessCodesDescription: 'Für die Übertragung auf eine andere Maschine',
     includeAccessCodesWarning: 'Zugangscodes werden im Klartext eingeschlossen. Bewahren Sie diese Backup-Datei sicher auf!',
     categoriesSelected: '{{selectedCount}} Kategorien ausgewählt',
-  },
-
-  // Pending Uploads Panel
-  pendingUploads: {
-    placeholders: {
-      notes: 'Notizen zu diesem Druck hinzufügen...',
-    },
-    discardUpload: 'Upload verwerfen',
-    archiveAllUploads: 'Alle Uploads archivieren',
-    discardAllUploads: 'Alle Uploads verwerfen',
-    archive: 'Archivieren',
-    timeAgo: {
-      justNow: 'Gerade eben',
-      minutesAgo: 'vor {{minutes}}m',
-      hoursAgo: 'vor {{hours}}h',
-      daysAgo: 'vor {{days}}d',
-    },
   },
 
   // API Browser
@@ -6195,7 +6015,6 @@ export default {
     inDays: 'in {{count}}T',
   },
 
-
   diagnostic: {
     modalTitle: 'Verbindungsdiagnose — {{name}}',
     running: 'Diagnose läuft...',
@@ -6238,7 +6057,7 @@ export default {
       network_mode: {
         title: 'Docker-Netzwerkmodus',
         pass: 'Läuft im Host-Netzwerkmodus.',
-        warn: 'Grove Control läuft im Docker-Bridge-Netzwerkmodus. Die Druckererkennung und der virtuelle Drucker benötigen den Host-Netzwerkmodus — erstellen Sie den Container mit "network_mode: host" neu.',
+        warn: 'Grove Control läuft im Docker-Bridge-Netzwerkmodus. Die Druckererkennung benötigt den Host-Netzwerkmodus — erstellen Sie den Container mit "network_mode: host" neu.',
         skip: 'Läuft nicht in Docker — nicht zutreffend.',
       },
       subnet: {
@@ -6317,58 +6136,6 @@ export default {
     },
   },
 
-  vpDiagnostic: {
-    title: 'Einrichtungsprüfung — {{name}}',
-    runButton: 'Einrichtungsprüfung ausführen',
-    running: 'Einrichtungsprüfung läuft...',
-    runFailed: 'Einrichtungsprüfung konnte nicht ausgeführt werden: {{error}}',
-    retry: 'Erneut prüfen',
-    overall: {
-      ok: 'Alle Prüfungen bestanden — dieser virtuelle Drucker ist korrekt eingerichtet.',
-      warnings: 'Der virtuelle Drucker sollte funktionieren, aber einige Punkte brauchen Aufmerksamkeit.',
-      problems: 'Es wurden Probleme gefunden, die erklären, warum der Slicer diesen virtuellen Drucker nicht sehen oder nutzen kann.',
-    },
-    check: {
-      enabled: {
-        title: 'Virtueller Drucker aktiviert',
-        fail: 'Dieser virtuelle Drucker ist ausgeschaltet. Schalten Sie ihn ein, damit er erkennbar wird.',
-      },
-      running: {
-        title: 'Dienste laufen',
-        fail: 'Der virtuelle Drucker ist aktiviert, aber seine Dienste laufen nicht. Prüfen Sie das Grove Control-Protokoll — meist stoppt sie ein Bind-IP-Konflikt oder ein Berechtigungsfehler.',
-      },
-      bind_interface: {
-        title: 'Bind-Netzwerkschnittstelle',
-        fail: 'Die Bind-Schnittstelle ist nicht gesetzt oder existiert auf diesem Host nicht mehr. Wählen Sie im Dropdown "Bind-Schnittstelle" eine aktuelle Schnittstelle.',
-      },
-      access_code: {
-        title: 'Zugangscode gesetzt',
-        fail: 'Es ist kein Zugangscode gesetzt. Dem Slicer muss derselbe 8-stellige Zugangscode angegeben werden, den Sie hier festlegen.',
-      },
-      target_printer: {
-        title: 'Zieldrucker',
-        fail: 'Es ist kein Zieldrucker ausgewählt. Der Proxy-Modus benötigt einen echten Drucker zum Weiterleiten.',
-        warn: 'Der Zieldrucker ist gerade offline — die Weiterleitung wird fortgesetzt, sobald er sich wieder verbindet.',
-      },
-      port_ftps: {
-        title: 'Datei-Upload-Dienst (Port {{port}})',
-        fail: 'Auf Port {{port}} der Bind-IP lauscht nichts, daher kann der Slicer keine Dateien hochladen. Ursache ist meist ein Port-Konflikt auf dieser Schnittstelle.',
-      },
-      port_mqtt: {
-        title: 'Steuerungsdienst (Port {{port}})',
-        fail: 'Auf Port {{port}} der Bind-IP lauscht nichts, daher kann der Slicer sich nicht verbinden oder den Status anzeigen.',
-      },
-      port_bind: {
-        title: 'Erkennungsdienst (Port {{port}})',
-        fail: 'Auf Port {{port}} der Bind-IP lauscht nichts, daher schlägt der Erkennungs-Handshake des Slicers fehl.',
-      },
-      certificate: {
-        title: 'TLS-Zertifikat',
-        pass: 'Zertifikat bereit. Stellen Sie sicher, dass das Grove Control-CA-Zertifikat (oben) in den Vertrauensspeicher Ihres Slicers importiert ist.',
-        fail: 'Das TLS-Zertifikat für diesen virtuellen Drucker fehlt. Prüfen Sie, ob das Grove Control-Datenverzeichnis beschreibbar ist.',
-      },
-    },
-  },
   failureDetection: {
     title: 'KI-Fehlererkennung',
     description: 'Überwacht Drucke über eine selbst gehostete Obico-ML-API und reagiert automatisch auf erkannte Fehldrucke.',

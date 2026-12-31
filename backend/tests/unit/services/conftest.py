@@ -10,12 +10,16 @@ TLS server for every test (~67 TLS handshakes → ~9 per class).
 import os
 import shutil
 import socket
+from datetime import datetime, timedelta, timezone
 from unittest.mock import patch
 
 import pytest
+from cryptography import x509
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import rsa
+from cryptography.x509.oid import NameOID
 
 from backend.app.services.bambu_ftp import BambuFTPClient
-from backend.app.services.virtual_printer.certificate import CertificateService
 from backend.tests.unit.services.mock_ftp_server import MockBambuFTPServer
 
 BAMBU_DIRS = ("cache", "timelapse", "model", "data", "data/Metadata")
@@ -25,8 +29,29 @@ BAMBU_DIRS = ("cache", "timelapse", "model", "data", "data/Metadata")
 def ftp_certs(tmp_path_factory):
     """Generate self-signed TLS certificates once per test session."""
     cert_dir = tmp_path_factory.mktemp("ftp_certs")
-    svc = CertificateService(cert_dir, serial="TEST_FTP_SERVER")
-    cert_path, key_path = svc.generate_certificates()
+    key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "TEST_FTP_SERVER")])
+    now = datetime.now(timezone.utc)
+    cert = (
+        x509.CertificateBuilder()
+        .subject_name(name)
+        .issuer_name(name)
+        .public_key(key.public_key())
+        .serial_number(x509.random_serial_number())
+        .not_valid_before(now - timedelta(days=1))
+        .not_valid_after(now + timedelta(days=1))
+        .sign(key, hashes.SHA256())
+    )
+    cert_path = cert_dir / "server.crt"
+    key_path = cert_dir / "server.key"
+    cert_path.write_bytes(cert.public_bytes(serialization.Encoding.PEM))
+    key_path.write_bytes(
+        key.private_bytes(
+            serialization.Encoding.PEM,
+            serialization.PrivateFormat.PKCS8,
+            serialization.NoEncryption(),
+        )
+    )
     return str(cert_path), str(key_path)
 
 

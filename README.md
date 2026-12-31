@@ -37,7 +37,6 @@ Grove Control brings together printer monitoring, scheduling, automation, and pr
 - **Spool and filament tracking**: Track spool inventory, AMS assignments, filament usage, remaining weight, material profiles, costs, and low-stock alerts.
 - **Automation and smart power control**: Integrate smart plugs, automate printer power, track energy usage, manage drying workflows, and reduce manual intervention.
 - **Notifications and alerts**: Send print events, errors, queue updates, plate detection warnings, and completion alerts through services such as Discord, Telegram, WhatsApp, email, ntfy, Pushover, Home Assistant, and webhooks.
-- **Virtual printer and remote workflows**: Send jobs from Bambu Studio or OrcaSlicer into Grove Control using virtual printer modes for archiving, review, queueing, or proxy printing.
 - **Integrations and extensibility**: Supports MQTT, Home Assistant, Prometheus, Spoolman, webhooks, API keys, local profiles, cloud profile sync, and backup workflows.
 - **Optional authentication**: Add user accounts, permissions, activity tracking, API protection, SSO, 2FA, and per-user notification settings when needed.
 - **Maintenance and diagnostics**: Track maintenance intervals, view logs, generate support bundles, monitor firmware versions, and access diagnostic tools.
@@ -239,7 +238,7 @@ users, groups and permissions, settings, archives, library files, inventory,
 and print logs. It intentionally resets queues and other transient runtime,
 sensor, notification, and auth-session data.
 
-The reset tables are `print_queue`, active-print state, pending uploads,
+The reset tables are `print_queue`, active-print state,
 sensor and smart-plug snapshots, notification logs/digests, and ephemeral auth
 and rate-limit records. Durable configuration and history outside that list is
 copied when it exists in both applications.

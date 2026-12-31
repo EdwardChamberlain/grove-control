@@ -60,7 +60,6 @@ def _register_all_models():
         spool_usage_history,
         user,
         user_email_pref,
-        virtual_printer,
     )
 
 

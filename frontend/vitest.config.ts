@@ -31,10 +31,10 @@ export default defineConfig({
         ['lcov', { projectRoot: '..' }],
       ],
       thresholds: {
-        statements: 77,
-        branches: 71,
-        functions: 70,
-        lines: 78,
+        statements: 78,
+        branches: 72,
+        functions: 71,
+        lines: 79,
       },
       include: ['src/**/*.{ts,tsx}'],
       exclude: [

@@ -1,0 +1,150 @@
+"""One-off upgrade migration for the removed virtual printer (#512).
+
+Uploads that were still awaiting review are added to Archives, then the
+virtual printer's tables, settings and data folder are removed. An upload that
+cannot be archived keeps its row and file, and is retried at the next start.
+"""
+
+import logging
+import shutil
+import sqlite3
+from pathlib import Path
+
+from sqlalchemy import Column, Integer, MetaData, String, Table, Text, inspect, text
+from sqlalchemy.ext.asyncio import AsyncConnection, AsyncSession
+
+from backend.app.core.config import settings
+from backend.app.services.archive import ArchiveService
+
+logger = logging.getLogger(__name__)
+
+# Read while uploads are archived, so it is deleted only once none are left.
+_NAME_SOURCE_KEY = "virtual_printer_archive_name_source"
+
+
+# The parts of the removed table the migration reads, for a database that no longer has a model for it.
+_pending_uploads = Table(
+    "pending_uploads",
+    MetaData(),
+    Column("id", Integer, primary_key=True),
+    Column("filename", String(255)),
+    Column("file_path", String(500)),
+    Column("status", String(20)),
+    Column("tags", Text),
+    Column("notes", Text),
+    Column("project_id", Integer),
+)
+
+
+async def copy_pending_uploads(source: sqlite3.Connection, target: AsyncConnection) -> None:
+    """Carry pending uploads across a SQLite backup to PostgreSQL restore.
+
+    The import only copies tables that still have a model, so without this an older
+    backup's uploads would never reach ``remove_virtual_printer_data``.
+    """
+    if not source.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='pending_uploads'").fetchone():
+        return
+    cursor = source.execute("SELECT * FROM pending_uploads WHERE status = 'pending'")
+    names = [column[0] for column in cursor.description]
+    wanted = set(_pending_uploads.columns.keys())
+    rows = [{name: value for name, value in zip(names, row, strict=True) if name in wanted} for row in cursor]
+    await target.run_sync(_pending_uploads.create, checkfirst=True)
+    if rows:
+        await target.execute(_pending_uploads.insert(), rows)
+
+
+def _upload_path(stored_path: str) -> Path:
+    """Locate an upload, including after the data directory has moved (restore, new host)."""
+    path = Path(stored_path)
+    if path.is_file() or "virtual_printer" not in path.parts:
+        return path
+    start = len(path.parts) - 1 - path.parts[::-1].index("virtual_printer")
+    relative = Path(*path.parts[start:])
+    if ".." in relative.parts:
+        return path
+    return settings.base_dir / relative  # SEC-PATH-OK: relative starts at virtual_printer/ and has no ".."
+
+
+async def _archive_pending_uploads(db: AsyncSession) -> int:
+    """Archive every upload still awaiting review. Returns how many failed."""
+    name_source = (
+        await db.execute(text("SELECT value FROM settings WHERE key = :key"), {"key": _NAME_SOURCE_KEY})
+    ).scalar_one_or_none()
+    # SELECT * because installs predating a column simply do not have it.
+    rows = (await db.execute(text("SELECT * FROM pending_uploads WHERE status = 'pending'"))).mappings().all()
+
+    failed = 0
+    for row in [dict(row) for row in rows]:
+        source = _upload_path(row["file_path"])
+        if not source.is_file():
+            logger.warning("Pending upload %s has no file on disk; nothing to archive", row["filename"])
+        else:
+            try:
+                archive = await ArchiveService(db).archive_print(
+                    printer_id=None,
+                    source_file=source,
+                    print_data={"status": "archived"},
+                    project_id=row.get("project_id"),
+                    prefer_filename_for_name=name_source == "filename",
+                )
+                if archive is None:
+                    raise RuntimeError("the file could not be copied into the archive")
+                archive.tags = row.get("tags")
+                archive.notes = row.get("notes")
+                logger.info("Archived pending upload %s as archive %s", row["filename"], archive.id)
+            except Exception:
+                await db.rollback()
+                logger.error(
+                    "Could not archive pending upload %s; keeping it and retrying at the next start",
+                    row["filename"],
+                    exc_info=True,
+                )
+                failed += 1
+                continue
+        await db.execute(text("DELETE FROM pending_uploads WHERE id = :id"), {"id": row["id"]})
+        await db.commit()
+    return failed
+
+
+def _remove_data_folder() -> None:
+    folder = settings.base_dir / "virtual_printer"
+    if not folder.is_dir():
+        return
+    # Empty it first: the folder itself may be a Docker mount that cannot be removed.
+    for item in folder.iterdir():
+        if item.is_dir() and not item.is_symlink():
+            shutil.rmtree(item, ignore_errors=True)
+        else:
+            try:
+                item.unlink()
+            except OSError as e:
+                logger.warning("Could not delete %s: %s", item, e)
+    try:
+        folder.rmdir()
+    except OSError as e:
+        logger.warning("Could not delete %s: %s", folder, e)
+
+
+async def remove_virtual_printer_data(db: AsyncSession) -> None:
+    """Carry an existing install over. Does nothing once it has completed."""
+    connection = await db.connection()
+    tables = set(await connection.run_sync(lambda conn: inspect(conn).get_table_names()))
+    if not tables & {"virtual_printers", "pending_uploads"}:
+        return
+
+    failed = await _archive_pending_uploads(db) if "pending_uploads" in tables else 0
+
+    await db.execute(text("DROP TABLE IF EXISTS virtual_printers"))
+    await db.execute(
+        text("DELETE FROM settings WHERE key LIKE 'virtual!_printer!_%' ESCAPE '!' AND key != :keep"),
+        {"keep": _NAME_SOURCE_KEY},
+    )
+    if failed:
+        await db.commit()
+        return
+
+    await db.execute(text("DROP TABLE IF EXISTS pending_uploads"))
+    await db.execute(text("DELETE FROM settings WHERE key = :key"), {"key": _NAME_SOURCE_KEY})
+    await db.commit()
+    _remove_data_folder()
+    logger.info("Virtual printer data removed")

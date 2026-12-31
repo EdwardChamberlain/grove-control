@@ -45,7 +45,7 @@
 - exclude:
     id: py/stack-trace-exposure
 
-# Socket bind to 0.0.0.0 (4): Virtual printer SSDP/discovery
+# Socket bind to 0.0.0.0 (4): LAN SSDP/discovery
 # services must bind all interfaces for LAN discoverability.
 - exclude:
     id: py/bind-socket-all-network-interfaces

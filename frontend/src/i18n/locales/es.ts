@@ -1751,7 +1751,6 @@ export default {
       filament: 'Filamento',
       network: 'Red',
       apiKeys: 'Claves API',
-      virtualPrinter: 'Impresora virtual',
       failureDetection: 'Detección de fallos',
       users: 'Autenticación',
       backup: 'Copia de seguridad',
@@ -3523,7 +3522,6 @@ export default {
     collectItem12: 'Detalles del entorno de Docker',
     bundleGenerating: 'Generando paquete...',
     bundleStepConnection: 'Ejecutando comprobaciones de conectividad de impresoras',
-    bundleStepVirtualPrinters: 'Ejecutando comprobaciones de configuración de impresoras virtuales',
     bundleStepLogScan: 'Analizando los registros recientes en busca de problemas conocidos',
     bundleStepBuild: 'Creando el archivo ZIP del paquete de soporte',
   },
@@ -4713,7 +4711,6 @@ export default {
     restoreSuccess: 'Copia de seguridad restaurada correctamente',
     backupFailed: 'Error en la copia de seguridad',
     restoreFailed: 'Error en la restauración',
-    restoreNote: 'La impresora virtual se detendrá durante la restauración',
 
     // GitHub Backup
     githubBackup: 'Copia de seguridad en Git',
@@ -4831,8 +4828,6 @@ export default {
     matchFilamentsBy: 'coincidencia por nombre + tipo + marca',
     matchArchives: 'Archivos',
     matchArchivesBy: 'coincidencia por hash del contenido (siempre se omiten)',
-    matchPendingUploads: 'Subidas pendientes',
-    matchPendingUploadsBy: 'coincidencia por nombre de archivo',
     matchSettingsTemplates: 'Ajustes y plantillas',
     matchSettingsTemplatesBy: 'siempre se sobrescriben',
     replaceExisting: 'Reemplazar los datos existentes',
@@ -4889,7 +4884,6 @@ export default {
       maintenance_types: 'Tipos de mantenimiento',
       archives: 'Archivos',
       projects: 'Proyectos',
-      pending_uploads: 'Subidas pendientes',
       external_links: 'Enlaces externos',
       api_keys: 'Claves API',
     },
@@ -5076,160 +5070,6 @@ export default {
       noDelete: 'No tiene permiso para eliminar perfiles K',
       noExport: 'No tiene permiso para exportar perfiles',
       noImport: 'No tiene permiso para importar perfiles',
-    },
-  },
-
-  // Virtual Printer
-  virtualPrinter: {
-    title: 'Impresora virtual',
-    running: 'En ejecución',
-    stopped: 'Detenida',
-    description: {
-      default: 'Active una impresora virtual que aparece en Bambu Studio y OrcaSlicer. Los archivos enviados a esta impresora se archivarán directamente sin imprimir.',
-      proxy: 'Active un proxy que retransmite el tráfico del laminador a una impresora real, permitiendo la impresión remota a través de cualquier red.',
-    },
-    enable: {
-      title: 'Activar la impresora virtual',
-      visibleInSlicer: 'Visible como "Grove Control" en la detección del laminador',
-      proxyingTo: 'Haciendo de proxy hacia {{name}}',
-      notActive: 'No activa',
-    },
-    model: {
-      title: 'Modelo de impresora',
-      description: 'Seleccione qué modelo de impresora emular.',
-      restartWarning: 'Cambiar el modelo reiniciará la impresora virtual',
-    },
-    accessCode: {
-      title: 'Código de acceso',
-      isSet: 'El código de acceso está establecido',
-      notSet: 'No hay código de acceso establecido - necesario para activarla',
-      placeholder: 'Introduzca un código de 8 caracteres',
-      placeholderChange: 'Introduzca un nuevo código para cambiarlo',
-      hint: 'Debe tener exactamente 8 caracteres. Los laminadores lo usan para autenticarse.',
-      charCount: '({{count}}/8)',
-      inheritedFromTarget: 'Heredado de la impresora de destino',
-      derivedFromTargetHint: 'Usa el código de acceso de la impresora de destino. El puente reenvía la autenticación del laminador a la impresora real, por lo que los códigos deben coincidir — edita el código en los ajustes de la impresora para cambiarlo.',
-      reveal: 'Mostrar código de acceso',
-      hide: 'Ocultar código de acceso',
-    },
-    targetPrinter: {
-      title: 'Impresora de destino',
-      configured: 'Destino del proxy configurado',
-      notConfigured: 'No hay impresora de destino seleccionada - necesaria para el modo proxy',
-      placeholder: 'Seleccionar una impresora...',
-      hint: 'Seleccione la impresora a la que retransmitir el tráfico del laminador. La impresora debe estar en modo LAN.',
-      noPrinters: 'No hay impresoras configuradas. Añada primero una impresora para usar el modo proxy.',
-    },
-    remoteInterface: {
-      title: 'Anulación de la interfaz de red',
-      configured: 'Anulación de la interfaz activa',
-      optional: 'Opcional - úsela si la IP detectada automáticamente es incorrecta (p. ej. varias tarjetas de red, Docker, VPN)',
-      placeholder: 'Detección automática (predeterminada)...',
-      hint: 'Anula la dirección IP anunciada mediante SSDP y usada en el certificado TLS. Útil cuando Grove Control tiene varias interfaces de red.',
-    },
-    mode: {
-      title: 'Modo',
-      archive: 'Archivar',
-      archiveDesc: 'Archivar los archivos inmediatamente',
-      review: 'Revisar',
-      reviewDesc: 'Revisar antes de archivar',
-      queue: 'Encolar',
-      queueDesc: 'Archivar y añadir a la cola',
-      proxy: 'Proxy',
-      proxyDesc: 'Retransmitir a una impresora real',
-    },
-    autoDispatch: {
-      title: 'Envío automático',
-      description: 'Iniciar automáticamente las impresiones al añadirlas a la cola. Cuando está desactivado, las impresiones esperan al envío manual.',
-    },
-    queueForceColorMatch: {
-      title: 'Coincidir color y material',
-      description: 'Enviar solo a una impresora con el material seleccionado y el color exacto cargados. Activado de forma predeterminada; desactívelo para permitir el color más cercano del mismo material.',
-    },
-    gcodeInjection: {
-      title: 'Inyección de G-code',
-      description: 'Aplica los fragmentos de G-code configurados por modelo en Ajustes a los trabajos de esta IV. Desactivado de forma predeterminada.',
-    },
-    tailscaleDisabled: {
-      title: 'Integración con Tailscale',
-      description: 'Actívelo para marcar esta IV como expuesta a través de Tailscale. Muestra la dirección de Tailscale del host para que sepa qué IP pegar en el laminador. El paso de importación de la CA no cambia — este interruptor no tiene ningún efecto sobre los certificados.',
-    },
-    setupRequired: {
-      title: 'Configuración necesaria',
-      description: 'La función de impresora virtual requiere configuración adicional del sistema antes de funcionar. Esto incluye el reenvío de puertos, las reglas del cortafuegos y los ajustes específicos de la plataforma.',
-      readGuide: 'Lea la guía de configuración antes de activarla',
-    },
-    archiveNameSource: {
-      title: 'Origen del nombre del archivo',
-      description: 'Elija cómo se nombran los archivos nuevos cuando llegan a través de la impresora virtual. «Metadatos» usa el título incrustado por el laminador del 3MF (predeterminado). «Nombre de archivo» usa el nombre de archivo que Bambu Studio envió por FTP. Nota: Bambu Studio sobrescribe el nombre que escribe en el diálogo «enviar a la impresora» con el campo Título del 3MF cuando existe, por lo que ambos modos suelen producir la misma cadena.',
-      metadata: 'Metadatos',
-      filename: 'Nombre de archivo',
-    },
-    caCert: {
-      title: 'Certificado del laminador',
-      description: 'Las impresoras virtuales usan un certificado TLS firmado por la CA de Grove Control. Importe este certificado de CA en el almacén de confianza de su laminador una sola vez para que acepte la conexión — sin necesidad de copiarlo desde la línea de comandos.',
-      copy: 'Copiar',
-      copied: 'Copiado',
-      download: 'Descargar',
-      fingerprint: 'SHA-256',
-    },
-    howItWorks: {
-      title: 'Cómo funciona',
-      step1: 'En la misma LAN, las impresoras virtuales aparecen automáticamente en su laminador (Bambu Studio / OrcaSlicer) mediante detección. Desde otras redes, añádalas manualmente por dirección IP y código de acceso.',
-      step2: 'En los modos Archivar, Revisar y Encolar, use el botón «Enviar» de su laminador para subir archivos 3MF a Grove Control. El laminador mostrará «Impresión correcta» — el archivo se almacena, no se imprime.',
-      step3: 'En el modo Proxy, la impresora virtual retransmite todo el tráfico a una impresora real — las impresiones comienzan inmediatamente como si estuviera conectada directamente.',
-    },
-    status: {
-      title: 'Detalles del estado',
-      printerName: 'Nombre de la impresora',
-      model: 'Modelo',
-      serialNumber: 'Número de serie',
-      mode: 'Modo',
-      pendingFiles: 'Archivos pendientes',
-      targetPrinter: 'Impresora de destino',
-      ftpPort: 'Puerto FTP',
-      mqttPort: 'Puerto MQTT',
-      ftpConnections: 'Conexiones FTP',
-      mqttConnections: 'Conexiones MQTT',
-    },
-    toast: {
-      updated: 'Ajustes de la impresora virtual actualizados',
-      failedToUpdate: 'Error al actualizar los ajustes',
-      copyFailed: 'Error al copiar — pruebe a seleccionar el texto manualmente',
-      accessCodeRequired: 'Establezca primero un código de acceso',
-      targetPrinterRequired: 'Seleccione primero una impresora de destino',
-      bindIpRequired: 'Establezca primero una IP de enlace',
-      accessCodeEmpty: 'El código de acceso no puede estar vacío',
-      accessCodeLength: 'El código de acceso debe tener exactamente 8 caracteres',
-      targetCodeChangedRebind: 'El código de acceso ahora coincide con la nueva impresora de destino. Vuelve a añadir este dispositivo en tu laminador para usar el nuevo código.',
-      created: 'Impresora virtual creada',
-      failedToCreate: 'Error al crear la impresora virtual',
-      deleted: 'Impresora virtual eliminada',
-      failedToDelete: 'Error al eliminar la impresora virtual',
-    },
-    list: {
-      title: 'Impresoras virtuales',
-      add: 'Añadir',
-      addFirst: 'Añadir impresora virtual',
-      empty: 'No hay impresoras virtuales configuradas. Añada una para empezar.',
-    },
-    bindIp: {
-      title: 'Interfaz de enlace',
-      placeholder: 'Seleccionar interfaz...',
-      hint: 'Interfaz de red a la que se enlaza esta impresora virtual. Debe ser única por impresora.',
-    },
-    proxy: {
-      accessCodeHint: 'En el modo proxy, use el código de acceso de su impresora de destino en el laminador. La conexión se reenvía de forma transparente a la impresora real.',
-    },
-    addDialog: {
-      title: 'Añadir impresora virtual',
-      name: 'Nombre',
-      hint: 'Puede configurar el código de acceso, la impresora de destino y otros ajustes después de crearla.',
-      create: 'Crear',
-    },
-    deleteConfirm: {
-      title: 'Eliminar impresora virtual',
-      message: '¿Está seguro de que desea eliminar "{{name}}"? Esto detendrá todos los servicios de esta impresora.',
     },
   },
 
@@ -5933,7 +5773,6 @@ export default {
       notificationProviders: 'Proveedores de notificaciones',
       filaments: 'Filamentos',
       archives: 'Archivos',
-      pendingUploads: 'Subidas pendientes',
       settingsTemplates: 'Ajustes y plantillas',
     },
     matchingInfo: {
@@ -5942,7 +5781,6 @@ export default {
       notificationProviders: 'coincidencia por nombre',
       filaments: 'coincidencia por nombre + tipo + marca',
       archives: 'coincidencia por hash del contenido',
-      pendingUploads: 'coincidencia por nombre de archivo',
       settingsTemplates: 'siempre se sobrescriben',
     },
     replaceExisting: 'Reemplazar los datos existentes',
@@ -5981,7 +5819,6 @@ export default {
       maintenance: 'Programaciones de mantenimiento personalizadas',
       archives: 'Todos los datos de impresión + archivos (3MF, miniaturas, fotos)',
       projects: 'Proyectos, elementos de la lista de materiales y adjuntos',
-      pendingUploads: 'Subidas de la impresora virtual pendientes de revisión',
       apiKeys: 'Claves API de webhook (se generan claves nuevas al importar)',
     },
     requiresPrinters: 'Requiere que se seleccionen las impresoras',
@@ -5991,23 +5828,6 @@ export default {
     includeAccessCodesDescription: 'Para transferir a otra máquina',
     includeAccessCodesWarning: 'Los códigos de acceso se incluirán en texto plano. ¡Mantenga este archivo de copia de seguridad seguro!',
     categoriesSelected: '{{selectedCount}} categorías seleccionadas',
-  },
-
-  // Pending Uploads Panel
-  pendingUploads: {
-    placeholders: {
-      notes: 'Añada notas sobre esta impresión...',
-    },
-    discardUpload: 'Descartar subida',
-    archiveAllUploads: 'Archivar todas las subidas',
-    discardAllUploads: 'Descartar todas las subidas',
-    archive: 'Archivar',
-    timeAgo: {
-      justNow: 'Ahora mismo',
-      minutesAgo: 'hace {{minutes}} min',
-      hoursAgo: 'hace {{hours}} h',
-      daysAgo: 'hace {{days}} d',
-    },
   },
 
   // API Browser
@@ -6203,7 +6023,6 @@ export default {
     inDays: 'en {{count}} d',
   },
 
-
   diagnostic: {
     modalTitle: 'Diagnóstico de conexión — {{name}}',
     running: 'Ejecutando el diagnóstico...',
@@ -6246,7 +6065,7 @@ export default {
       network_mode: {
         title: 'Modo de red de Docker',
         pass: 'Ejecutándose en modo de red de host.',
-        warn: 'Grove Control se está ejecutando en red de tipo bridge de Docker. La detección de impresoras y la impresora virtual necesitan el modo de red de host — vuelva a crear el contenedor con "network_mode: host".',
+        warn: 'Grove Control se está ejecutando en red de tipo bridge de Docker. La detección de impresoras necesita el modo de red de host — vuelva a crear el contenedor con "network_mode: host".',
         skip: 'No se está ejecutando en Docker — no aplicable.',
       },
       subnet: {
@@ -6325,58 +6144,6 @@ export default {
     },
   },
 
-  vpDiagnostic: {
-    title: 'Comprobación de configuración — {{name}}',
-    runButton: 'Ejecutar comprobación de configuración',
-    running: 'Ejecutando comprobación de configuración...',
-    runFailed: 'No se pudo ejecutar la comprobación de configuración: {{error}}',
-    retry: 'Volver a comprobar',
-    overall: {
-      ok: 'Todas las comprobaciones se superaron — esta impresora virtual está configurada correctamente.',
-      warnings: 'La impresora virtual debería funcionar, pero algunas cosas requieren atención.',
-      problems: 'Se encontraron problemas que explican por qué el laminador no puede ver ni usar esta impresora virtual.',
-    },
-    check: {
-      enabled: {
-        title: 'Impresora virtual habilitada',
-        fail: 'Esta impresora virtual está apagada. Actívela para que sea detectable.',
-      },
-      running: {
-        title: 'Servicios en ejecución',
-        fail: 'La impresora virtual está habilitada pero sus servicios no se están ejecutando. Revise el registro de Grove Control — normalmente los detiene un conflicto de IP de enlace o un error de permisos.',
-      },
-      bind_interface: {
-        title: 'Interfaz de red de enlace',
-        fail: 'La interfaz de enlace no está configurada o ya no existe en este host. Elija una interfaz actual en el menú "Interfaz de enlace".',
-      },
-      access_code: {
-        title: 'Código de acceso configurado',
-        fail: 'No hay ningún código de acceso configurado. Al laminador se le debe dar el mismo código de acceso de 8 caracteres que configura aquí.',
-      },
-      target_printer: {
-        title: 'Impresora de destino',
-        fail: 'No hay ninguna impresora de destino seleccionada. El modo proxy necesita una impresora real a la que reenviar.',
-        warn: 'La impresora de destino está desconectada ahora mismo — el reenvío se reanudará cuando vuelva a conectarse.',
-      },
-      port_ftps: {
-        title: 'Servicio de subida de archivos (puerto {{port}})',
-        fail: 'No hay nada escuchando en el puerto {{port}} de la IP de enlace, por lo que el laminador no puede subir archivos. La causa habitual es un conflicto de puerto en esta interfaz.',
-      },
-      port_mqtt: {
-        title: 'Servicio de control (puerto {{port}})',
-        fail: 'No hay nada escuchando en el puerto {{port}} de la IP de enlace, por lo que el laminador no puede conectarse ni mostrar el estado.',
-      },
-      port_bind: {
-        title: 'Servicio de detección (puerto {{port}})',
-        fail: 'No hay nada escuchando en el puerto {{port}} de la IP de enlace, por lo que falla el protocolo de detección del laminador.',
-      },
-      certificate: {
-        title: 'Certificado TLS',
-        pass: 'Certificado listo. Asegúrese de que el certificado de CA de Grove Control (arriba) esté importado en el almacén de confianza de su laminador.',
-        fail: 'Falta el certificado TLS de esta impresora virtual. Compruebe que el directorio de datos de Grove Control tenga permisos de escritura.',
-      },
-    },
-  },
   failureDetection: {
     title: 'Detección de fallos por IA',
     description: 'Supervise las impresiones con una API de ML de Obico autoalojada y actúe automáticamente ante los fallos detectados.',

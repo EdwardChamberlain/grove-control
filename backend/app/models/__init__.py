@@ -18,7 +18,6 @@ from backend.app.models.notification import NotificationLog
 from backend.app.models.notification_template import NotificationTemplate
 from backend.app.models.oidc_provider import OIDCProvider, UserOIDCLink
 from backend.app.models.orca_base_cache import OrcaBaseProfile
-from backend.app.models.pending_upload import PendingUpload
 from backend.app.models.printer import Printer
 from backend.app.models.printer_ha_sensor import PrinterHASensor
 from backend.app.models.printer_sensor_history import PrinterSensorHistory
@@ -58,7 +57,6 @@ __all__ = [
     "PrinterSensorHistory",
     "PrinterHASensor",
     "AmsLabel",
-    "PendingUpload",
     "LibraryFolder",
     "LibraryFile",
     "FileVariantGroup",

@@ -352,8 +352,8 @@ export function computeBackupGroups(
   if (!amsUnits || amsUnits.length === 0) return [];
 
   // Defensive dedup: ``status.ams`` is expected to be unique by `ams.id`, but
-  // observed in the wild to occasionally contain duplicate entries (e.g. on
-  // VP-aggregated switch printers or during MQTT partial-update merges). A
+  // observed in the wild to occasionally contain duplicate entries (e.g.
+  // during MQTT partial-update merges). A
   // duplicate would surface as "AMS-A slot 1" rendered twice with different
   // materials, which is impossible physically and visually broken. First
   // occurrence per `ams.id` wins.

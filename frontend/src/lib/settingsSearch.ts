@@ -16,7 +16,6 @@ export type SettingsSearchTab =
   | 'filament'
   | 'network'
   | 'apikeys'
-  | 'virtual-printer'
   | 'users'
   | 'backup'
   | 'failure-detection';

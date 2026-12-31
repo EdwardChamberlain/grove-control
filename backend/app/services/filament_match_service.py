@@ -437,9 +437,7 @@ async def job_requirements(
     """Resolve the 3MF behind a queue item or candidate and parse the per-slot
     filament requirements out of it. ``None`` when there is no file to read, ``[]`` when the file
     declares no filament. Thin DB-resolver wrapper around
-    ``filament_requirements.extract_filament_requirements`` so the VP
-    queue-mode write path (#1188) can reuse the same parser at upload
-    time.
+    ``filament_requirements.extract_filament_requirements``.
 
     A caller that already holds the ``archive`` or ``library_file`` row passes it to skip the
     lookup (a soft-deleted library file is treated as missing, as in the lookup). The parse is

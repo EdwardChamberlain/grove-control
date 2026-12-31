@@ -1174,9 +1174,8 @@ class ArchiveService:
                 original row can be resumed instead of cancelled (#972).
             prefer_filename_for_name: When True, use the uploaded filename stem as the
                 archive's display name even if the 3MF embeds a `print_name` in its
-                metadata. Used by virtual-printer flows so users who rename a job in
-                BambuStudio's "send to printer" dialog see that name instead of the
-                creator-baked title (#1152).
+                metadata. Used when upgrading pending uploads from installs that had chosen
+                filename-based names (#512).
         """
         # Verify printer exists if specified
         if printer_id is not None:

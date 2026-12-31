@@ -631,10 +631,6 @@ async function mockApi(page: Page) {
       });
     } else if (pathname === '/api/v1/printers/developer-mode-warnings') {
       await route.fulfill({ json: [] });
-    } else if (pathname === '/api/v1/pending-uploads/count') {
-      await route.fulfill({ json: { count: 0 } });
-    } else if (pathname === '/api/v1/pending-uploads/') {
-      await route.fulfill({ json: [] });
     } else if (pathname === '/api/v1/printers/') {
       await route.fulfill({ json: printers });
     } else if (pathname === '/api/v1/printers/available-filaments') {

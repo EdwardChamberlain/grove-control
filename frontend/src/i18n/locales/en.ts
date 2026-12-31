@@ -1772,7 +1772,6 @@ export default {
       filament: 'Filament',
       network: 'Network',
       apiKeys: 'API Keys',
-      virtualPrinter: 'Virtual Printer',
       failureDetection: 'Failure Detection',
       users: 'Authentication',
       backup: 'Backup',
@@ -3545,7 +3544,6 @@ export default {
     collectItem12: 'Docker environment details',
     bundleGenerating: 'Generating bundle...',
     bundleStepConnection: 'Running printer connectivity checks',
-    bundleStepVirtualPrinters: 'Running virtual-printer setup checks',
     bundleStepLogScan: 'Scanning recent logs for known issues',
     bundleStepBuild: 'Building the support bundle ZIP',
   },
@@ -4739,7 +4737,6 @@ export default {
     restoreSuccess: 'Backup restored successfully',
     backupFailed: 'Backup failed',
     restoreFailed: 'Restore failed',
-    restoreNote: 'Virtual Printer will be stopped during restore',
 
     // GitHub Backup
     githubBackup: 'Git Backup',
@@ -4857,8 +4854,6 @@ export default {
     matchFilamentsBy: 'matched by name + type + brand',
     matchArchives: 'Archives',
     matchArchivesBy: 'matched by content hash (always skipped)',
-    matchPendingUploads: 'Pending Uploads',
-    matchPendingUploadsBy: 'matched by filename',
     matchSettingsTemplates: 'Settings & Templates',
     matchSettingsTemplatesBy: 'always overwritten',
     replaceExisting: 'Replace existing data',
@@ -4915,7 +4910,6 @@ export default {
       maintenance_types: 'Maintenance Types',
       archives: 'Archives',
       projects: 'Projects',
-      pending_uploads: 'Pending Uploads',
       external_links: 'External Links',
       api_keys: 'API Keys',
     },
@@ -5102,160 +5096,6 @@ export default {
       noDelete: 'You do not have permission to delete K-profiles',
       noExport: 'You do not have permission to export profiles',
       noImport: 'You do not have permission to import profiles',
-    },
-  },
-
-  // Virtual Printer
-  virtualPrinter: {
-    title: 'Virtual Printer',
-    running: 'Running',
-    stopped: 'Stopped',
-    description: {
-      default: 'Enable a virtual printer that appears in Bambu Studio and OrcaSlicer. Files sent to this printer will be archived directly without printing.',
-      proxy: 'Enable a proxy that relays slicer traffic to a real printer, allowing remote printing over any network.',
-    },
-    enable: {
-      title: 'Enable Virtual Printer',
-      visibleInSlicer: 'Visible as "Grove Control" in slicer discovery',
-      proxyingTo: 'Proxying to {{name}}',
-      notActive: 'Not active',
-    },
-    model: {
-      title: 'Printer Model',
-      description: 'Select which printer model to emulate.',
-      restartWarning: 'Changing the model will restart the virtual printer',
-    },
-    accessCode: {
-      title: 'Access Code',
-      isSet: 'Access code is set',
-      notSet: 'No access code set - required to enable',
-      placeholder: 'Enter 8-char code',
-      placeholderChange: 'Enter new code to change',
-      hint: 'Must be exactly 8 characters. Used by slicers to authenticate.',
-      charCount: '({{count}}/8)',
-      inheritedFromTarget: 'Inherited from target',
-      derivedFromTargetHint: 'Uses the target printer\'s access code. The bridge forwards slicer auth to the real printer, so the codes must match — edit the printer\'s access code to change this value.',
-      reveal: 'Show access code',
-      hide: 'Hide access code',
-    },
-    targetPrinter: {
-      title: 'Target Printer',
-      configured: 'Proxy target configured',
-      notConfigured: 'No target printer selected - required for proxy mode',
-      placeholder: 'Select a printer...',
-      hint: 'Select the printer to proxy slicer traffic to. The printer must be in LAN mode.',
-      noPrinters: 'No printers configured. Add a printer first to use proxy mode.',
-    },
-    remoteInterface: {
-      title: 'Network Interface Override',
-      configured: 'Interface override active',
-      optional: 'Optional - use if auto-detected IP is wrong (e.g. multiple NICs, Docker, VPN)',
-      placeholder: 'Auto-detect (default)...',
-      hint: 'Override the IP address advertised via SSDP and used in the TLS certificate. Useful when Grove Control has multiple network interfaces.',
-    },
-    mode: {
-      title: 'Mode',
-      archive: 'Archive',
-      archiveDesc: 'Archive files immediately',
-      review: 'Review',
-      reviewDesc: 'Review before archiving',
-      queue: 'Queue',
-      queueDesc: 'Archive and add to queue',
-      proxy: 'Proxy',
-      proxyDesc: 'Relay to real printer',
-    },
-    autoDispatch: {
-      title: 'Auto-dispatch',
-      description: 'Automatically start prints when added to queue. When off, prints wait for manual dispatch.',
-    },
-    queueForceColorMatch: {
-      title: 'Match Colour and Material',
-      description: 'Only dispatch to a printer with the selected material and exact colour loaded. Enabled by default; disable it to allow the closest colour within the same material.',
-    },
-    gcodeInjection: {
-      title: 'G-code injection',
-      description: 'Apply the per-model G-code snippets configured in Settings to jobs from this VP. Off by default.',
-    },
-    tailscaleDisabled: {
-      title: 'Tailscale integration',
-      description: 'Enable to mark this VP as exposed over Tailscale. Shows the host\'s Tailscale address so you know which IP to paste into the slicer. The CA-import step is unchanged — this toggle has no effect on certificates.',
-    },
-    setupRequired: {
-      title: 'Setup Required',
-      description: 'The virtual printer feature requires additional system configuration before it will work. This includes port forwarding, firewall rules, and platform-specific settings.',
-      readGuide: 'Read the setup guide before enabling',
-    },
-    archiveNameSource: {
-      title: 'Archive name source',
-      description: 'Choose how new archives are named when files arrive via the virtual printer. "Metadata" uses the slicer-embedded Title from the 3MF (default). "Filename" uses the filename Bambu Studio sent over FTP. Note: Bambu Studio overwrites the name you type in the "send to printer" dialog with the 3MF\'s Title field whenever one is present, so both modes often produce the same string.',
-      metadata: 'Metadata',
-      filename: 'Filename',
-    },
-    caCert: {
-      title: 'Slicer certificate',
-      description: 'Virtual printers use a TLS certificate signed by the Grove Control CA. Import this CA certificate into your slicer\'s trust store once so it accepts the connection — no need to copy it from the command line.',
-      copy: 'Copy',
-      copied: 'Copied',
-      download: 'Download',
-      fingerprint: 'SHA-256',
-    },
-    howItWorks: {
-      title: 'How it works',
-      step1: 'On the same LAN, virtual printers appear in your slicer (Bambu Studio / OrcaSlicer) automatically via discovery. From other networks, add them manually by IP address and access code.',
-      step2: 'In Archive, Review, and Queue modes, use the "Send" button in your slicer to upload 3MF files to Grove Control. The slicer will show "Print success" — the file is stored, not printed.',
-      step3: 'In Proxy mode, the virtual printer relays all traffic to a real printer — prints start immediately as if connected directly.',
-    },
-    status: {
-      title: 'Status Details',
-      printerName: 'Printer Name',
-      model: 'Model',
-      serialNumber: 'Serial Number',
-      mode: 'Mode',
-      pendingFiles: 'Pending Files',
-      targetPrinter: 'Target Printer',
-      ftpPort: 'FTP Port',
-      mqttPort: 'MQTT Port',
-      ftpConnections: 'FTP Connections',
-      mqttConnections: 'MQTT Connections',
-    },
-    toast: {
-      updated: 'Virtual printer settings updated',
-      failedToUpdate: 'Failed to update settings',
-      copyFailed: 'Failed to copy — try selecting the text manually',
-      accessCodeRequired: 'Please set an access code first',
-      targetPrinterRequired: 'Please select a target printer first',
-      bindIpRequired: 'Please set a bind IP first',
-      accessCodeEmpty: 'Access code cannot be empty',
-      accessCodeLength: 'Access code must be exactly 8 characters',
-      targetCodeChangedRebind: 'Access code now matches the new target printer. Re-add this device in your slicer to pick up the new code.',
-      created: 'Virtual printer created',
-      failedToCreate: 'Failed to create virtual printer',
-      deleted: 'Virtual printer deleted',
-      failedToDelete: 'Failed to delete virtual printer',
-    },
-    list: {
-      title: 'Virtual Printers',
-      add: 'Add',
-      addFirst: 'Add Virtual Printer',
-      empty: 'No virtual printers configured. Add one to get started.',
-    },
-    bindIp: {
-      title: 'Bind Interface',
-      placeholder: 'Select interface...',
-      hint: 'Network interface for this virtual printer to bind to. Must be unique per printer.',
-    },
-    proxy: {
-      accessCodeHint: 'In proxy mode, use your target printer\'s access code in the slicer. The connection is forwarded transparently to the real printer.',
-    },
-    addDialog: {
-      title: 'Add Virtual Printer',
-      name: 'Name',
-      hint: 'You can configure access code, target printer, and other settings after creating.',
-      create: 'Create',
-    },
-    deleteConfirm: {
-      title: 'Delete Virtual Printer',
-      message: 'Are you sure you want to delete "{{name}}"? This will stop all services for this printer.',
     },
   },
 
@@ -5959,7 +5799,6 @@ export default {
       notificationProviders: 'Notification Providers',
       filaments: 'Filaments',
       archives: 'Archives',
-      pendingUploads: 'Pending Uploads',
       settingsTemplates: 'Settings & Templates',
     },
     matchingInfo: {
@@ -5968,7 +5807,6 @@ export default {
       notificationProviders: 'matched by name',
       filaments: 'matched by name + type + brand',
       archives: 'matched by content hash',
-      pendingUploads: 'matched by filename',
       settingsTemplates: 'always overwritten',
     },
     replaceExisting: 'Replace existing data',
@@ -6007,7 +5845,6 @@ export default {
       maintenance: 'Custom maintenance schedules',
       archives: 'All print data + files (3MF, thumbnails, photos)',
       projects: 'Projects, BOM items, and attachments',
-      pendingUploads: 'Virtual printer uploads awaiting review',
       apiKeys: 'Webhook API keys (new keys generated on import)',
     },
     requiresPrinters: 'Requires Printers to be selected',
@@ -6017,23 +5854,6 @@ export default {
     includeAccessCodesDescription: 'For transferring to another machine',
     includeAccessCodesWarning: 'Access codes will be included in plain text. Keep this backup file secure!',
     categoriesSelected: '{{selectedCount}} categories selected',
-  },
-
-  // Pending Uploads Panel
-  pendingUploads: {
-    placeholders: {
-      notes: 'Add notes about this print...',
-    },
-    discardUpload: 'Discard Upload',
-    archiveAllUploads: 'Archive All Uploads',
-    discardAllUploads: 'Discard All Uploads',
-    archive: 'Archive',
-    timeAgo: {
-      justNow: 'Just now',
-      minutesAgo: '{{minutes}}m ago',
-      hoursAgo: '{{hours}}h ago',
-      daysAgo: '{{days}}d ago',
-    },
   },
 
   // API Browser
@@ -6229,7 +6049,6 @@ export default {
     inDays: 'in {{count}}d',
   },
 
-
   diagnostic: {
     modalTitle: 'Connection diagnostic — {{name}}',
     running: 'Running diagnostic...',
@@ -6272,7 +6091,7 @@ export default {
       network_mode: {
         title: 'Docker network mode',
         pass: 'Running in host network mode.',
-        warn: 'Grove Control is running in Docker bridge networking. Printer discovery and the Virtual Printer need host network mode — recreate the container with "network_mode: host".',
+        warn: 'Grove Control is running in Docker bridge networking. Printer discovery needs host network mode — recreate the container with "network_mode: host".',
         skip: 'Not running in Docker — not applicable.',
       },
       subnet: {
@@ -6351,58 +6170,6 @@ export default {
     },
   },
 
-  vpDiagnostic: {
-    title: 'Setup check — {{name}}',
-    runButton: 'Run setup check',
-    running: 'Running setup check...',
-    runFailed: 'Could not run the setup check: {{error}}',
-    retry: 'Run again',
-    overall: {
-      ok: 'All checks passed — this virtual printer is set up correctly.',
-      warnings: 'The virtual printer should work, but some things need attention.',
-      problems: 'Found problems that explain why the slicer can\'t see or use this virtual printer.',
-    },
-    check: {
-      enabled: {
-        title: 'Virtual printer enabled',
-        fail: 'This virtual printer is switched off. Toggle it on to make it discoverable.',
-      },
-      running: {
-        title: 'Services running',
-        fail: 'The virtual printer is enabled but its services are not running. Check the Grove Control log — a bind IP conflict or a permission error usually stops them.',
-      },
-      bind_interface: {
-        title: 'Bind network interface',
-        fail: 'The bind interface is not set, or no longer exists on this host. Pick a current interface in the Bind Interface dropdown.',
-      },
-      access_code: {
-        title: 'Access code set',
-        fail: 'No access code is set. The slicer must be given the same 8-character access code you set here.',
-      },
-      target_printer: {
-        title: 'Target printer',
-        fail: 'No target printer is selected. Proxy mode needs a real printer to forward to.',
-        warn: 'The target printer is offline right now — proxying will resume once it reconnects.',
-      },
-      port_ftps: {
-        title: 'File-upload service (port {{port}})',
-        fail: 'Nothing is listening on port {{port}} of the bind IP, so the slicer cannot upload files. A port conflict on this interface is the usual cause.',
-      },
-      port_mqtt: {
-        title: 'Control service (port {{port}})',
-        fail: 'Nothing is listening on port {{port}} of the bind IP, so the slicer cannot connect or show status.',
-      },
-      port_bind: {
-        title: 'Discovery service (port {{port}})',
-        fail: 'Nothing is listening on port {{port}} of the bind IP, so the slicer\'s discovery handshake fails.',
-      },
-      certificate: {
-        title: 'TLS certificate',
-        pass: 'Certificate ready. Make sure the Grove Control CA certificate (above) is imported into your slicer\'s trust store.',
-        fail: 'The TLS certificate for this virtual printer is missing. Check that the Grove Control data directory is writable.',
-      },
-    },
-  },
   failureDetection: {
     title: 'AI Failure Detection',
     description: 'Monitor prints with a self-hosted Obico ML API and act on detected failures automatically.',

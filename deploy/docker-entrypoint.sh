@@ -12,9 +12,7 @@
 #     cover the parent path but not subdirs created at runtime).
 #   - a bind-mount source path didn't exist on the host yet, so dockerd
 #     created it as root before the container started, leaving it
-#     unwritable by uid 1000 inside the container — see #1211 / #668
-#     for the virtual_printer bind-mount case the shipped compose
-#     template ships uncommented.
+#     unwritable by uid 1000 inside the container — see #1211 / #668.
 #
 # If the container is started with an explicit `user:` directive
 # (compose `user:` or `docker run --user`), the entrypoint runs as that
@@ -86,15 +84,5 @@ chown_if_needed() {
 chown_if_needed /app/data
 chown_if_needed /app/logs
 
-# Bind-mount-source path needs the same treatment when present. dockerd
-# creates missing bind-mount sources as root on the host before the
-# container starts; the chown here propagates through the bind mount to
-# the host-side directory and fixes the issue once and for all.
-if [ -d /app/data/virtual_printer ]; then
-    chown_if_needed /app/data/virtual_printer
-fi
-
-# Drop privileges and run the application. python's file capabilities
-# (cap_net_bind_service=+ep, set in the Dockerfile) survive the uid
-# switch, so binding to :322 / :990 still works post-drop.
+# Drop privileges and run the application.
 exec gosu "${PUID}:${PGID}" "$@"

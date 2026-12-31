@@ -56,7 +56,6 @@ async def test_upgrade_drops_setting_and_keeps_queue():
         spool_usage_history,
         user,
         user_email_pref,
-        virtual_printer,
     )
 
     engine = create_async_engine("sqlite+aiosqlite:///:memory:", echo=False)

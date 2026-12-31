@@ -249,7 +249,7 @@ class TestExpectedPrintsDispatchedByGroveControl:
         assert not old_video.exists()
         # The id Grove Control dispatched with is stored for restart matching.
         assert updated.subtask_id == "disp-1"
-        # Virtual-printer queue archives start with no printer (#1403).
+        # Archives created without a printer are claimed by the printer that starts them (#1403).
         assert updated.printer_id == printer.id
         assert len(await lifecycle.all(PrintArchive)) == 1
         assert main._active_prints[(printer.id, "Benchy.gcode.3mf")] == archive.id

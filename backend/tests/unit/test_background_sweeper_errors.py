@@ -1,4 +1,4 @@
-"""Background sweepers survive errors, and the VP bridge survives a failed import.
+"""Background sweepers survive errors.
 
 These error paths used to be marked ``pragma: no cover - defensive``. They run
 fine under test, so they are tested instead (CONTRIBUTING.md, "Coverage exclusions").
@@ -11,8 +11,6 @@ import sys
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
-
-from backend.app.services.virtual_printer import mqtt_bridge
 
 
 @pytest.mark.parametrize(
@@ -63,8 +61,3 @@ async def test_sweeper_logs_error_backs_off_and_keeps_running(
         service._check_interval,
     ]
     assert f"{log_text}: database is locked" in caplog.text
-
-
-def test_bridge_skips_interface_lookup_when_network_utils_cannot_import():
-    with patch.dict(sys.modules, {"backend.app.services.network_utils": None}):
-        assert mqtt_bridge._resolve_host_interface_for_target("192.168.1.50") is None

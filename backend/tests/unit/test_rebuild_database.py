@@ -94,6 +94,20 @@ def test_export_source_tables_preserves_bambuddy_only_data(tmp_path):
     assert json.loads(export.read_text())["tables"]["pipeline_runs"]["rows"] == [{"id": 7, "name": "legacy pipeline"}]
 
 
+@pytest.mark.parametrize("table", ["virtual_printers", "pending_uploads"])
+def test_copy_compatible_data_exports_removed_virtual_printer_tables(tmp_path, table):
+    source = tmp_path / "source.db"
+    destination = tmp_path / "destination.db"
+    _create_database(source, include_legacy_column=True, include_fts_row=False, source=True)
+    _create_database(destination, include_legacy_column=False, include_fts_row=False, source=False)
+    with sqlite3.connect(source) as connection:
+        connection.execute(f"CREATE TABLE {table} (id INTEGER PRIMARY KEY)")
+
+    result = _copy_compatible_data(source, destination)
+
+    assert table in result.export_tables
+
+
 def test_copy_compatible_data_rejects_unknown_source_tables(tmp_path):
     source = tmp_path / "legacy.db"
     destination = tmp_path / "rebuilt.db"

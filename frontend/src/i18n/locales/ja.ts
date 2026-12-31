@@ -1749,7 +1749,6 @@ export default {
       filament: 'フィラメント',
       network: 'ネットワーク',
       apiKeys: 'APIキー',
-      virtualPrinter: '仮想プリンター',
       failureDetection: '失敗検出',
       users: '認証',
       backup: 'バックアップ',
@@ -3521,7 +3520,6 @@ export default {
     collectItem12: 'Docker環境の詳細',
     bundleGenerating: 'バンドルを生成中...',
     bundleStepConnection: 'プリンターの接続確認を実行中',
-    bundleStepVirtualPrinters: '仮想プリンターのセットアップ確認を実行中',
     bundleStepLogScan: '最近のログから既知の問題をスキャン中',
     bundleStepBuild: 'サポートバンドル ZIP を作成中',
   },
@@ -4706,7 +4704,6 @@ export default {
     restoreSuccess: 'バックアップを復元しました',
     backupFailed: 'バックアップに失敗しました',
     restoreFailed: '復元に失敗しました',
-    restoreNote: '復元中、仮想プリンターは停止されます',
 
     // GitHub Backup
     githubBackup: 'GitHubバックアップ',
@@ -4824,8 +4821,6 @@ export default {
     matchFilamentsBy: '名前 + タイプ + ブランドで照合',
     matchArchives: 'アーカイブ',
     matchArchivesBy: 'コンテンツハッシュで照合（常にスキップ）',
-    matchPendingUploads: '保留中のアップロード',
-    matchPendingUploadsBy: 'ファイル名で照合',
     matchSettingsTemplates: '設定とテンプレート',
     matchSettingsTemplatesBy: '常に上書き',
     replaceExisting: '既存のデータを置き換え',
@@ -4882,7 +4877,6 @@ export default {
       maintenance_types: 'メンテナンスタイプ',
       archives: 'アーカイブ',
       projects: 'プロジェクト',
-      pending_uploads: '保留中のアップロード',
       external_links: '外部リンク',
       api_keys: 'APIキー',
     },
@@ -5069,160 +5063,6 @@ export default {
       noDelete: 'Kプロファイルを削除する権限がありません',
       noExport: 'プロファイルをエクスポートする権限がありません',
       noImport: 'プロファイルをインポートする権限がありません',
-    },
-  },
-
-  // Virtual Printer
-  virtualPrinter: {
-    title: '仮想プリンター',
-    running: '稼働中',
-    stopped: '停止',
-    description: {
-      default: 'Bambu StudioとOrcaSlicerに表示される仮想プリンターを有効化。このプリンターに送信されたファイルは印刷せずに直接アーカイブされます。',
-      proxy: 'スライサーのトラフィックを実際のプリンターに転送するプロキシを有効化。任意のネットワーク経由でリモート印刷が可能です。',
-    },
-    enable: {
-      title: '仮想プリンターを有効化',
-      visibleInSlicer: 'スライサーの検出リストに「Grove Control」として表示',
-      proxyingTo: '{{name}}にプロキシ中',
-      notActive: '非アクティブ',
-    },
-    model: {
-      title: 'プリンターモデル',
-      description: 'エミュレートするプリンターモデルを選択。',
-      restartWarning: 'モデルを変更すると仮想プリンターが再起動されます',
-    },
-    accessCode: {
-      title: 'アクセスコード',
-      isSet: 'アクセスコードが設定されています',
-      notSet: 'アクセスコード未設定 - 有効化に必要です',
-      placeholder: '8文字のコードを入力',
-      placeholderChange: '新しいコードを入力して変更',
-      hint: '正確に8文字必要です。スライサーの認証に使用されます。',
-      charCount: '({{count}}/8)',
-      inheritedFromTarget: 'ターゲットプリンターから継承',
-      derivedFromTargetHint: 'ターゲットプリンターのアクセスコードを使用します。ブリッジはスライサーの認証情報を実機プリンターに転送するため、コードが一致している必要があります。変更するにはプリンターの設定でアクセスコードを編集してください。',
-      reveal: 'アクセスコードを表示',
-      hide: 'アクセスコードを隠す',
-    },
-    targetPrinter: {
-      title: 'ターゲットプリンター',
-      configured: 'プロキシターゲット設定済み',
-      notConfigured: 'ターゲットプリンター未選択 - プロキシモードに必要です',
-      placeholder: 'プリンターを選択...',
-      hint: 'スライサートラフィックの転送先プリンターを選択。プリンターはLANモードである必要があります。',
-      noPrinters: 'プリンターが設定されていません。プロキシモードを使用するにはまずプリンターを追加してください。',
-    },
-    remoteInterface: {
-      title: 'ネットワークインターフェース上書き',
-      configured: 'インターフェース上書き有効',
-      optional: 'オプション — 自動検出IPが間違っている場合に使用（複数NIC、Docker、VPNなど）',
-      placeholder: '自動検出（デフォルト）...',
-      hint: 'SSDPで広告され、TLS証明書に使用されるIPアドレスを上書きします。Grove Controlに複数のネットワークインターフェースがある場合に便利です。',
-    },
-    mode: {
-      title: 'モード',
-      archive: 'アーカイブ',
-      archiveDesc: 'ファイルを即座にアーカイブ',
-      review: 'レビュー',
-      reviewDesc: 'アーカイブ前にレビュー',
-      queue: 'キュー',
-      queueDesc: 'アーカイブしてキューに追加',
-      proxy: 'プロキシ',
-      proxyDesc: '実際のプリンターに転送',
-    },
-    autoDispatch: {
-      title: '自動ディスパッチ',
-      description: 'キューに追加されたときに自動的に印刷を開始します。オフの場合、手動ディスパッチを待ちます。',
-    },
-    queueForceColorMatch: {
-      title: '色と素材を一致',
-      description: '選択した素材と正確な色がロードされたプリンターにのみ送信します。デフォルトで有効です。無効にすると、同じ素材内で最も近い色を使用できます。',
-    },
-    gcodeInjection: {
-      title: 'G-codeインジェクション',
-      description: '設定でモデルごとに構成したG-codeスニペットを、このVPのジョブに適用します。デフォルトはオフです。',
-    },
-    tailscaleDisabled: {
-      title: 'Tailscale統合',
-      description: 'このVPがTailscale経由で公開されていることをマークするには有効にしてください。スライサーに貼り付けるIPがわかるよう、ホストのTailscaleアドレスを表示します。CAインポート手順は変更されません — このトグルは証明書に影響しません。',
-    },
-    setupRequired: {
-      title: 'セットアップが必要です',
-      description: '仮想プリンター機能を使用するには追加のシステム設定が必要です。ポートフォワーディング、ファイアウォールルール、プラットフォーム固有の設定が含まれます。',
-      readGuide: '有効にする前にセットアップガイドをお読みください',
-    },
-    howItWorks: {
-      title: '仕組み',
-      step1: '同じLAN上では、仮想プリンターはスライサー（Bambu Studio / OrcaSlicer）に自動的に表示されます。他のネットワークからは、IPアドレスとアクセスコードで手動で追加してください。',
-      step2: 'アーカイブ、レビュー、キューモードでは、スライサーの「送信」ボタンを使用して3MFファイルをGrove Controlにアップロードします。スライサーは「印刷成功」と表示しますが、ファイルは保存され、印刷はされません。',
-      step3: 'プロキシモードでは、仮想プリンターはすべてのトラフィックを実際のプリンターに転送します。直接接続されているかのように印刷がすぐに開始されます。',
-    },
-    status: {
-      title: 'ステータス詳細',
-      printerName: 'プリンター名',
-      model: 'モデル',
-      serialNumber: 'シリアル番号',
-      mode: 'モード',
-      pendingFiles: '保留中のファイル',
-      targetPrinter: 'ターゲットプリンター',
-      ftpPort: 'FTPポート',
-      mqttPort: 'MQTTポート',
-      ftpConnections: 'FTP接続数',
-      mqttConnections: 'MQTT接続数',
-    },
-    toast: {
-      updated: '仮想プリンター設定を更新しました',
-      failedToUpdate: '設定の更新に失敗しました',
-      copyFailed: 'コピーに失敗しました — テキストを手動で選択してください',
-      accessCodeRequired: '先にアクセスコードを設定してください',
-      targetPrinterRequired: '先にターゲットプリンターを選択してください',
-      bindIpRequired: '先にバインドIPを設定してください',
-      accessCodeEmpty: 'アクセスコードは空にできません',
-      accessCodeLength: 'アクセスコードは8文字である必要があります',
-      targetCodeChangedRebind: 'アクセスコードが新しいターゲットプリンターに同期されました。新しいコードを反映するには、スライサーでこのデバイスを再登録してください。',
-      created: '仮想プリンターを作成しました',
-      failedToCreate: '仮想プリンターの作成に失敗しました',
-      deleted: '仮想プリンターを削除しました',
-      failedToDelete: '仮想プリンターの削除に失敗しました',
-    },
-    list: {
-      title: '仮想プリンター',
-      add: '追加',
-      addFirst: '仮想プリンターを追加',
-      empty: '仮想プリンターが設定されていません。追加して始めましょう。',
-    },
-    bindIp: {
-      title: 'バインドインターフェース',
-      placeholder: 'インターフェースを選択...',
-      hint: 'この仮想プリンターがバインドするネットワークインターフェース。プリンターごとに一意である必要があります。',
-    },
-    proxy: {
-      accessCodeHint: 'プロキシモードでは、スライサーにターゲットプリンターのアクセスコードを使用してください。接続は実際のプリンターに透過的に転送されます。',
-    },
-    addDialog: {
-      title: '仮想プリンターを追加',
-      name: '名前',
-      hint: 'アクセスコード、ターゲットプリンター、その他の設定は作成後に設定できます。',
-      create: '作成',
-    },
-    deleteConfirm: {
-      title: '仮想プリンターを削除',
-      message: '「{{name}}」を削除してもよろしいですか？このプリンターのすべてのサービスが停止されます。',
-    },
-    archiveNameSource: {
-      title: 'アーカイブ名のソース',
-      description: '仮想プリンター経由でファイルが到着したときに、新しいアーカイブをどのように命名するかを選択します。「メタデータ」は3MFに埋め込まれたスライサータイトル（デフォルト）を使用します。「ファイル名」はBambu StudioがFTPで送信したファイル名を使用します。注: Bambu Studioは、3MFにタイトルフィールドが存在する場合、「プリンターに送信」ダイアログで入力した名前をその値で上書きするため、両方のモードで同じ文字列になることが多くあります。',
-      metadata: 'メタデータ',
-      filename: 'ファイル名',
-    },
-    caCert: {
-      title: 'スライサー証明書',
-      description: '仮想プリンターは Grove Control CA が署名した TLS 証明書を使用します。この CA 証明書をスライサーの信頼ストアに一度インポートすると接続が受け入れられます — コマンドラインからコピーする必要はありません。',
-      copy: 'コピー',
-      copied: 'コピーしました',
-      download: 'ダウンロード',
-      fingerprint: 'SHA-256',
     },
   },
 
@@ -5926,7 +5766,6 @@ export default {
       notificationProviders: '通知プロバイダー',
       filaments: 'フィラメント',
       archives: 'アーカイブ',
-      pendingUploads: '保留中のアップロード',
       settingsTemplates: '設定とテンプレート',
     },
     matchingInfo: {
@@ -5935,7 +5774,6 @@ export default {
       notificationProviders: '名前で照合',
       filaments: '名前+タイプ+ブランドで照合',
       archives: 'コンテンツハッシュで照合',
-      pendingUploads: 'ファイル名で照合',
       settingsTemplates: '常に上書き',
     },
     replaceExisting: '既存データを置き換え',
@@ -5974,7 +5812,6 @@ export default {
       maintenance: 'カスタムメンテナンススケジュール',
       archives: 'すべての印刷データ+ファイル（3MF、サムネイル、写真）',
       projects: 'プロジェクト、BOMアイテム、添付ファイル',
-      pendingUploads: '仮想プリンターアップロード待機中',
       apiKeys: 'Webhook APIキー（インポート時に新しいキーが生成されます）',
     },
     requiresPrinters: 'プリンターを選択する必要があります',
@@ -5984,23 +5821,6 @@ export default {
     includeAccessCodesDescription: '別のマシンへの転送用',
     includeAccessCodesWarning: 'アクセスコードはプレーンテキストで含まれます。このバックアップファイルを安全に保管してください！',
     categoriesSelected: '{{selectedCount}}カテゴリー選択済み',
-  },
-
-  // Pending Uploads Panel
-  pendingUploads: {
-    placeholders: {
-      notes: 'この印刷に関するメモを追加...',
-    },
-    discardUpload: 'アップロードを破棄',
-    archiveAllUploads: 'すべてのアップロードをアーカイブ',
-    discardAllUploads: 'すべてのアップロードを破棄',
-    archive: 'アーカイブ',
-    timeAgo: {
-      justNow: 'たった今',
-      minutesAgo: '{{minutes}}分前',
-      hoursAgo: '{{hours}}時間前',
-      daysAgo: '{{days}}日前',
-    },
   },
 
   // API Browser
@@ -6196,7 +6016,6 @@ export default {
     inDays: 'あと{{count}}日',
   },
 
-
   diagnostic: {
     modalTitle: '接続診断 — {{name}}',
     running: '診断を実行中...',
@@ -6239,7 +6058,7 @@ export default {
       network_mode: {
         title: 'Dockerネットワークモード',
         pass: 'ホストネットワークモードで実行中です。',
-        warn: 'Grove ControlはDockerブリッジネットワークで実行されています。プリンター検出と仮想プリンターにはホストネットワークモードが必要です — "network_mode: host" でコンテナを再作成してください。',
+        warn: 'Grove ControlはDockerブリッジネットワークで実行されています。プリンター検出にはホストネットワークモードが必要です — "network_mode: host" でコンテナを再作成してください。',
         skip: 'Dockerで実行されていません — 該当しません。',
       },
       subnet: {
@@ -6318,58 +6137,6 @@ export default {
     },
   },
 
-  vpDiagnostic: {
-    title: 'セットアップチェック — {{name}}',
-    runButton: 'セットアップチェックを実行',
-    running: 'セットアップチェックを実行中...',
-    runFailed: 'セットアップチェックを実行できませんでした: {{error}}',
-    retry: '再実行',
-    overall: {
-      ok: 'すべてのチェックに合格しました — この仮想プリンターは正しく設定されています。',
-      warnings: '仮想プリンターは動作するはずですが、いくつかの点に注意が必要です。',
-      problems: 'スライサーがこの仮想プリンターを認識または使用できない理由となる問題が見つかりました。',
-    },
-    check: {
-      enabled: {
-        title: '仮想プリンターが有効',
-        fail: 'この仮想プリンターはオフです。検出可能にするにはオンに切り替えてください。',
-      },
-      running: {
-        title: 'サービスが稼働中',
-        fail: '仮想プリンターは有効ですが、サービスが稼働していません。Grove Control のログを確認してください — 通常はバインド IP の競合または権限エラーが原因で停止します。',
-      },
-      bind_interface: {
-        title: 'バインドネットワークインターフェース',
-        fail: 'バインドインターフェースが設定されていないか、このホストに存在しなくなっています。「バインドインターフェース」のドロップダウンから現在のインターフェースを選択してください。',
-      },
-      access_code: {
-        title: 'アクセスコードが設定済み',
-        fail: 'アクセスコードが設定されていません。ここで設定したものと同じ 8 文字のアクセスコードをスライサーに入力する必要があります。',
-      },
-      target_printer: {
-        title: 'ターゲットプリンター',
-        fail: 'ターゲットプリンターが選択されていません。プロキシモードには転送先となる実際のプリンターが必要です。',
-        warn: 'ターゲットプリンターは現在オフラインです — 再接続されると転送が再開されます。',
-      },
-      port_ftps: {
-        title: 'ファイルアップロードサービス（ポート {{port}}）',
-        fail: 'バインド IP のポート {{port}} で待ち受けているものがないため、スライサーはファイルをアップロードできません。通常はこのインターフェースでのポート競合が原因です。',
-      },
-      port_mqtt: {
-        title: '制御サービス（ポート {{port}}）',
-        fail: 'バインド IP のポート {{port}} で待ち受けているものがないため、スライサーは接続もステータス表示もできません。',
-      },
-      port_bind: {
-        title: '検出サービス（ポート {{port}}）',
-        fail: 'バインド IP のポート {{port}} で待ち受けているものがないため、スライサーの検出ハンドシェイクが失敗します。',
-      },
-      certificate: {
-        title: 'TLS 証明書',
-        pass: '証明書の準備ができています。Grove Control CA 証明書（上記）がスライサーの信頼ストアにインポートされていることを確認してください。',
-        fail: 'この仮想プリンターの TLS 証明書がありません。Grove Control のデータディレクトリが書き込み可能か確認してください。',
-      },
-    },
-  },
   failureDetection: {
     title: 'AI 失敗検出',
     description: 'セルフホストされた Obico ML API で印刷を監視し、検出された失敗に自動的に対応します。',

@@ -50,11 +50,28 @@ before releasing it through `main`.
 3. Make sure you have enough free disk space for the backup and the new image.
 
 The complete local backup contains the database and application data such as
-archives, virtual-printer data, plate-calibration data, icons, projects, and an
+archives, plate-calibration data, icons, projects, and an
 auto-generated MFA encryption key when present. Scheduled backups are optional;
 they write to `DATA_DIR/backups` by default and should also be copied to storage
 outside the host. `docker compose pull` and `docker compose up` do not create an
 application backup automatically.
+
+## Upgrading from a version with the virtual printer
+
+The virtual printer has been removed (#512). To send a sliced job to Grove, upload the `.3mf` file in Files; to
+print straight from your slicer, connect it to the printer itself.
+
+Take a backup before upgrading. On its first start the new version adds uploads that were still awaiting review to
+Archives, then deletes the virtual printer's settings and its `virtual_printer/` data folder, including its
+certificates. If an upload cannot be archived (for example, the disk is full), it is kept and retried at the next
+start; check the log.
+
+Then tidy up your install:
+
+- Remove the virtual printer port mappings, the `virtual_printer` volume, the Tailscale socket mount and
+  `VIRTUAL_PRINTER_PASV_ADDRESS` from your `docker-compose.yml`, if you added them.
+- Remove the Grove Control CA certificate from your slicer's trust store.
+- The image no longer lets Grove listen on a port below 1024. If `PORT` is below 1024, choose a higher one.
 
 ## Docker Compose upgrade
 

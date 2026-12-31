@@ -3063,8 +3063,8 @@ class PrintScheduler:
         effective_timelapse = bool(item.timelapse)
 
         # Start the print with AMS mapping, plate_id and print options.
-        # nozzle_mapping rides through verbatim — JSON string captured from
-        # Bambu Studio's project_file on VP intake (#1780); the MQTT layer
+        # nozzle_mapping rides through verbatim — JSON string holding the
+        # slicer's per-filament nozzle positions (#1780); the MQTT layer
         # parses + injects it only for dual-nozzle models so a null on every
         # other model is a transparent pass-through.
         #

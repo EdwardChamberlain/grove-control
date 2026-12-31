@@ -1750,7 +1750,6 @@ export default {
       filament: '耗材',
       network: '網路',
       apiKeys: 'API 金鑰',
-      virtualPrinter: '虛擬印表機',
       failureDetection: '故障檢測',
       users: '身份驗證',
       backup: '備份',
@@ -3508,7 +3507,6 @@ export default {
     collectItem12: 'Docker 環境詳情',
     bundleGenerating: '正在產生套件...',
     bundleStepConnection: '正在執行印表機連線檢查',
-    bundleStepVirtualPrinters: '正在執行虛擬印表機設定檢查',
     bundleStepLogScan: '正在掃描最近的日誌以尋找已知問題',
     bundleStepBuild: '正在建立支援套件 ZIP 檔案',
   },
@@ -4693,7 +4691,6 @@ export default {
     restoreSuccess: '備份恢復成功',
     backupFailed: '備份失敗',
     restoreFailed: '恢復失敗',
-    restoreNote: '恢復期間虛擬印表機將停止',
 
     // GitHub Backup
     githubBackup: 'GitHub 備份',
@@ -4811,8 +4808,6 @@ export default {
     matchFilamentsBy: '按名稱 + 類型 + 品牌匹配',
     matchArchives: '檔案',
     matchArchivesBy: '按內容雜湊匹配（始終跳過）',
-    matchPendingUploads: '待上傳',
-    matchPendingUploadsBy: '按檔名匹配',
     matchSettingsTemplates: '設定和範本',
     matchSettingsTemplatesBy: '始終覆蓋',
     replaceExisting: '替換現有資料',
@@ -4869,7 +4864,6 @@ export default {
       maintenance_types: '維護類型',
       archives: '檔案',
       projects: '專案',
-      pending_uploads: '待上傳',
       external_links: '外部連結',
       api_keys: 'API 金鑰',
     },
@@ -5056,160 +5050,6 @@ export default {
       noDelete: '您沒有刪除 K 值設定的權限',
       noExport: '您沒有匯出設定的權限',
       noImport: '您沒有匯入設定的權限',
-    },
-  },
-
-  // Virtual Printer
-  virtualPrinter: {
-    title: '虛擬印表機',
-    running: '執行中',
-    stopped: '已停止',
-    description: {
-      default: '啟用虛擬印表機，使其在 Bambu Studio 和 OrcaSlicer 中可見。傳送到此印表機的檔案將直接歸檔而不列印。',
-      proxy: '啟用代理，將切片軟體流量中繼到真實印表機，允許在任何網路上遠端列印。',
-    },
-    enable: {
-      title: '啟用虛擬印表機',
-      visibleInSlicer: '在切片軟體發現中顯示為"Grove Control"',
-      proxyingTo: '代理到 {{name}}',
-      notActive: '未啟用',
-    },
-    model: {
-      title: '印表機型號',
-      description: '選擇要模擬的印表機型號。',
-      restartWarning: '更改型號將重新啟動虛擬印表機',
-    },
-    accessCode: {
-      title: '存取碼',
-      isSet: '存取碼已設定',
-      notSet: '未設定存取碼 - 需要設定才能啟用',
-      placeholder: '輸入 8 位字元程式碼',
-      placeholderChange: '輸入新程式碼以更改',
-      hint: '必須恰好 8 個字元。切片軟體使用此程式碼進行認證。',
-      charCount: '({{count}}/8)',
-      inheritedFromTarget: '繼承自目標印表機',
-      derivedFromTargetHint: '使用目標印表機的存取碼。橋接會將切片軟體的認證轉發到實際印表機，因此兩個存取碼必須相符 — 如需變更，請在印表機設定中編輯存取碼。',
-      reveal: '顯示存取碼',
-      hide: '隱藏存取碼',
-    },
-    targetPrinter: {
-      title: '目標印表機',
-      configured: '代理目標已設定',
-      notConfigured: '未選擇目標印表機 - 代理模式需要設定',
-      placeholder: '選擇印表機...',
-      hint: '選擇要將切片軟體流量代理到的印表機。印表機必須處於區域網路模式。',
-      noPrinters: '未設定印表機。請先新增印表機以使用代理模式。',
-    },
-    remoteInterface: {
-      title: '網路介面覆蓋',
-      configured: '介面覆蓋已啟用',
-      optional: '可選 - 當自動檢測的 IP 不正確時使用（例如多網路卡、Docker、VPN）',
-      placeholder: '自動檢測（預設）...',
-      hint: '覆蓋透過 SSDP 廣播並在 TLS 憑證中使用的 IP 位址。在 Grove Control 有多個網路介面時很有用。',
-    },
-    mode: {
-      title: '模式',
-      archive: '歸檔',
-      archiveDesc: '立即歸檔檔案',
-      review: '審核',
-      reviewDesc: '歸檔前審核',
-      queue: '佇列',
-      queueDesc: '歸檔並新增到佇列',
-      proxy: '代理',
-      proxyDesc: '中繼到真實印表機',
-    },
-    autoDispatch: {
-      title: '自動派發',
-      description: '新增到佇列時自動開始列印。關閉後，列印任務等待手動派發。',
-    },
-    queueForceColorMatch: {
-      title: '匹配顏色和材料',
-      description: '僅派發到裝有選定材料和完全相同顏色的印表機。預設啟用；關閉後可在相同材料中使用最接近的顏色。',
-    },
-    gcodeInjection: {
-      title: 'G-code 注入',
-      description: '將「設定」中依型號設定的 G-code 片段套用到此 VP 的作業。預設關閉。',
-    },
-    tailscaleDisabled: {
-      title: 'Tailscale 整合',
-      description: '啟用以將此 VP 標記為透過 Tailscale 公開。顯示主機的 Tailscale 位址，以便您知道要貼上到切片器中的 IP。CA 匯入步驟保持不變 — 此切換對憑證無影響。',
-    },
-    setupRequired: {
-      title: '需要設定',
-      description: '虛擬印表機功能需要額外的系統設定才能工作。包括埠轉發、防火牆規則和平臺特定設定。',
-      readGuide: '啟用前請閱讀設定指南',
-    },
-    archiveNameSource: {
-      title: '存檔名稱來源',
-      description: '選擇透過虛擬印表機接收檔案時新存檔的命名方式。"元資料"使用 3MF 中嵌入的切片標題（預設）。"檔名"使用 Bambu Studio 透過 FTP 傳送的檔案名稱。注意：當 3MF 包含標題欄位時，Bambu Studio 會以該欄位覆寫您在"傳送到印表機"對話方塊中輸入的名稱，因此兩種模式通常會產生相同的字串。',
-      metadata: '元資料',
-      filename: '檔名',
-    },
-    caCert: {
-      title: '切片軟體憑證',
-      description: '虛擬印表機使用由 Grove Control CA 簽發的 TLS 憑證。將此 CA 憑證匯入切片軟體的信任庫一次，切片軟體即可接受連線 — 無需再透過命令列取得。',
-      copy: '複製',
-      copied: '已複製',
-      download: '下載',
-      fingerprint: 'SHA-256',
-    },
-    howItWorks: {
-      title: '工作原理',
-      step1: '在同一區域網路中，虛擬印表機會透過發現機制自動出現在您的切片軟體（Bambu Studio / OrcaSlicer）中。從其他網路，透過 IP 位址和存取碼手動新增。',
-      step2: '在歸檔、審核和佇列模式下，使用切片軟體中的"傳送"按鈕將 3MF 檔案上傳到 Grove Control。切片軟體會顯示"列印成功"— 檔案已儲存，未列印。',
-      step3: '在代理模式下，虛擬印表機將所有流量中繼到真實印表機 — 列印會立即開始，就像直接連線一樣。',
-    },
-    status: {
-      title: '狀態詳情',
-      printerName: '印表機名稱',
-      model: '型號',
-      serialNumber: '序列號',
-      mode: '模式',
-      pendingFiles: '待處理檔案',
-      targetPrinter: '目標印表機',
-      ftpPort: 'FTP 連接埠',
-      mqttPort: 'MQTT 連接埠',
-      ftpConnections: 'FTP 連線',
-      mqttConnections: 'MQTT 連線',
-    },
-    toast: {
-      updated: '虛擬印表機設定已更新',
-      failedToUpdate: '更新設定失敗',
-      copyFailed: '複製失敗 — 請手動選取文字',
-      accessCodeRequired: '請先設定存取碼',
-      targetPrinterRequired: '請先選擇目標印表機',
-      bindIpRequired: '請先設定繫結 IP',
-      accessCodeEmpty: '存取碼不能為空',
-      accessCodeLength: '存取碼必須恰好 8 個字元',
-      targetCodeChangedRebind: '存取碼已同步到新的目標印表機。請在切片軟體中重新加入此裝置以使用新的存取碼。',
-      created: '虛擬印表機已建立',
-      failedToCreate: '建立虛擬印表機失敗',
-      deleted: '虛擬印表機已刪除',
-      failedToDelete: '刪除虛擬印表機失敗',
-    },
-    list: {
-      title: '虛擬印表機',
-      add: '新增',
-      addFirst: '新增虛擬印表機',
-      empty: '未設定虛擬印表機。新增一個以開始使用。',
-    },
-    bindIp: {
-      title: '繫結介面',
-      placeholder: '選擇介面...',
-      hint: '此虛擬印表機繫結的網路介面。每臺印表機必須唯一。',
-    },
-    proxy: {
-      accessCodeHint: '在代理模式下，在切片軟體中使用目標印表機的存取碼。連線會透明轉發到真實印表機。',
-    },
-    addDialog: {
-      title: '新增虛擬印表機',
-      name: '名稱',
-      hint: '建立後可以設定存取碼、目標印表機和其他設定。',
-      create: '建立',
-    },
-    deleteConfirm: {
-      title: '刪除虛擬印表機',
-      message: '確定要刪除"{{name}}"嗎？這將停止此印表機的所有服務。',
     },
   },
 
@@ -5911,7 +5751,6 @@ export default {
       notificationProviders: '通知提供者',
       filaments: '耗材',
       archives: '歸檔',
-      pendingUploads: '待處理上傳',
       settingsTemplates: '設定和範本',
     },
     matchingInfo: {
@@ -5920,7 +5759,6 @@ export default {
       notificationProviders: '按名稱匹配',
       filaments: '按名稱 + 類型 + 品牌匹配',
       archives: '按內容雜湊匹配',
-      pendingUploads: '按檔名匹配',
       settingsTemplates: '始終覆蓋',
     },
     replaceExisting: '替換現有資料',
@@ -5959,7 +5797,6 @@ export default {
       maintenance: '自訂維護計畫',
       archives: '所有列印資料 + 檔案（3MF、縮圖、照片）',
       projects: '專案、材料清單和附件',
-      pendingUploads: '虛擬印表機待審核的上傳',
       apiKeys: 'Webhook API 金鑰（匯入時產生新金鑰）',
     },
     requiresPrinters: '需要選擇印表機',
@@ -5969,23 +5806,6 @@ export default {
     includeAccessCodesDescription: '用於轉移到另一臺機器',
     includeAccessCodesWarning: '存取碼將以明文形式包含。請妥善保管此備份檔案！',
     categoriesSelected: '已選擇 {{selectedCount}} 個類別',
-  },
-
-  // Pending Uploads Panel
-  pendingUploads: {
-    placeholders: {
-      notes: '新增關於此列印的備註...',
-    },
-    discardUpload: '丟棄上傳',
-    archiveAllUploads: '歸檔所有上傳',
-    discardAllUploads: '丟棄所有上傳',
-    archive: '歸檔',
-    timeAgo: {
-      justNow: '剛剛',
-      minutesAgo: '{{minutes}} 分鐘前',
-      hoursAgo: '{{hours}} 小時前',
-      daysAgo: '{{days}} 天前',
-    },
   },
 
   // API Browser
@@ -6181,7 +6001,6 @@ export default {
     inDays: '{{count}} 天後',
   },
 
-
   diagnostic: {
     modalTitle: '連線診斷 — {{name}}',
     running: '正在執行診斷...',
@@ -6224,7 +6043,7 @@ export default {
       network_mode: {
         title: 'Docker 網路模式',
         pass: '正在以 host 網路模式執行。',
-        warn: 'Grove Control 正在以 Docker bridge 網路執行。印表機探索與虛擬印表機需要 host 網路模式 — 請使用 "network_mode: host" 重新建立容器。',
+        warn: 'Grove Control 正在以 Docker bridge 網路執行。印表機探索需要 host 網路模式 — 請使用 "network_mode: host" 重新建立容器。',
         skip: '未在 Docker 中執行 — 不適用。',
       },
       subnet: {
@@ -6303,58 +6122,6 @@ export default {
     },
   },
 
-  vpDiagnostic: {
-    title: '設定檢查 — {{name}}',
-    runButton: '執行設定檢查',
-    running: '正在執行設定檢查...',
-    runFailed: '無法執行設定檢查：{{error}}',
-    retry: '重新執行',
-    overall: {
-      ok: '所有檢查均已通過 — 此虛擬印表機已正確設定。',
-      warnings: '虛擬印表機應該可以運作，但有些方面需要注意。',
-      problems: '發現的問題可以解釋切片軟體為何無法看到或使用此虛擬印表機。',
-    },
-    check: {
-      enabled: {
-        title: '虛擬印表機已啟用',
-        fail: '此虛擬印表機已關閉。請將其開啟以使其可被探索。',
-      },
-      running: {
-        title: '服務正在執行',
-        fail: '虛擬印表機已啟用，但其服務未執行。請檢查 Grove Control 記錄 — 通常是繫結 IP 衝突或權限錯誤使其停止。',
-      },
-      bind_interface: {
-        title: '繫結網路介面',
-        fail: '繫結介面未設定，或在此主機上已不存在。請在「繫結介面」下拉選單中選擇一個目前的介面。',
-      },
-      access_code: {
-        title: '已設定存取碼',
-        fail: '未設定存取碼。必須向切片軟體提供與您在此處設定的相同的 8 位存取碼。',
-      },
-      target_printer: {
-        title: '目標印表機',
-        fail: '未選擇目標印表機。代理模式需要一台實際的印表機進行轉送。',
-        warn: '目標印表機目前處於離線狀態 — 重新連線後將恢復轉送。',
-      },
-      port_ftps: {
-        title: '檔案上傳服務（連接埠 {{port}}）',
-        fail: '繫結 IP 的連接埠 {{port}} 上沒有任何監聽，因此切片軟體無法上傳檔案。通常是此介面上的連接埠衝突所致。',
-      },
-      port_mqtt: {
-        title: '控制服務（連接埠 {{port}}）',
-        fail: '繫結 IP 的連接埠 {{port}} 上沒有任何監聽，因此切片軟體無法連線或顯示狀態。',
-      },
-      port_bind: {
-        title: '探索服務（連接埠 {{port}}）',
-        fail: '繫結 IP 的連接埠 {{port}} 上沒有任何監聽，因此切片軟體的探索交握會失敗。',
-      },
-      certificate: {
-        title: 'TLS 憑證',
-        pass: '憑證已就緒。請確保已將 Grove Control CA 憑證（上方）匯入切片軟體的信任庫。',
-        fail: '此虛擬印表機的 TLS 憑證遺失。請檢查 Grove Control 資料目錄是否可寫入。',
-      },
-    },
-  },
   failureDetection: {
     title: 'AI 故障檢測',
     description: '透過自託管的 Obico ML API 監控列印,並對偵測到的故障自動採取行動。',

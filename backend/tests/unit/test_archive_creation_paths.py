@@ -15,11 +15,10 @@ APP_DIR = Path(__file__).resolve().parents[2] / "app"
 
 # Files allowed to create Archive entries.
 ALLOWED = {
-    "api/routes/pending_uploads.py",  # virtual printer; goes away with the VP upload route
     "main.py",  # printer-reported print start (incl. fallback entry)
     "services/archive.py",  # ArchiveService.archive_print
     "services/print_scheduler.py",  # queue dispatch
-    "services/virtual_printer/manager.py",  # virtual printer; goes away with the VP upload route
+    "services/virtual_printer_removal.py",  # one-off upgrade: uploads left awaiting review (#512)
 }
 
 

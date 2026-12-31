@@ -1,0 +1,178 @@
+"""The upgrade that removes the virtual printer (#512) archives pending uploads, then drops its data."""
+
+import sqlite3
+import zipfile
+from pathlib import Path
+
+import pytest
+from sqlalchemy import inspect, select, text
+
+from backend.app.core.config import settings
+from backend.app.models.archive import PrintArchive
+from backend.app.models.project import Project
+from backend.app.services.archive import ArchiveService
+from backend.app.services.virtual_printer_removal import copy_pending_uploads, remove_virtual_printer_data
+
+
+@pytest.fixture
+def data_dir(tmp_path, monkeypatch):
+    monkeypatch.setattr(settings, "base_dir", tmp_path)
+    monkeypatch.setattr(settings, "archive_dir", tmp_path / "archive")
+    uploads = tmp_path / "virtual_printer" / "uploads" / "1"
+    uploads.mkdir(parents=True)
+    (tmp_path / "virtual_printer" / "certs").mkdir()
+    (tmp_path / "virtual_printer" / "certs" / "ca.pem").write_text("cert")
+    return tmp_path
+
+
+def _make_3mf(path: Path) -> Path:
+    with zipfile.ZipFile(path, "w") as zf:
+        zf.writestr("3D/3dmodel.model", '<model><metadata name="Title">Embedded title</metadata></model>')
+    return path
+
+
+async def _legacy_tables(db):
+    await db.execute(text("CREATE TABLE virtual_printers (id INTEGER PRIMARY KEY, name VARCHAR(100))"))
+    await db.execute(
+        text(
+            "CREATE TABLE pending_uploads (id INTEGER PRIMARY KEY, filename VARCHAR(255), file_path VARCHAR(500),"
+            " status VARCHAR(20), tags TEXT, notes TEXT, project_id INTEGER)"
+        )
+    )
+    await db.commit()
+
+
+async def _pending(db, path, status="pending", **values):
+    await db.execute(
+        text(
+            "INSERT INTO pending_uploads (filename, file_path, status, tags, notes, project_id)"
+            " VALUES (:filename, :file_path, :status, :tags, :notes, :project_id)"
+        ),
+        {"filename": Path(path).name, "file_path": str(path), "status": status}
+        | {"tags": None, "notes": None, "project_id": None}
+        | values,
+    )
+    await db.commit()
+
+
+async def _setting(db, key, value):
+    await db.execute(text("INSERT INTO settings (key, value) VALUES (:k, :v)"), {"k": key, "v": value})
+    await db.commit()
+
+
+async def _tables(db):
+    connection = await db.connection()
+    return set(await connection.run_sync(lambda conn: inspect(conn).get_table_names()))
+
+
+async def _setting_keys(db):
+    return set((await db.execute(text("SELECT key FROM settings"))).scalars())
+
+
+async def _archives(db):
+    return list((await db.execute(select(PrintArchive))).scalars())
+
+
+async def test_archives_pending_uploads_then_removes_tables_settings_and_folder(db_session, data_dir):
+    project = Project(name="Brackets")
+    db_session.add(project)
+    await db_session.commit()
+    project_id = project.id
+    await _legacy_tables(db_session)
+    upload = _make_3mf(data_dir / "virtual_printer" / "uploads" / "1" / "bracket.3mf")
+    await _pending(db_session, upload, tags="a,b", notes="keep me", project_id=project_id)
+    await _pending(db_session, data_dir / "virtual_printer" / "uploads" / "1" / "old.3mf", status="discarded")
+    await _setting(db_session, "virtual_printer_access_code", "12345678")
+    await _setting(db_session, "virtual_printer_archive_name_source", "filename")
+    await _setting(db_session, "virtualXprinterXunrelated", "stays")
+
+    await remove_virtual_printer_data(db_session)
+
+    [archive] = await _archives(db_session)
+    assert archive.status == "archived"
+    assert archive.print_name == "bracket"  # the "filename" name source is honoured
+    assert (archive.tags, archive.notes, archive.project_id) == ("a,b", "keep me", project_id)
+    assert (data_dir / archive.file_path).is_file()
+    assert not await _tables(db_session) & {"virtual_printers", "pending_uploads"}
+    assert await _setting_keys(db_session) == {"virtualXprinterXunrelated"}
+    assert not (data_dir / "virtual_printer").exists()
+
+
+async def test_finds_uploads_after_the_data_directory_moved(db_session, data_dir):
+    await _legacy_tables(db_session)
+    _make_3mf(data_dir / "virtual_printer" / "uploads" / "1" / "moved.3mf")
+    await _pending(db_session, "/old/host/virtual_printer/uploads/1/moved.3mf")
+
+    await remove_virtual_printer_data(db_session)
+
+    [archive] = await _archives(db_session)
+    assert archive.print_name == "Embedded title"
+
+
+async def test_upload_without_a_file_does_not_block_the_upgrade(db_session, data_dir):
+    await _legacy_tables(db_session)
+    await _pending(db_session, data_dir / "virtual_printer" / "uploads" / "1" / "gone.3mf")
+
+    await remove_virtual_printer_data(db_session)
+
+    assert await _archives(db_session) == []
+    assert "pending_uploads" not in await _tables(db_session)
+
+
+@pytest.mark.parametrize("failure", [OSError("disk full"), None])
+async def test_failed_archive_keeps_the_upload_and_retries(db_session, data_dir, monkeypatch, failure):
+    await _legacy_tables(db_session)
+    upload = _make_3mf(data_dir / "virtual_printer" / "uploads" / "1" / "keep.3mf")
+    await _pending(db_session, upload)
+    await _setting(db_session, "virtual_printer_access_code", "12345678")
+    await _setting(db_session, "virtual_printer_archive_name_source", "filename")
+
+    async def broken(self, **kwargs):
+        if failure:
+            raise failure
+
+    with monkeypatch.context() as patched:
+        patched.setattr(ArchiveService, "archive_print", broken)
+        await remove_virtual_printer_data(db_session)
+
+    assert upload.is_file()
+    assert "pending_uploads" in await _tables(db_session)
+    assert "virtual_printers" not in await _tables(db_session)
+    assert await _setting_keys(db_session) == {"virtual_printer_archive_name_source"}
+
+    await remove_virtual_printer_data(db_session)
+
+    assert [a.print_name for a in await _archives(db_session)] == ["keep"]
+    assert "pending_uploads" not in await _tables(db_session)
+    assert await _setting_keys(db_session) == set()
+
+
+async def test_does_nothing_on_an_install_without_the_tables(db_session, data_dir):
+    await remove_virtual_printer_data(db_session)
+
+    assert (data_dir / "virtual_printer" / "certs" / "ca.pem").exists()
+
+
+async def test_copies_pending_uploads_from_an_older_sqlite_backup(db_session, tmp_path):
+    source = sqlite3.connect(tmp_path / "backup.db")
+    source.execute(
+        "CREATE TABLE pending_uploads (id INTEGER PRIMARY KEY, filename TEXT, file_path TEXT, status TEXT,"
+        " source_ip TEXT)"
+    )
+    source.execute("INSERT INTO pending_uploads VALUES (1, 'a.3mf', '/x/a.3mf', 'pending', '1.2.3.4')")
+    source.execute("INSERT INTO pending_uploads VALUES (2, 'b.3mf', '/x/b.3mf', 'archived', '1.2.3.4')")
+
+    await copy_pending_uploads(source, await db_session.connection())
+
+    rows = (await db_session.execute(text("SELECT filename, status FROM pending_uploads"))).all()
+    assert [tuple(row) for row in rows] == [("a.3mf", "pending")]
+    source.close()
+
+
+async def test_copy_skips_a_backup_without_pending_uploads(db_session, tmp_path):
+    source = sqlite3.connect(tmp_path / "backup.db")
+
+    await copy_pending_uploads(source, await db_session.connection())
+
+    assert "pending_uploads" not in await _tables(db_session)
+    source.close()

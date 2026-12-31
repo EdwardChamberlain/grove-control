@@ -49,10 +49,6 @@ SSDP_PORT = 2021  # Bambu Lab uses non-standard port
 # Bambu Lab SSDP search target
 BAMBU_SEARCH_TARGET = "urn:bambulab-com:device:3dprinter:1"
 
-# Virtual printer serial suffix to exclude from discovery (Grove Control's own virtual printer)
-# All virtual printer serials end with this suffix, regardless of model
-VIRTUAL_PRINTER_SERIAL_SUFFIX = "391800001"
-
 # SSDP M-SEARCH message
 SSDP_MSEARCH = (
     "M-SEARCH * HTTP/1.1\r\n"
@@ -272,11 +268,6 @@ class PrinterDiscoveryService:
 
         serial = usn_match.group(1).strip()
 
-        # Skip Grove Control's own virtual printer (any model variant)
-        if serial.endswith(VIRTUAL_PRINTER_SERIAL_SUFFIX):
-            logger.debug("Ignoring Grove Control virtual printer at %s", ip_address)
-            return
-
         # Extract device name from LOCATION or DevName header
         name = serial  # Default to serial if no name found
         name_match = re.search(r"DevName\.bambu\.com:\s*(.+?)(?:\r\n|\n|$)", response, re.IGNORECASE)
@@ -403,11 +394,6 @@ class SubnetScanner:
 
         # Try to get printer info via SSDP unicast
         serial, name, model = await self._get_printer_info_ssdp(ip, timeout)
-
-        # Skip Grove Control's own virtual printer (any model variant)
-        if serial and serial.endswith(VIRTUAL_PRINTER_SERIAL_SUFFIX):
-            logger.debug("Ignoring Grove Control virtual printer at %s", ip)
-            return
 
         printer = DiscoveredPrinter(
             serial=serial or f"unknown-{ip.replace('.', '-')}",

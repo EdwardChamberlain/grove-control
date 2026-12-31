@@ -1057,9 +1057,6 @@ export function GitHubBackupSettings() {
                 <p className="text-sm text-bambu-gray">
                   {t('backup.restoreDescription')}
                 </p>
-                <p className="text-xs text-bambu-gray-light mt-1">
-                  {t('backup.restoreNote')}
-                </p>
               </div>
               <input
                 ref={fileInputRef}

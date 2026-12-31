@@ -1667,7 +1667,6 @@ export default {
       filament: '필라멘트',
       network: '네트워크',
       apiKeys: 'API 키',
-      virtualPrinter: '가상 프린터',
       failureDetection: '실패 감지',
       users: '인증',
       backup: '백업',
@@ -3338,7 +3337,6 @@ export default {
     collectItem12: 'Docker 환경 세부 정보',
     bundleGenerating: '번들 생성 중...',
     bundleStepConnection: '프린터 연결 확인 실행 중',
-    bundleStepVirtualPrinters: '가상 프린터 설정 확인 실행 중',
     bundleStepLogScan: '알려진 문제가 있는지 최근 로그 스캔 중',
     bundleStepBuild: '지원 번들 ZIP 빌드 중'
   },
@@ -4481,7 +4479,6 @@ export default {
     restoreSuccess: '백업이 성공적으로 복원되었습니다',
     backupFailed: '백업 실패',
     restoreFailed: '복원 실패',
-    restoreNote: '복원 중 가상 프린터가 중지됩니다',
     githubBackup: 'Git 백업',
     enabled: '활성화됨',
     cloudLoginRequired: 'Bambu 클라우드 로그인 필요. GitHub 백업을 활성화하려면 프로필 → 클라우드 프로필에서 로그인하세요.',
@@ -4588,8 +4585,6 @@ export default {
     matchFilamentsBy: '이름 + 유형 + 브랜드로 일치',
     matchArchives: '아카이브',
     matchArchivesBy: '콘텐츠 해시로 일치 (항상 건너뜀)',
-    matchPendingUploads: '대기 중인 업로드',
-    matchPendingUploadsBy: '파일 이름으로 일치',
     matchSettingsTemplates: '설정 및 템플릿',
     matchSettingsTemplatesBy: '항상 덮어씀',
     replaceExisting: '기존 데이터 교체',
@@ -4642,7 +4637,6 @@ export default {
       maintenance_types: '유지 관리 유형',
       archives: '아카이브',
       projects: '프로젝트',
-      pending_uploads: '대기 중인 업로드',
       external_links: '외부 링크',
       api_keys: 'API 키'
     },
@@ -4813,158 +4807,6 @@ export default {
       noDelete: 'K-프로필 삭제 권한이 없습니다',
       noExport: '프로필 내보내기 권한이 없습니다',
       noImport: '프로필 가져오기 권한이 없습니다'
-    }
-  },
-  virtualPrinter: {
-    title: '가상 프린터',
-    running: '실행 중',
-    stopped: '중지됨',
-    description: {
-      default: 'Bambu Studio 및 OrcaSlicer에 표시되는 가상 프린터를 활성화합니다. 이 프린터로 전송된 파일은 인쇄 없이 바로 아카이브됩니다.',
-      proxy: '실제 프린터로 슬라이서 트래픽을 릴레이하는 프록시를 활성화하여 모든 네트워크에서 원격 인쇄가 가능합니다.'
-    },
-    enable: {
-      title: '가상 프린터 활성화',
-      visibleInSlicer: '슬라이서 검색에서 "Grove Control"로 표시됨',
-      proxyingTo: '{{name}}으로 프록시 중',
-      notActive: '활성화되지 않음'
-    },
-    model: {
-      title: '프린터 모델',
-      description: '에뮬레이션할 프린터 모델을 선택하세요.',
-      restartWarning: '모델 변경 시 가상 프린터가 재시작됩니다'
-    },
-    accessCode: {
-      title: '액세스 코드',
-      isSet: '액세스 코드가 설정됨',
-      notSet: '액세스 코드가 설정되지 않음 - 활성화하려면 필요',
-      placeholder: '8자리 코드 입력',
-      placeholderChange: '변경하려면 새 코드 입력',
-      hint: '정확히 8자여야 합니다. 슬라이서가 인증하는 데 사용됩니다.',
-      charCount: '({{count}}/8)',
-      inheritedFromTarget: '대상 프린터에서 상속됨',
-      derivedFromTargetHint: '대상 프린터의 액세스 코드를 사용합니다. 브리지는 슬라이서 인증을 실제 프린터로 전달하므로 코드가 일치해야 합니다 — 변경하려면 프린터 설정에서 액세스 코드를 편집하세요.',
-      reveal: '액세스 코드 표시',
-      hide: '액세스 코드 숨기기'
-    },
-    targetPrinter: {
-      title: '대상 프린터',
-      configured: '프록시 대상 구성됨',
-      notConfigured: '대상 프린터가 선택되지 않음 - 프록시 모드에 필요',
-      placeholder: '프린터 선택...',
-      hint: '슬라이서 트래픽을 프록시할 프린터를 선택하세요. 프린터는 LAN 모드여야 합니다.',
-      noPrinters: '구성된 프린터 없음. 프록시 모드를 사용하려면 먼저 프린터를 추가하세요.'
-    },
-    remoteInterface: {
-      title: '네트워크 인터페이스 재정의',
-      configured: '인터페이스 재정의 활성',
-      optional: '선택사항 - 자동 감지된 IP가 잘못된 경우 사용 (예: 여러 NIC, Docker, VPN)',
-      placeholder: '자동 감지 (기본값)...',
-      hint: 'SSDP를 통해 광고되고 TLS 인증서에 사용되는 IP 주소를 재정의합니다. Grove Control에 여러 네트워크 인터페이스가 있을 때 유용합니다.'
-    },
-    mode: {
-      title: '모드',
-      archive: '아카이브',
-      archiveDesc: '파일 즉시 아카이브',
-      review: '검토',
-      reviewDesc: '아카이브 전 검토',
-      queue: '대기열',
-      queueDesc: '아카이브 후 대기열 추가',
-      proxy: '프록시',
-      proxyDesc: '실제 프린터로 릴레이'
-    },
-    autoDispatch: {
-      title: '자동 발송',
-      description: '대기열에 추가될 때 자동으로 인쇄를 시작합니다. 꺼져 있으면 수동 발송을 기다립니다.'
-    },
-    queueForceColorMatch: {
-      title: '색상 및 재질 일치',
-      description: '선택한 재질과 정확한 색상이 장착된 프린터에만 전송합니다. 기본적으로 활성화되며, 비활성화하면 같은 재질에서 가장 가까운 색상을 사용할 수 있습니다.'
-    },
-    gcodeInjection: {
-      title: 'G-code 주입',
-      description: '설정에서 모델별로 구성한 G-code 스니펫을 이 가상 프린터의 작업에 적용합니다. 기본값은 꺼짐입니다.'
-    },
-    tailscaleDisabled: {
-      title: 'Tailscale 통합',
-      description: '이 가상 프린터가 Tailscale을 통해 노출되도록 표시하려면 활성화하세요. 슬라이서에 붙여넣을 IP를 알 수 있도록 호스트의 Tailscale 주소를 표시합니다. CA 가져오기 단계는 변경되지 않음 — 이 토글은 인증서에 영향을 미치지 않습니다.'
-    },
-    setupRequired: {
-      title: '설정 필요',
-      description: '가상 프린터 기능이 작동하려면 추가 시스템 구성이 필요합니다. 여기에는 포트 포워딩, 방화벽 규칙 및 플랫폼별 설정이 포함됩니다.',
-      readGuide: '활성화 전에 설정 가이드를 읽으세요'
-    },
-    archiveNameSource: {
-      title: '아카이브 이름 출처',
-      description: '가상 프린터를 통해 파일이 도착할 때 새 아카이브의 이름 지정 방법을 선택합니다. "메타데이터"는 3MF의 슬라이서 내장 제목을 사용합니다(기본값). "파일 이름"은 Bambu Studio가 FTP를 통해 전송한 파일 이름을 사용합니다. 참고: Bambu Studio는 3MF에 제목 필드가 있을 경우 "프린터로 보내기" 대화 상자에 입력한 이름을 해당 값으로 덮어쓰므로, 두 모드 모두 동일한 문자열이 표시되는 경우가 많습니다.',
-      metadata: '메타데이터',
-      filename: '파일 이름'
-    },
-    howItWorks: {
-      title: '작동 방식',
-      step1: '같은 LAN에서 가상 프린터는 검색을 통해 슬라이서(Bambu Studio / OrcaSlicer)에 자동으로 나타납니다. 다른 네트워크에서는 IP 주소와 액세스 코드로 수동으로 추가하세요.',
-      step2: '아카이브, 검토, 대기열 모드에서 슬라이서의 "전송" 버튼을 사용하여 3MF 파일을 Grove Control에 업로드하세요. 슬라이서는 "인쇄 성공"을 표시하지만 파일은 저장되고 인쇄되지 않습니다.',
-      step3: '프록시 모드에서 가상 프린터는 모든 트래픽을 실제 프린터로 릴레이합니다 — 직접 연결된 것처럼 즉시 인쇄가 시작됩니다.'
-    },
-    status: {
-      title: '상태 세부 정보',
-      printerName: '프린터 이름',
-      model: '모델',
-      serialNumber: '일련 번호',
-      mode: '모드',
-      pendingFiles: '대기 중인 파일',
-      targetPrinter: '대상 프린터',
-      ftpPort: 'FTP 포트',
-      mqttPort: 'MQTT 포트',
-      ftpConnections: 'FTP 연결',
-      mqttConnections: 'MQTT 연결'
-    },
-    toast: {
-      updated: '가상 프린터 설정 업데이트됨',
-      failedToUpdate: '설정 업데이트 실패',
-      copyFailed: '복사 실패 — 텍스트를 수동으로 선택하여 복사해 보세요',
-      accessCodeRequired: '먼저 액세스 코드를 설정해 주세요',
-      targetPrinterRequired: '먼저 대상 프린터를 선택해 주세요',
-      bindIpRequired: '먼저 바인드 IP를 설정해 주세요',
-      accessCodeEmpty: '액세스 코드는 비워둘 수 없습니다',
-      accessCodeLength: '액세스 코드는 정확히 8자여야 합니다',
-      targetCodeChangedRebind: '액세스 코드가 새 대상 프린터에 동기화되었습니다. 새 코드를 적용하려면 슬라이서에서 이 장치를 다시 추가하세요.',
-      created: '가상 프린터 생성됨',
-      failedToCreate: '가상 프린터 생성 실패',
-      deleted: '가상 프린터 삭제됨',
-      failedToDelete: '가상 프린터 삭제 실패'
-    },
-    list: {
-      title: '가상 프린터',
-      add: '추가',
-      addFirst: '가상 프린터 추가',
-      empty: '구성된 가상 프린터 없음. 하나를 추가하여 시작하세요.'
-    },
-    bindIp: {
-      title: '바인드 인터페이스',
-      placeholder: '인터페이스 선택...',
-      hint: '이 가상 프린터가 바인딩할 네트워크 인터페이스. 프린터당 고유해야 합니다.'
-    },
-    proxy: {
-      accessCodeHint: '프록시 모드에서는 슬라이서에서 대상 프린터의 액세스 코드를 사용하세요. 연결은 실제 프린터로 투명하게 전달됩니다.'
-    },
-    addDialog: {
-      title: '가상 프린터 추가',
-      name: '이름',
-      hint: '생성 후 액세스 코드, 대상 프린터 및 기타 설정을 구성할 수 있습니다.',
-      create: '생성'
-    },
-    deleteConfirm: {
-      title: '가상 프린터 삭제',
-      message: '"{{name}}"을(를) 삭제하시겠습니까? 이 프린터의 모든 서비스가 중지됩니다.'
-    },
-    caCert: {
-      title: '슬라이서 인증서',
-      description: '가상 프린터는 Grove Control CA가 서명한 TLS 인증서를 사용합니다. 이 CA 인증서를 슬라이서의 신뢰 저장소에 한 번만 가져오면 연결을 수락합니다 — 명령줄에서 복사할 필요가 없습니다.',
-      copy: '복사',
-      copied: '복사됨',
-      download: '다운로드',
-      fingerprint: 'SHA-256'
     }
   },
   modelViewer: {
@@ -5629,7 +5471,6 @@ export default {
       notificationProviders: '알림 제공자',
       filaments: '필라멘트',
       archives: '아카이브',
-      pendingUploads: '대기 중인 업로드',
       settingsTemplates: '설정 및 템플릿'
     },
     matchingInfo: {
@@ -5638,7 +5479,6 @@ export default {
       notificationProviders: '이름으로 일치',
       filaments: '이름 + 유형 + 브랜드로 일치',
       archives: '콘텐츠 해시로 일치',
-      pendingUploads: '파일 이름으로 일치',
       settingsTemplates: '항상 덮어씀'
     },
     replaceExisting: '기존 데이터 교체',
@@ -5675,7 +5515,6 @@ export default {
       maintenance: '사용자 지정 유지 관리 일정',
       archives: '모든 인쇄 데이터 + 파일 (3MF, 썸네일, 사진)',
       projects: '프로젝트, BOM 항목 및 첨부 파일',
-      pendingUploads: '검토 대기 중인 가상 프린터 업로드',
       apiKeys: 'Webhook API 키 (가져오기 시 새 키 생성)'
     },
     requiresPrinters: '프린터 선택 필요',
@@ -5685,21 +5524,6 @@ export default {
     includeAccessCodesDescription: '다른 기기로 전송하는 경우',
     includeAccessCodesWarning: '액세스 코드가 평문으로 포함됩니다. 이 백업 파일을 안전하게 보관하세요!',
     categoriesSelected: '{{selectedCount}}개 카테고리 선택됨'
-  },
-  pendingUploads: {
-    placeholders: {
-      notes: '이 인쇄에 대한 메모 추가...'
-    },
-    discardUpload: '업로드 삭제',
-    archiveAllUploads: '모든 업로드 아카이브',
-    discardAllUploads: '모든 업로드 삭제',
-    archive: '아카이브',
-    timeAgo: {
-      justNow: '방금',
-      minutesAgo: '{{minutes}}분 전',
-      hoursAgo: '{{hours}}시간 전',
-      daysAgo: '{{days}}일 전'
-    }
   },
   apiBrowser: {
     placeholders: {
@@ -6269,7 +6093,7 @@ export default {
       network_mode: {
         title: 'Docker 네트워크 모드',
         pass: '호스트 네트워크 모드로 실행 중입니다.',
-        warn: 'Grove Control가 Docker 브리지 네트워킹으로 실행 중입니다. 프린터 검색과 가상 프린터에는 호스트 네트워크 모드가 필요합니다 — "network_mode: host"로 컨테이너를 재생성하세요.',
+        warn: 'Grove Control가 Docker 브리지 네트워킹으로 실행 중입니다. 프린터 검색에는 호스트 네트워크 모드가 필요합니다 — "network_mode: host"로 컨테이너를 재생성하세요.',
         skip: 'Docker에서 실행 중이 아닙니다 — 해당 없음.'
       },
       subnet: {
@@ -6346,56 +6170,4 @@ export default {
       }
     }
   },
-  vpDiagnostic: {
-    title: '설정 확인 — {{name}}',
-    runButton: '설정 확인 실행',
-    running: '설정 확인 실행 중...',
-    runFailed: '설정 확인을 실행할 수 없습니다: {{error}}',
-    retry: '다시 실행',
-    overall: {
-      ok: '모든 확인이 통과됐습니다 — 이 가상 프린터가 올바르게 설정되었습니다.',
-      warnings: '가상 프린터가 작동하지만 일부 항목에 주의가 필요합니다.',
-      problems: '슬라이서가 이 가상 프린터를 인식하거나 사용할 수 없는 원인이 되는 문제가 발견되었습니다.'
-    },
-    check: {
-      enabled: {
-        title: '가상 프린터 활성화',
-        fail: '이 가상 프린터가 꺼져 있습니다. 검색 가능하게 하려면 켜세요.'
-      },
-      running: {
-        title: '서비스 실행 중',
-        fail: '가상 프린터가 활성화됐지만 서비스가 실행 중이 아닙니다. Grove Control 로그를 확인하세요 — 바인드 IP 충돌이나 권한 오류가 보통 원인입니다.'
-      },
-      bind_interface: {
-        title: '바인드 네트워크 인터페이스',
-        fail: '바인드 인터페이스가 설정되지 않았거나 이 호스트에 더 이상 존재하지 않습니다. 바인드 인터페이스 드롭다운에서 현재 인터페이스를 선택하세요.'
-      },
-      access_code: {
-        title: '액세스 코드 설정됨',
-        fail: '액세스 코드가 설정되지 않았습니다. 슬라이서에는 여기에 설정한 것과 동일한 8자리 액세스 코드가 필요합니다.'
-      },
-      target_printer: {
-        title: '대상 프린터',
-        fail: '대상 프린터가 선택되지 않았습니다. 프록시 모드에는 실제 프린터가 필요합니다.',
-        warn: '대상 프린터가 현재 오프라인입니다 — 재연결되면 프록시가 재개됩니다.'
-      },
-      port_ftps: {
-        title: '파일 업로드 서비스 (포트 {{port}})',
-        fail: '바인드 IP의 포트 {{port}}에서 수신 중인 서비스가 없어 슬라이서가 파일을 업로드할 수 없습니다. 이 인터페이스의 포트 충돌이 일반적인 원인입니다.'
-      },
-      port_mqtt: {
-        title: '제어 서비스 (포트 {{port}})',
-        fail: '바인드 IP의 포트 {{port}}에서 수신 중인 서비스가 없어 슬라이서가 연결하거나 상태를 표시할 수 없습니다.'
-      },
-      port_bind: {
-        title: '검색 서비스 (포트 {{port}})',
-        fail: '바인드 IP의 포트 {{port}}에서 수신 중인 서비스가 없어 슬라이서의 검색 핸드셰이크가 실패합니다.'
-      },
-      certificate: {
-        title: 'TLS 인증서',
-        pass: '인증서가 준비됐습니다. Grove Control CA 인증서(위)가 슬라이서의 신뢰 저장소에 가져와져 있는지 확인하세요.',
-        fail: '이 가상 프린터의 TLS 인증서가 없습니다. Grove Control 데이터 디렉터리가 쓰기 가능한지 확인하세요.'
-      }
-    }
-  }
 };
