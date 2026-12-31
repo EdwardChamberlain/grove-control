@@ -81,7 +81,7 @@ const locales = readdirSync(new URL('../src/i18n/locales', import.meta.url)).map
 // Both leave it the least room.
 for (const width of [1024, 1144]) {
   test(`holding the queue does not push the queue down at ${width}px`, async ({ page }) => {
-    test.setTimeout(240_000); // every language, held and not, on the dev server
+    test.setTimeout(120_000); // every language, held and not, on the dev server
     await page.setViewportSize({ width, height: 800 });
     await stubWebSocket(page);
     await page.addInitScript(() => localStorage.setItem('auth_token', 'x'));
@@ -90,11 +90,11 @@ for (const width of [1024, 1144]) {
     const notice = page.getByTestId('queue-hold-notice');
 
     for (const locale of locales) {
+      // Init scripts run in the order added, so the latest language wins.
+      await page.addInitScript((lng) => localStorage.setItem('bambutrack_language', lng), locale);
       const top = async (held: boolean) => {
         await mockApi(page, { held, readOnly: true });
         await page.goto('/queue');
-        await page.evaluate((lng) => localStorage.setItem('bambutrack_language', lng), locale);
-        await page.reload();
         await expect(page.getByRole('switch')).toBeVisible();
         if (held) await expect(notice).toBeVisible();
         await page.evaluate(() => document.fonts.ready);
