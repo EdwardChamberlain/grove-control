@@ -105,54 +105,53 @@ async def _print_time_seconds(db: AsyncSession, job: QueueJob) -> int | None:
     return None
 
 
-async def _announce_job(db: AsyncSession, item_id: int, quantity: int) -> None:
-    """Send the "job added" MQTT message and notification for one job.
+@dataclass(frozen=True)
+class _JobAdded:
+    """What a "job added" event says, as the job was when it was added.
 
-    Copies share one event, named after the first.
+    The job may be assigned, changed or deleted before the event is sent, so nothing is read back from the queue.
     """
-    item = await db.get(PrintQueueItem, item_id)
-    if item is None:
-        return
-    record = await _source_record(db, item.archive_id, item.library_file_id)
-    filename = record.filename if record else ""
-    printer = await db.get(Printer, item.printer_id) if item.printer_id else None
-    printer_name = printer.name if printer else None
-    # Read before the sends: a failed one may roll the session back.
-    printer_id, target_model = item.printer_id, item.target_model
 
+    item_id: int
+    quantity: int
+    filename: str
+    printer_id: int | None
+    printer_name: str | None
+    target_model: str | None
+
+
+async def _announce_job(event: _JobAdded) -> None:
+    """Send the "job added" MQTT message and notification for one job."""
     try:
         await mqtt_relay.on_queue_job_added(
-            job_id=item_id,
-            filename=filename,
-            printer_id=printer_id,
-            printer_name=printer_name,
+            job_id=event.item_id,
+            filename=event.filename,
+            printer_id=event.printer_id,
+            printer_name=event.printer_name,
         )
     except Exception:
-        logger.warning("Queue item %s: MQTT job-added message failed", item_id, exc_info=True)
+        logger.warning("Queue item %s: MQTT job-added message failed", event.item_id, exc_info=True)
 
-    job_name = (filename or f"Job #{item_id}").replace(".gcode.3mf", "").replace(".3mf", "")
-    if quantity > 1:
-        job_name = f"{job_name} ×{quantity}"
-    await notification_service.on_queue_job_added(
-        job_name=job_name,
-        target=printer_name or (f"Any {target_model}" if target_model else "Unassigned"),
-        db=db,
-        printer_id=printer_id,
-        printer_name=printer_name,
-    )
+    job_name = (event.filename or f"Job #{event.item_id}").replace(".gcode.3mf", "").replace(".3mf", "")
+    if event.quantity > 1:
+        job_name = f"{job_name} ×{event.quantity}"
+    async with database.async_session() as db:
+        await notification_service.on_queue_job_added(
+            job_name=job_name,
+            target=event.printer_name or (f"Any {event.target_model}" if event.target_model else "Unassigned"),
+            db=db,
+            printer_id=event.printer_id,
+            printer_name=event.printer_name,
+        )
 
 
-async def _announce_jobs(added: Sequence[tuple[int, int]]) -> None:
-    """Announce each ``(first item id, quantity)`` in its own session.
-
-    A failure is logged and does not stop the remaining jobs.
-    """
-    for item_id, quantity in added:
+async def _announce_jobs(events: Sequence[_JobAdded]) -> None:
+    """Announce each added job. A failure does not stop the remaining ones."""
+    for event in events:
         try:
-            async with database.async_session() as db:
-                await _announce_job(db, item_id, quantity)
+            await _announce_job(event)
         except Exception:
-            logger.warning("Queue item %s: job-added event failed", item_id, exc_info=True)
+            logger.warning("Queue item %s: job-added event failed", event.item_id, exc_info=True)
 
 
 async def _claim_positions(db: AsyncSession, printer_id: int | None, count: int, insert_position: int | None) -> int:
@@ -213,6 +212,13 @@ async def enqueue_items(
     # Parse and validate every job before touching the queue.
     prepared = [(job, _filament_overrides_json(job), await _print_time_seconds(db, job)) for job in jobs]
     count = sum(job.quantity for job in jobs)
+    # Read what the events need now, before the job can change.
+    filenames = []
+    for job in jobs:
+        record = await _source_record(db, job.values.get("archive_id"), job.values.get("library_file_id"))
+        filenames.append(record.filename if record else "")
+    printer = await db.get(Printer, printer_id) if printer_id is not None else None
+    printer_name = printer.name if printer else None
     position = await _claim_positions(db, printer_id, count, insert_position)
 
     items: list[PrintQueueItem] = []
@@ -238,12 +244,21 @@ async def enqueue_items(
     await ws_manager.send_queue_work_changed()
     scheduler.wake()
 
-    added: list[tuple[int, int]] = []
+    events: list[_JobAdded] = []
     first = 0
-    for job in jobs:
-        added.append((items[first].id, job.quantity))
+    for job, filename in zip(jobs, filenames, strict=True):
+        events.append(
+            _JobAdded(
+                item_id=items[first].id,
+                quantity=job.quantity,
+                filename=filename,
+                printer_id=printer_id,
+                printer_name=printer_name,
+                target_model=job.values.get("target_model"),
+            )
+        )
         first += job.quantity
     # In the background: a slow or failing provider must not delay or fail an
     # add that has already committed.
-    spawn_background_task(_announce_jobs(added), name="queue-job-added")
+    spawn_background_task(_announce_jobs(events), name="queue-job-added")
     return items

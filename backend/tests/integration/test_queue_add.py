@@ -227,6 +227,26 @@ async def test_adding_does_not_wait_for_the_events(db_session, queue_events, add
 
 @pytest.mark.asyncio
 @pytest.mark.integration
+async def test_events_describe_the_job_as_added(db_session, printer_factory, queue_events, added_events):
+    """A job assigned or deleted before its event is sent is still announced as added."""
+    _, notify = added_events
+    printer = await printer_factory(name="Bay 1")
+
+    first, second = await enqueue_items(
+        db_session,
+        [QueueJob(values={"target_model": "X1C"}), QueueJob(values={"target_model": "X1C"})],
+        printer_id=None,
+    )
+    first.printer_id = printer.id
+    await db_session.delete(second)
+    await db_session.commit()
+    await _events_sent()
+
+    assert [(c.kwargs["target"], c.kwargs["printer_id"]) for c in notify.await_args_list] == [("Any X1C", None)] * 2
+
+
+@pytest.mark.asyncio
+@pytest.mark.integration
 async def test_stores_the_estimate_from_the_jobs_file(db_session, queue_events, tmp_path):
     sliced = tmp_path / "plates.gcode.3mf"
     with zipfile.ZipFile(sliced, "w") as zf:
