@@ -91,18 +91,23 @@ description in the PR title instead.
 ## Pull requests
 
 Every change follows the same order: issue → draft PR → independent review →
-fix the findings → take the PR out of draft → merged by the maintainer.
+fix the findings → mark the PR ready → maintainer review and merge.
 
+- **The agent** raises the issue (if there is none), implements the solution,
+  opens the draft PR, gets the independent review, fixes its findings and marks
+  the PR ready.
+- **The maintainer** reviews the ready PR and merges it.
 - Open every PR as a draft. This replaces the "not a draft" rule for human
   contributors in
   [Opening the Pull Request](CONTRIBUTING.md#opening-the-pull-request).
-- Take a PR out of draft only when it is fully ready to merge: the work in the
-  issue is complete, the posted [review](#code-review) covers every change and
-  its findings are dealt with, any review comments from people are addressed,
-  CI is green and there are no conflicts with `dev`.
-- A PR that is out of draft should expect to be merged by the maintainer, at any
-  time. If it stops being ready (more changes are needed, CI fails or it
-  conflicts with `dev`), convert it back to draft before you do anything else.
+- Mark the PR ready when you believe it is ready for human review: the work in
+  the issue is complete, the posted [review](#code-review) covers every change
+  and its findings are dealt with, any review comments from people are
+  addressed, CI is green and there are no conflicts with `dev`.
+- A ready PR should expect to be merged if the maintainer is satisfied with it,
+  so do not leave known work outstanding. If it stops being ready (more changes
+  are needed, CI fails or it conflicts with `dev`), convert it back to draft
+  before you do anything else.
 - Approve or merge a PR only when the user has explicitly asked you to do so for
   that PR. Consent for one PR does not carry over to the next.
 
