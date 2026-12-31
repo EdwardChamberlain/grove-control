@@ -10,7 +10,10 @@
   stage including paused, and after any earlier finished print the failure of
   the next job was ignored. A job that stops without an error is shown as
   cancelled, including an H2D cancel, whose extra motion-controller code
-  (`0C00_001B`) is no longer shown as a fault on the printer card.
+  (`0C00_001B`) is no longer shown as a fault on the printer card. As after any
+  other finished, failed or cancelled job, the printer then waits for the plate
+  to be cleared before the next queued job starts, even when nothing printed
+  (#525).
 - Queue: the webhook queue-add now refuses, with a 400, a file sliced for a printer it cannot run on. Assigning a
   printer to model-targeted jobs with bulk edit now replaces the model and location target instead of keeping both
   (#493).

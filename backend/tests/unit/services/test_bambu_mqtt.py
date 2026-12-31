@@ -722,6 +722,50 @@ class TestPrePrintFailureCompletion:
 
         assert calls == []
 
+    def _feed(self, mqtt_client, *steps):
+        """Drive a real state sequence. A step is a gcode_state, or (state, hms)."""
+        results = []
+        mqtt_client.on_print_start = lambda data: None
+        mqtt_client.on_print_complete = lambda data: results.append(data)
+        for step in steps:
+            state, hms = step if isinstance(step, tuple) else (step, None)
+            message = {"gcode_state": state, "gcode_file": "/data/Metadata/plate_1.gcode"}
+            if hms is not None:
+                message["hms"] = hms
+            mqtt_client._process_message({"print": message})
+        return results
+
+    PARSE_ERROR = [{"attr": 0x05000000, "code": 0x4003}]
+
+    def test_slicing_rejection_after_an_earlier_print_is_failed(self, mqtt_client):
+        """The re-arm covers SLICING as well as PREPARE."""
+        results = self._feed(mqtt_client, "IDLE", "RUNNING", "FINISH", "IDLE", "SLICING", ("IDLE", self.PARSE_ERROR))
+
+        assert [r["status"] for r in results] == ["completed", "failed"]
+
+    @pytest.mark.parametrize("earlier_end", ["FINISH", "FAILED"])
+    def test_next_job_starting_straight_from_a_terminal_state_is_re_armed(self, mqtt_client, earlier_end):
+        """No IDLE between the end of one job and the start of the next."""
+        results = self._feed(mqtt_client, "IDLE", "RUNNING", earlier_end, "PREPARE", ("FAILED", self.PARSE_ERROR))
+
+        assert len(results) == 2
+        assert results[1]["status"] == "failed"
+        assert results[1]["hms_errors"]
+
+    @pytest.mark.parametrize(("end_state", "expected"), [("FINISH", "completed"), ("FAILED", "failed")])
+    def test_paused_print_ending_in_finish_or_failed_completes(self, mqtt_client, end_state, expected):
+        results = self._feed(mqtt_client, "IDLE", "RUNNING", "PAUSE", end_state)
+
+        assert [r["status"] for r in results] == [expected]
+
+    def test_failure_after_a_restart_while_paused_completes(self, mqtt_client):
+        """Grove Control starts while a print is already paused, so RUNNING was
+        never seen (`_was_running` is False). The later FAILED still ends the job
+        because PAUSE is an active state."""
+        results = self._feed(mqtt_client, "PAUSE", "FAILED")
+
+        assert [r["status"] for r in results] == ["failed"]
+
     def test_first_push_idle_does_not_trigger(self, mqtt_client):
         """A first push of IDLE after Grove Control starts must not fire completion."""
         _, calls = self._client_with_callback(mqtt_client)
