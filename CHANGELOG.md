@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Queue: in German, Spanish, French, Italian, Brazilian Portuguese and Turkish, the plate-clear button now reads as
+  an action instead of looking as if the plate had already been cleared, most visibly in its short form on phones. The
+  same new wording is used on printer cards and camera tiles (#505).
 - Slicing: the filament preset filled in by default now gets credit for colour only when it matches the model's
   colour exactly. A close shade no longer counts, so you may sometimes need to pick the preset yourself (#514).
 - Print dialog: the postpone time field no longer cuts off the AM/PM suffix in browsers that show a 12-hour time
