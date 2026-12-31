@@ -80,12 +80,13 @@ const locales = readdirSync(new URL('../src/i18n/locales', import.meta.url)).map
 // 1024 is where the notice moves beside the tabs; 1144 is where the sidebar expands.
 // Both leave it the least room.
 for (const width of [1024, 1144]) {
-  test(`holding the queue does not push the summary bar down at ${width}px`, async ({ page }) => {
+  test(`holding the queue does not push the queue down at ${width}px`, async ({ page }) => {
     test.setTimeout(240_000); // every language, held and not, on the dev server
     await page.setViewportSize({ width, height: 800 });
     await stubWebSocket(page);
     await page.addInitScript(() => localStorage.setItem('auth_token', 'x'));
-    const bar = page.getByTestId('queue-stats-bar');
+    // The search box sits below the summary bar, so a held-only box anywhere above moves it.
+    const search = page.getByRole('searchbox');
     const notice = page.getByTestId('queue-hold-notice');
 
     for (const locale of locales) {
@@ -97,7 +98,7 @@ for (const width of [1024, 1144]) {
         await expect(page.getByRole('switch')).toBeVisible();
         if (held) await expect(notice).toBeVisible();
         await page.evaluate(() => document.fonts.ready);
-        return (await bar.boundingBox())!.y;
+        return (await search.boundingBox())!.y;
       };
       const before = await top(false);
       expect(await top(true), locale).toBe(before);
