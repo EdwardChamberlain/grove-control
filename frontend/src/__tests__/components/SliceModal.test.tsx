@@ -1168,6 +1168,34 @@ describe('pickFilamentForSlot — long-form printer tag (#2628)', () => {
   });
 });
 
+describe('pickFilamentForSlot — colour', () => {
+  const preset = (id: string, source: 'cloud' | 'standard', filament_colour: string) => ({
+    id,
+    name: id,
+    source,
+    filament_type: 'PLA',
+    filament_colour,
+  });
+  const pick = (standardColour: string) =>
+    pickFilamentForSlot(
+      makeUnified({
+        cloud: { printer: [], process: [], filament: [preset('near', 'cloud', '#F80000')] },
+        standard: { printer: [], process: [], filament: [preset('other', 'standard', standardColour)] },
+      }),
+      { type: 'PLA', color: '#FF0000' },
+      null,
+      buildCompatibilityIndex({}),
+    );
+
+  it('gives a near colour no points, so the preset source decides', () => {
+    expect(pick('#0000FF')).toEqual({ source: 'cloud', id: 'near' });
+  });
+
+  it('prefers an exactly equal colour over a near one from a higher source', () => {
+    expect(pick('#FF0000')).toEqual({ source: 'standard', id: 'other' });
+  });
+});
+
 // Pure-function tests for the filament slot picker. Pinned as a separate
 // describe so the contract is visible without needing the modal mount.
 describe('pickFilamentForSlot — printer-compat contract (#1851)', () => {

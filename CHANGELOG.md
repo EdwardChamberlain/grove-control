@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Slicing: the filament preset filled in by default now gets credit for colour only when it matches the model's
+  colour exactly. A close shade no longer counts, so you may sometimes need to pick the preset yourself (#514).
 - Appearance: Safari's Adaptive Dark Mode should no longer recolour Grove, which turned some white text black in the
   dark theme. No browser setting needs changing (#508).
 - Queue: holding the queue no longer adds a box that pushes the queue down (#504). The switch is now labelled
