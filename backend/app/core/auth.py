@@ -893,7 +893,7 @@ async def is_auth_enabled(db: AsyncSession) -> bool:
     return enabled
 
 
-async def _user_from_api_key(db: AsyncSession, api_key: APIKey) -> User | None:
+async def user_from_api_key(db: AsyncSession, api_key: APIKey) -> User | None:
     """Resolve the owner of a validated API key, or None for legacy ownerless keys.
 
     Cloud routes (and any route that needs caller identity) read the returned
@@ -971,13 +971,33 @@ async def resolve_api_key_owner(
         # The operation's permission dependency reports invalid credentials;
         # avoid changing that response shape in this identity-only helper.
         return None
-    owner = await _user_from_api_key(db, api_key)
+    owner = await user_from_api_key(db, api_key)
     if owner is None:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="API-keyed writes require an active API key owner",
         )
     return owner
+
+
+async def optional_api_key_owner(
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)] = None,
+    x_api_key: Annotated[str | None, Header(alias="X-API-Key")] = None,
+    db: AsyncSession = Depends(get_db),
+) -> User | None:
+    """The active owner of the request's API key, if it has one.
+
+    Identity only, for recording who created a row. Unlike
+    :func:`resolve_api_key_owner` it never rejects the request: permission
+    dependencies decide what is allowed.
+    """
+    api_key_value = x_api_key
+    if api_key_value is None and credentials and credentials.credentials.startswith("bb_"):
+        api_key_value = credentials.credentials
+    if api_key_value is None:
+        return None
+    api_key = await _validate_api_key(db, api_key_value)
+    return await user_from_api_key(db, api_key) if api_key else None
 
 
 async def _validate_api_key(db: AsyncSession, api_key_value: str) -> APIKey | None:

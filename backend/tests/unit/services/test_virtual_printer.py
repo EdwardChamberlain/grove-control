@@ -1482,6 +1482,7 @@ class TestVirtualPrinterInstance:
                 self.add = lambda item: added_items.append(item)
                 self.commit = AsyncMock()
                 self.get_bind = MagicMock()
+                self.get = AsyncMock(return_value=None)
 
             async def execute(self, query):  # noqa: ARG002
                 """Return a stub result whose `.scalar()` reports the existing
@@ -1568,6 +1569,7 @@ class TestVirtualPrinterInstance:
                 self.add = _add
                 self.commit = AsyncMock()
                 self.get_bind = MagicMock()
+                self.get = AsyncMock(return_value=None)
 
             async def execute(self, query):  # noqa: ARG002
                 """Return MAX(position) = 0 so plate items land at 1, 2, 3."""

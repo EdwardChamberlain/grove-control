@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Queue: jobs added by the webhook, the library's bulk add and virtual printer queue mode now carry a print-time
+  estimate and send the "job added" MQTT message and notification, one per job. Webhook and library jobs also record
+  their creator, so "own job" permissions and per-user print emails apply to them. The MQTT message now names library files (#498).
 - Library: files added to the queue from the library are now numbered after the other unassigned pending jobs, as in
   the print dialog, instead of after the highest position of any job (any printer, finished ones included) (#485).
 - Queue: the webhook queue-add now refuses, with a 400, a file sliced for a printer it cannot run on. Assigning a

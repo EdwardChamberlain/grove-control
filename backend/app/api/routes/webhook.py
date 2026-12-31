@@ -7,7 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.app.api.routes.print_queue import _require_compatible_target
-from backend.app.core.auth import check_permission, check_printer_access, get_api_key
+from backend.app.core.auth import check_permission, check_printer_access, get_api_key, user_from_api_key
 from backend.app.core.config import settings
 from backend.app.core.database import get_db
 from backend.app.models.api_key import APIKey
@@ -107,6 +107,7 @@ async def webhook_add_to_queue(
     source_path = (
         archive_path if archive_path.is_absolute() else settings.base_dir / archive_path
     )  # SEC-PATH-OK: archive.file_path is DB-stored and internally generated; legacy rows may be absolute
+    creator = await user_from_api_key(db, api_key)
     job = QueueJob(
         source_path=source_path,
         requested_overrides=[override.model_dump(exclude_unset=True) for override in data.filament_overrides]
@@ -118,6 +119,7 @@ async def webhook_add_to_queue(
             "scheduled_time": scheduled_time,
             "require_previous_success": data.require_previous_success,
             "auto_off_after": data.auto_off_after,
+            "created_by_id": creator.id if creator else None,
         },
     )
     try:

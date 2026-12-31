@@ -717,6 +717,61 @@ class TestLibraryAddToQueueAPI:
 
     @pytest.mark.asyncio
     @pytest.mark.integration
+    async def test_bulk_queue_records_the_api_key_owner(
+        self, async_client: AsyncClient, db_session, library_file_factory, tmp_path
+    ):
+        from backend.app.core.auth import generate_api_key
+        from backend.app.models.api_key import APIKey
+        from backend.app.models.print_queue import PrintQueueItem
+        from backend.app.models.user import User
+
+        source = tmp_path / "owned.gcode.3mf"
+        source.write_bytes(b"not a zip")
+        lib_file = await library_file_factory(file_path=str(source))
+        owner = User(username="bulk-owner", password_hash="x")
+        db_session.add(owner)
+        await db_session.commit()
+        full_key, key_hash, key_prefix = generate_api_key()
+        db_session.add(APIKey(name="bulk", key_hash=key_hash, key_prefix=key_prefix, can_queue=True, user_id=owner.id))
+        await db_session.commit()
+
+        response = await async_client.post(
+            "/api/v1/library/files/add-to-queue", json={"file_ids": [lib_file.id]}, headers={"X-API-Key": full_key}
+        )
+
+        assert response.status_code == 200, response.text
+        item_id = response.json()["added"][0]["queue_item_id"]
+        item = await db_session.get(PrintQueueItem, item_id, populate_existing=True)
+        assert item.created_by_id == owner.id
+
+    @pytest.mark.asyncio
+    @pytest.mark.integration
+    async def test_bulk_queue_records_the_signed_in_user(
+        self, async_client: AsyncClient, db_session, library_file_factory, tmp_path
+    ):
+        from backend.app.models.print_queue import PrintQueueItem
+
+        await async_client.post(
+            "/api/v1/auth/setup",
+            json={"auth_enabled": True, "admin_username": "bulkadmin", "admin_password": "AdminPass1!"},
+        )
+        login = await async_client.post("/api/v1/auth/login", json={"username": "bulkadmin", "password": "AdminPass1!"})
+        headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
+        source = tmp_path / "signed-in.gcode.3mf"
+        source.write_bytes(b"not a zip")
+        lib_file = await library_file_factory(file_path=str(source))
+
+        response = await async_client.post(
+            "/api/v1/library/files/add-to-queue", json={"file_ids": [lib_file.id]}, headers=headers
+        )
+
+        assert response.status_code == 200, response.text
+        item_id = response.json()["added"][0]["queue_item_id"]
+        item = await db_session.get(PrintQueueItem, item_id, populate_existing=True)
+        assert item.created_by_id == login.json()["user"]["id"]
+
+    @pytest.mark.asyncio
+    @pytest.mark.integration
     async def test_bulk_queue_defaults_both_slot_checks_on(
         self, async_client: AsyncClient, db_session, library_file_factory, tmp_path
     ):

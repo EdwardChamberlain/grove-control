@@ -399,7 +399,7 @@ async def delete_user(
     # enforcement off (the project's existing pattern — same reason the
     # blocks above set created_by_id = NULL by hand). Without an explicit
     # DELETE here, deleting a user on SQLite would leave their API keys
-    # with a dangling user_id and ``_user_from_api_key`` would return None,
+    # with a dangling user_id and ``user_from_api_key`` would return None,
     # silently degrading the keys to anonymous (and locking them out of
     # /cloud/* — but the rest of the API would still accept them, which is
     # exactly the orphan-key state the CASCADE was meant to prevent).
