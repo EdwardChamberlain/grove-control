@@ -90,9 +90,16 @@ description in the PR title instead.
 
 ## Pull requests
 
-- Open PRs as regular PRs, never as drafts, even if a tool or environment
-  defaults to draft. See
+- Open every PR as a draft. This replaces the "not a draft" rule for human
+  contributors in
   [Opening the Pull Request](CONTRIBUTING.md#opening-the-pull-request).
+- Take a PR out of draft only when it is fully ready to merge: the work in the
+  issue is complete, the posted [review](#code-review) covers every change and
+  its findings are dealt with, CI is green and there are no conflicts with
+  `dev`.
+- A PR that is out of draft should expect to be merged by the maintainer, at any
+  time. If it stops being ready (more changes are needed, CI fails or it
+  conflicts with `dev`), convert it back to draft before you do anything else.
 - Approve or merge a PR only when the user has explicitly asked you to do so for
   that PR. Consent for one PR does not carry over to the next.
 
