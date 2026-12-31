@@ -470,7 +470,7 @@ Before you push, check that:
    - Fill out the PR template completely
    - Link any related issues
    - Include before/after screenshots for any visual changes
-   - **Open it as a regular PR, not a draft** (AI agents open drafts instead; see [AGENTS.md](AGENTS.md#pull-requests)). A PR is either ready for review or it isn't ready to be raised yet. Drafts only add an extra step, so keep the work on your branch until it is ready, then open the PR.
+   - **Human contributors: open it as a regular PR, not a draft.** (AI agents follow [AGENTS.md](AGENTS.md#pull-requests) instead.) A PR is either ready for review or it isn't ready to be raised yet. Drafts only add an extra step, so keep the work on your branch until it is ready, then open the PR.
 
 3. **Wait for review** - maintainers will review your PR and may request changes
 
