@@ -319,10 +319,15 @@ async def test_upload_that_cannot_be_read_is_kept_and_does_not_stop_startup(db_s
     await _legacy_tables(db_session)
     await _pending(db_session, data_dir / "virtual_printer" / "uploads" / "1" / "locked.3mf")
 
-    def refuse(path):
-        raise PermissionError(13, "Permission denied", str(path))
+    real_stat = Path.stat
 
-    monkeypatch.setattr(Path, "is_file", refuse)
+    def refuse(path, **kwargs):
+        if path.name == "locked.3mf":
+            raise PermissionError(13, "Permission denied", str(path))
+        return real_stat(path, **kwargs)
+
+    monkeypatch.setattr(Path, "stat", refuse)
+    monkeypatch.setattr(Path, "is_file", lambda path: False)  # what Python 3.14 answers
 
     await remove_virtual_printer_data(db_session)
 

@@ -122,7 +122,10 @@ async def _archive_pending_uploads(db: AsyncSession) -> int:
     for row in [dict(row) for row in rows]:
         try:
             source = _upload_path(row["file_path"])
-            if not source.is_file():
+            try:
+                # Not is_file(): from Python 3.14 it also answers False for a file it may not read.
+                source.stat()
+            except FileNotFoundError:
                 # A file gone while the uploads folder is still there was deleted: the old app
                 # could remove a file, or a whole virtual printer's folder, and leave the row.
                 # Without the uploads folder it may only be unmounted or not yet restored.
@@ -138,7 +141,7 @@ async def _archive_pending_uploads(db: AsyncSession) -> int:
                     await db.execute(text("DELETE FROM pending_uploads WHERE id = :id"), {"id": row["id"]})
                     await db.commit()
                     continue
-                raise FileNotFoundError(f"{source} is not there")
+                raise
             archive = await ArchiveService(db).archive_print(
                 printer_id=None,
                 source_file=source,
