@@ -1140,9 +1140,9 @@ export default {
   queue: {
     hold: {
       label: 'Suspendre la file',
-      bannerTitle: 'File suspendue. Aucune tâche en attente ne démarrera.',
-      bannerHint: 'Les travaux déjà démarrés se termineront. Désactivez « Suspendre la file » pour reprendre.',
-      bannerHintNoPermission: 'Les travaux déjà démarrés se termineront. Seuls les utilisateurs autorisés peuvent relancer la file.',
+      onHold: 'Suspendue',
+      notice: 'File suspendue. Aucune tâche en attente ne démarrera.',
+      noticeNoPermission: 'File suspendue. Seuls les utilisateurs autorisés peuvent la relancer.',
       noPermission: 'Vous n\'avez pas la permission de suspendre la file',
       failed: 'Impossible de modifier la suspension de la file',
     },

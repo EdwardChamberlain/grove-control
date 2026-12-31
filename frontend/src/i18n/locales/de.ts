@@ -1140,9 +1140,9 @@ export default {
   queue: {
     hold: {
       label: 'Warteschlange anhalten',
-      bannerTitle: 'Warteschlange angehalten. Es starten keine wartenden Aufträge.',
-      bannerHint: 'Bereits gestartete Aufträge werden abgeschlossen. Zum Fortsetzen „Warteschlange anhalten“ ausschalten.',
-      bannerHintNoPermission: 'Bereits gestartete Aufträge werden abgeschlossen. Nur berechtigte Benutzer können die Warteschlange freigeben.',
+      onHold: 'Angehalten',
+      notice: 'Angehalten. Es starten keine wartenden Aufträge.',
+      noticeNoPermission: 'Angehalten. Nur berechtigte Benutzer können die Warteschlange freigeben.',
       noPermission: 'Sie haben keine Berechtigung, die Warteschlange anzuhalten',
       failed: 'Die Warteschlangensperre konnte nicht geändert werden',
     },

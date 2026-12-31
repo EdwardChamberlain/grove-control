@@ -1140,9 +1140,9 @@ export default {
   queue: {
     hold: {
       label: 'Retener cola',
-      bannerTitle: 'Cola retenida. No se iniciará ningún trabajo en cola.',
-      bannerHint: 'Los trabajos ya iniciados terminarán. Desactiva «Retener cola» para reanudar.',
-      bannerHintNoPermission: 'Los trabajos ya iniciados terminarán. Solo los usuarios con permiso pueden liberar la cola.',
+      onHold: 'Retenida',
+      notice: 'Cola retenida. No se iniciará ningún trabajo en cola.',
+      noticeNoPermission: 'Cola retenida. Solo los usuarios con permiso pueden liberarla.',
       noPermission: 'No tienes permiso para retener la cola',
       failed: 'No se pudo cambiar la retención de la cola',
     },

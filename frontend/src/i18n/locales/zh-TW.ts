@@ -1140,9 +1140,9 @@ export default {
   queue: {
     hold: {
       label: '暫停佇列',
-      bannerTitle: '佇列已暫停。排隊中的工作不會開始。',
-      bannerHint: '已開始的工作會完成。關閉「暫停佇列」即可恢復。',
-      bannerHintNoPermission: '已開始的工作會完成。只有具權限的使用者可以解除暫停。',
+      onHold: '已暫停',
+      notice: '已暫停。排隊中的工作不會開始。',
+      noticeNoPermission: '已暫停。只有具權限的使用者可以解除。',
       noPermission: '您沒有暫停佇列的權限',
       failed: '無法變更佇列暫停狀態',
     },

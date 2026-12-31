@@ -193,6 +193,9 @@ describe('QueuePage', () => {
       const user = userEvent.setup();
       let held = false;
       server.use(
+        http.get('*/api/v1/queue/', () =>
+          HttpResponse.json([{ id: 1, position: 1, status: 'pending', library_file_id: 1, library_file_name: 'Job 1' }]),
+        ),
         http.get('*/api/v1/queue/hold', () => HttpResponse.json({ held })),
         http.put('*/api/v1/queue/hold', async ({ request }) => {
           held = ((await request.json()) as { held: boolean }).held;
@@ -204,15 +207,20 @@ describe('QueuePage', () => {
       const holdSwitch = await screen.findByRole('switch', { name: 'Hold Queue' });
       await waitFor(() => expect(holdSwitch).toBeEnabled());
       expect(holdSwitch).not.toBeChecked();
-      expect(screen.queryByText(/Queue on hold/)).not.toBeInTheDocument();
+      expect(screen.queryByText(/On hold/)).not.toBeInTheDocument();
 
       await user.click(holdSwitch);
-      expect(await screen.findByText('Queue on hold. No queued jobs will start.')).toBeInTheDocument();
-      expect(screen.getByText(/Turn off Hold Queue to resume/)).toBeInTheDocument();
+      await waitFor(() =>
+        expect(screen.getByTestId('queue-hold-status')).toHaveTextContent('On hold. No queued jobs will start.'),
+      );
+      // Said beside Up next too, once there is a job waiting.
+      expect(
+        within(screen.getByTestId('queue-section-up-next')).getByText('On hold. No queued jobs will start.'),
+      ).toBeInTheDocument();
       expect(held).toBe(true);
 
       await user.click(holdSwitch);
-      await waitFor(() => expect(screen.queryByText(/Queue on hold/)).not.toBeInTheDocument());
+      await waitFor(() => expect(screen.queryByText(/On hold/)).not.toBeInTheDocument());
       expect(held).toBe(false);
     });
 
@@ -242,10 +250,17 @@ describe('QueuePage', () => {
           HttpResponse.json({ id: 7, username: 'operator', is_admin: false, permissions: ['queue:read', 'queue:update_own'] }),
         ),
       );
+      server.use(
+        http.get('*/api/v1/queue/', () =>
+          HttpResponse.json([{ id: 1, position: 1, status: 'pending', library_file_id: 1, library_file_name: 'Job 1' }]),
+        ),
+      );
       localStorage.setItem('auth_token', 'test-token');
       render(<QueuePage />);
 
-      expect(await screen.findByText(/Only users with permission can release the hold/)).toBeInTheDocument();
+      // Said beside Up next, so it does not depend on a hover tooltip.
+      const heading = await screen.findByTestId('queue-section-up-next');
+      expect(await within(heading).findByText('On hold. Only users with permission can release it.')).toBeInTheDocument();
       expect(screen.getByRole('switch', { name: 'Hold Queue' })).toBeDisabled();
     });
 

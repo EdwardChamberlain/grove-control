@@ -2017,6 +2017,7 @@ export function QueuePage() {
                 testId="queue-section-up-next"
                 label={t('queue.sections.upNext')}
                 count={pendingItems.length}
+                note={queueHold?.held && t(hasPermission('queue:update_all') ? 'queue.hold.notice' : 'queue.hold.noticeNoPermission')}
                 className={`mb-2 sm:mb-3 ${activeItems.length > 0 ? 'mt-4 sm:mt-5' : ''}`}
               />
               <DndContext
