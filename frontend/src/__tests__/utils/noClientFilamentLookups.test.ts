@@ -52,7 +52,7 @@ const ALLOWED: Record<string, string[]> = {
   canonicalFilamentType: [],
   filamentTypesCompatible: [],
   filterFilamentsByNozzle: [],
-  // A hex-distance check: nothing ranks or matches filaments by colour closeness.
+  // A hex-distance check: no client code ranks or matches filaments by colour closeness.
   colorsAreSimilar: [],
 };
 

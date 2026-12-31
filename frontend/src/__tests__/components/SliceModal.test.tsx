@@ -1176,11 +1176,13 @@ describe('pickFilamentForSlot — colour', () => {
     filament_type: 'PLA',
     filament_colour,
   });
+  // The other preset comes from the higher-ranked source, so the standard one
+  // only wins if its colour earns points.
   const pick = (standardColour: string) =>
     pickFilamentForSlot(
       makeUnified({
-        cloud: { printer: [], process: [], filament: [preset('near', 'cloud', '#F80000')] },
-        standard: { printer: [], process: [], filament: [preset('other', 'standard', standardColour)] },
+        cloud: { printer: [], process: [], filament: [preset('other', 'cloud', '#0000FF')] },
+        standard: { printer: [], process: [], filament: [preset('candidate', 'standard', standardColour)] },
       }),
       { type: 'PLA', color: '#FF0000' },
       null,
@@ -1188,11 +1190,11 @@ describe('pickFilamentForSlot — colour', () => {
     );
 
   it('gives a near colour no points, so the preset source decides', () => {
-    expect(pick('#0000FF')).toEqual({ source: 'cloud', id: 'near' });
+    expect(pick('#F80000')).toEqual({ source: 'cloud', id: 'other' });
   });
 
-  it('prefers an exactly equal colour over a near one from a higher source', () => {
-    expect(pick('#FF0000')).toEqual({ source: 'standard', id: 'other' });
+  it('gives an exactly equal colour enough points to beat a higher source', () => {
+    expect(pick('#FF0000')).toEqual({ source: 'standard', id: 'candidate' });
   });
 });
 
