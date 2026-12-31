@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Appearance: Safari's Adaptive Dark Mode should no longer recolour Grove, which turned some white text black in the
+  dark theme. No browser setting needs changing (#508).
 - Queue: holding the queue no longer adds a box that pushes the queue down (#504). The switch is now labelled
   "On hold" in orange, and the "Up next" heading says no queued jobs will start (not on phones). The page no longer
   says that jobs already started will finish, or to turn off Hold Queue to resume; both still apply.

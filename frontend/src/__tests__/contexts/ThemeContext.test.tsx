@@ -175,6 +175,25 @@ describe('ThemeContext', () => {
     });
   });
 
+  describe('color-scheme meta tag', () => {
+    it('opts out of browser recolouring and follows the active theme', () => {
+      mockMatchMedia(false);
+      const meta = document.createElement('meta');
+      meta.name = 'color-scheme';
+      document.head.appendChild(meta);
+
+      const { result } = renderHook(() => useTheme(), { wrapper });
+
+      act(() => result.current.setMode('light'));
+      expect(meta.content).toBe('only light');
+
+      act(() => result.current.setMode('dark'));
+      expect(meta.content).toBe('only dark');
+
+      meta.remove();
+    });
+  });
+
   describe('toggleMode', () => {
     it('cycles dark → light → system → dark', () => {
       mockMatchMedia(false);
