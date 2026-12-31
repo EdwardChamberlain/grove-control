@@ -772,6 +772,37 @@ class TestLibraryAddToQueueAPI:
 
     @pytest.mark.asyncio
     @pytest.mark.integration
+    async def test_bulk_queue_appends_after_the_unassigned_jobs(
+        self, async_client: AsyncClient, db_session, library_file_factory, printer_factory, tmp_path
+    ):
+        """Positions are numbered among pending unassigned jobs, as in ``POST /queue/`` (#485)."""
+        from backend.app.models.print_queue import PrintQueueItem
+
+        printer = await printer_factory()
+        db_session.add_all(
+            [
+                PrintQueueItem(position=2, status="pending"),
+                PrintQueueItem(position=30, status="pending", printer_id=printer.id),
+                PrintQueueItem(position=40, status="completed"),
+            ]
+        )
+        await db_session.commit()
+        file_ids = []
+        for name in ("first.gcode.3mf", "second.gcode.3mf"):
+            source = tmp_path / name
+            source.write_bytes(b"sliced")
+            file_ids.append((await library_file_factory(filename=name, file_path=str(source))).id)
+
+        response = await async_client.post("/api/v1/library/files/add-to-queue", json={"file_ids": file_ids})
+
+        assert response.status_code == 200
+        added = response.json()["added"]
+        assert [entry["file_id"] for entry in added] == file_ids
+        items = [await db_session.get(PrintQueueItem, entry["queue_item_id"]) for entry in added]
+        assert [(item.library_file_id, item.position) for item in items] == [(file_ids[0], 3), (file_ids[1], 4)]
+
+    @pytest.mark.asyncio
+    @pytest.mark.integration
     async def test_bulk_queue_rejects_the_removed_job_level_fields(self, async_client: AsyncClient):
         for field, value, replacement in (
             ("force_color_match", False, "force_series_match"),
