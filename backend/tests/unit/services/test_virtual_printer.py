@@ -1543,6 +1543,8 @@ class TestVirtualPrinterInstance:
         queue_item = added_items[0]
         # Position = max(7) + 1 = 8 — NOT the legacy hardcoded 1.
         assert queue_item.position == 8
+        # The job goes on the queue of the printer this VP is bound to.
+        assert queue_item.printer_id == 99
 
     @pytest.mark.asyncio
     async def test_add_to_print_queue_multi_plate_send_all_enqueues_one_per_plate(self, tmp_path):
