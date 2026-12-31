@@ -104,7 +104,8 @@ export function QueueStatsBar({
                 checked={hold.held}
                 onChange={hold.onChange}
                 disabled={!hold.canChange || hold.pending}
-                aria-label={t('queue.hold.label')}
+                // Matches the visible wording, so voice control finds the switch by what it says.
+                aria-label={t(hold.held ? 'queue.hold.onHold' : 'queue.hold.label')}
               />
             </label>
             {action && (
