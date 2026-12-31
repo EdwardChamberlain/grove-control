@@ -116,9 +116,9 @@ async def test_finds_uploads_after_the_data_directory_moved(db_session, data_dir
     assert archive.print_name == "Embedded title"
 
 
-async def test_upload_whose_file_is_missing_is_kept_until_it_returns(db_session, data_dir):
+async def test_upload_whose_folder_is_missing_is_kept_until_it_returns(db_session, data_dir):
     await _legacy_tables(db_session)
-    upload = data_dir / "virtual_printer" / "uploads" / "1" / "unmounted.3mf"
+    upload = data_dir / "virtual_printer" / "uploads" / "2" / "unmounted.3mf"
     await _pending(db_session, upload, notes="keep me")
 
     await remove_virtual_printer_data(db_session)
@@ -126,11 +126,25 @@ async def test_upload_whose_file_is_missing_is_kept_until_it_returns(db_session,
     assert await _archives(db_session) == []
     assert "pending_uploads" in await _tables(db_session)
 
+    upload.parent.mkdir(parents=True)
     _make_3mf(upload)
     await remove_virtual_printer_data(db_session)
 
     assert [a.notes for a in await _archives(db_session)] == ["keep me"]
     assert "pending_uploads" not in await _tables(db_session)
+
+
+async def test_upload_deleted_from_its_folder_is_dropped(db_session, data_dir, caplog):
+    await _legacy_tables(db_session)
+    upload = data_dir / "virtual_printer" / "uploads" / "1" / "deleted.3mf"
+    await _pending(db_session, upload, notes="already handled")
+
+    await remove_virtual_printer_data(db_session)
+
+    assert await _archives(db_session) == []
+    assert "pending_uploads" not in await _tables(db_session)
+    assert not (data_dir / "virtual_printer").exists()
+    assert "already handled" in caplog.text
 
 
 @pytest.mark.parametrize("failure", [OSError("disk full"), None])

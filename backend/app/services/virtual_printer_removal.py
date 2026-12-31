@@ -1,8 +1,9 @@
 """One-off upgrade migration for the removed virtual printer (#512).
 
 Uploads that were still awaiting review are added to Archives, then the
-virtual printer's tables, settings and data folder are removed. An upload that
-cannot be archived, including one whose file is missing, keeps its row and is
+virtual printer's tables, settings and data folder are removed. An upload whose
+file was deleted from its folder is dropped with a warning. Any other upload that
+cannot be archived, including one whose folder is missing, keeps its row and is
 retried at the next start.
 """
 
@@ -94,8 +95,21 @@ async def _archive_pending_uploads(db: AsyncSession) -> int:
     failed = 0
     for row in [dict(row) for row in rows]:
         source = _upload_path(row["file_path"])
+        # A file gone from a folder that is still there was deleted: the old review
+        # screen could leave such a row behind. There is nothing left to archive.
+        if not source.is_file() and source.parent.is_dir():
+            logger.warning(
+                "Dropping pending upload %s (tags: %s, notes: %s): its file %s was deleted",
+                row["filename"],
+                row.get("tags"),
+                row.get("notes"),
+                source,
+            )
+            await db.execute(text("DELETE FROM pending_uploads WHERE id = :id"), {"id": row["id"]})
+            await db.commit()
+            continue
         try:
-            # A missing file may only be unmounted or not yet restored, so its row is kept too.
+            # A missing folder may only be unmounted or not yet restored, so the row is kept.
             if not source.is_file():
                 raise FileNotFoundError(f"{source} is not there")
             archive = await ArchiveService(db).archive_print(

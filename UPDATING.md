@@ -63,7 +63,8 @@ print straight from your slicer, connect it to the printer itself.
 
 Take a backup before upgrading. On its first start the new version adds uploads that were still awaiting review to
 Archives, then deletes the virtual printer's settings and its `virtual_printer/` data folder, including its
-certificates. If an upload cannot be archived (for example, the disk is full or its file is not mounted), it is kept
+certificates. An upload whose file had already been deleted is dropped and named in the log. If another upload cannot be
+archived (for example, the disk is full or its folder is not mounted), it is kept
 and retried at the next start; check the log. The log also names any old file it could not delete, so you can
 delete it by hand.
 
