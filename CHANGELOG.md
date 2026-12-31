@@ -5,6 +5,9 @@
 - Queue: in German, Spanish, French, Italian, Brazilian Portuguese and Turkish, the plate-clear button now reads as
   an action instead of looking as if the plate had already been cleared, most visibly in its short form on phones. The
   same new wording is used on printer cards and camera tiles (#505).
+- Queue: the webhook queue-add now refuses, with a 400, a file sliced for a printer it cannot run on. Assigning a
+  printer to model-targeted jobs with bulk edit now replaces the model and location target instead of keeping both
+  (#493).
 - Appearance: Safari's Adaptive Dark Mode should no longer recolour Grove, which turned some white text black in the
   dark theme. No browser setting needs changing (#508).
 - Queue: holding the queue no longer adds a box that pushes the queue down (#504). The switch is now labelled
