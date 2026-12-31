@@ -715,17 +715,17 @@ async def create_backup_zip(output_path: Path | None = None) -> tuple[Path, str]
         ]
 
         for name, src_dir in dirs_to_backup:
-            try:
-                if src_dir.exists() and any(src_dir.iterdir()):
+            if src_dir.exists() and any(src_dir.iterdir()):
+                try:
                     shutil.copytree(
                         src_dir, temp_path / name
                     )  # SEC-PATH-OK: name iterates the dirs_to_backup tuple of constant strings ("archive", "icons", ...)
-            except (shutil.Error, PermissionError) as e:
-                logger.warning("Some files in %s could not be copied: %s", name, e)
-                if name == "virtual_printer":
-                    # A folder with files missing would, once restored, make the #512 upgrade
-                    # read them as deleted. Leaving it out keeps the live folder on restore.
-                    shutil.rmtree(temp_path / name, ignore_errors=True)  # SEC-PATH-OK: constant name
+                except (shutil.Error, PermissionError) as e:
+                    logger.warning("Some files in %s could not be copied: %s", name, e)
+                    if name == "virtual_printer":
+                        # A folder with files missing would, once restored, make the #512 upgrade
+                        # read them as deleted. Leaving it out keeps the live folder on restore.
+                        shutil.rmtree(temp_path / name, ignore_errors=True)  # SEC-PATH-OK: constant name
 
         # Include the MFA encryption key as a ZIP top-level entry alongside
         # bambuddy.db. Without it, encrypted client_secret / TOTP secret rows

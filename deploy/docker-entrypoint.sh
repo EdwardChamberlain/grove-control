@@ -83,6 +83,11 @@ chown_if_needed() {
 
 chown_if_needed /app/data
 chown_if_needed /app/logs
+# The upgrade that removes the virtual printer (#512) has to read and delete this
+# folder, which may be a bind mount with another owner.
+if [ -d /app/data/virtual_printer ]; then
+    chown_if_needed /app/data/virtual_printer
+fi
 
 # Drop privileges and run the application.
 exec gosu "${PUID}:${PGID}" "$@"
