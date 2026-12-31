@@ -131,16 +131,20 @@ def _remove_data_folder() -> None:
     # Empty it first: the folder itself may be a Docker mount that cannot be removed.
     for item in folder.iterdir():
         if item.is_dir() and not item.is_symlink():
-            shutil.rmtree(item, ignore_errors=True)
+            try:
+                shutil.rmtree(item)
+            except OSError as e:
+                logger.warning("Could not delete %s, delete it by hand: %s", item, e)
+                shutil.rmtree(item, ignore_errors=True)  # still remove what can be removed
         else:
             try:
                 item.unlink()
             except OSError as e:
-                logger.warning("Could not delete %s: %s", item, e)
+                logger.warning("Could not delete %s, delete it by hand: %s", item, e)
     try:
         folder.rmdir()
     except OSError as e:
-        logger.warning("Could not delete %s: %s", folder, e)
+        logger.warning("Could not delete %s: %s", folder, e)  # normal for a mounted volume
 
 
 async def remove_virtual_printer_data(db: AsyncSession) -> None:

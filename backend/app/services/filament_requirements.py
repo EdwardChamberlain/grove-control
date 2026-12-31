@@ -120,8 +120,8 @@ def build_queue_filament_overrides(
     """Merge source requirements with client overrides for queue persistence.
 
     Both ``force_color_match`` and ``force_series_match`` are persisted for every slot. A slot the
-    client does not set takes ``default_match`` for both flags (on, unless the caller is a virtual
-    printer whose ``queue_force_color_match`` setting is off); a value the client sets always wins.
+    client does not set takes ``default_match`` for both flags (on by default); a value the client
+    sets always wins.
     """
     provided_by_slot = {
         override.get("slot_id"): override

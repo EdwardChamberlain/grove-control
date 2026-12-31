@@ -270,3 +270,19 @@ async def test_postgres_restore_copies_pending_uploads(tmp_path):
 
     copy.assert_awaited_once()
     assert copy.await_args.args[1] is conn
+
+
+async def test_file_that_cannot_be_deleted_is_named_in_the_log(db_session, data_dir, monkeypatch, caplog):
+    await _legacy_tables(db_session)
+    (data_dir / "virtual_printer" / "certs").mkdir(parents=True, exist_ok=True)
+
+    def refuse(path, ignore_errors=False):
+        if not ignore_errors:
+            raise PermissionError(13, "Permission denied", str(path / "ca.key"))
+
+    monkeypatch.setattr("backend.app.services.virtual_printer_removal.shutil.rmtree", refuse)
+
+    await remove_virtual_printer_data(db_session)
+
+    assert "ca.key" in caplog.text
+    assert "delete it by hand" in caplog.text
