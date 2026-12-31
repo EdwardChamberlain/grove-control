@@ -7,6 +7,7 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from backend.app.api.routes.print_queue import _require_compatible_target
 from backend.app.core.auth import check_permission, check_printer_access, get_api_key
 from backend.app.core.config import settings
 from backend.app.core.database import get_db
@@ -117,6 +118,8 @@ async def webhook_add_to_queue(
             scheduled_time = datetime.fromisoformat(data.scheduled_time.replace("Z", "+00:00"))
         except ValueError:
             raise HTTPException(status_code=400, detail="Invalid scheduled_time format")
+
+    _require_compatible_target(archive, None, printer, None)
 
     archive_path = Path(archive.file_path)
     source_path = (

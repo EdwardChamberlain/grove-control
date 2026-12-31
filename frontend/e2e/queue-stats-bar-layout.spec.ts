@@ -82,6 +82,17 @@ const pending = {
   id: 1, printer_id: 1, printer_name: 'P1S - 2', position: 1, status: 'pending', library_file_id: 1,
   library_file_name: 'Job 1', manual_start: false, created_at: '2026-01-01T00:00:00Z',
 };
+// jsdom cannot tell whether the note is shown. 768px is the narrowest width that shows it.
+test('the Up next heading shows the hold note from 768px', async ({ page }) => {
+  await page.setViewportSize({ width: 768, height: 800 });
+  await stubWebSocket(page);
+  await mockApi(page, { held: true, jobs: [pending] });
+  await page.goto('/queue');
+
+  const heading = page.getByTestId('queue-section-up-next');
+  await expect(heading.getByText('On hold. No queued jobs will start.')).toBeVisible();
+});
+
 // Two widths where the bar is tight. Kept to two because CI caps the browser-test step at five minutes.
 for (const width of [640, 1024]) {
   test(`holding the queue moves neither the switch nor the jobs at ${width}px`, async ({ page }) => {

@@ -2024,6 +2024,24 @@ class TestBulkUpdateEndpoint:
 
     @pytest.mark.asyncio
     @pytest.mark.integration
+    async def test_bulk_update_printer_replaces_model_target(
+        self, async_client: AsyncClient, queue_item_factory, printer_factory, db_session
+    ):
+        printer = await printer_factory(model="P1S")
+        item = await queue_item_factory(printer_id=None, target_model="P1S", target_location="Workshop")
+
+        response = await async_client.patch(
+            "/api/v1/queue/bulk", json={"item_ids": [item.id], "printer_id": printer.id}
+        )
+        assert response.status_code == 200
+
+        await db_session.refresh(item)
+        assert item.printer_id == printer.id
+        assert item.target_model is None
+        assert item.target_location is None
+
+    @pytest.mark.asyncio
+    @pytest.mark.integration
     async def test_bulk_update_empty_item_ids(self, async_client: AsyncClient):
         """Verify 400 error when item_ids is empty."""
         response = await async_client.patch(

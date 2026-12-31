@@ -4,11 +4,16 @@
 
 - Slicing: the filament preset filled in by default now gets credit for colour only when it matches the model's
   colour exactly. A close shade no longer counts, so you may sometimes need to pick the preset yourself (#514).
+- Queue: the webhook queue-add now refuses, with a 400, a file sliced for a printer it cannot run on. Assigning a
+  printer to model-targeted jobs with bulk edit now replaces the model and location target instead of keeping both
+  (#493).
 - Appearance: Safari's Adaptive Dark Mode should no longer recolour Grove, which turned some white text black in the
   dark theme. No browser setting needs changing (#508).
 - Queue: holding the queue no longer adds a box that pushes the queue down (#504). The switch is now labelled
   "On hold" in orange, and the "Up next" heading says no queued jobs will start (not on phones). The page no longer
   says that jobs already started will finish, or to turn off Hold Queue to resume; both still apply.
+- Queue: while the queue is held, the hold switch is now named "On hold" to match its visible label, so voice control
+  finds it by what it says (#507).
 - Queue: in the dark theme (on the Print Queue page and the kiosk), the labels and icons on the purple and green job card gutters and the footer button text
   are now white. "Mark plate as cleared" now fills the end of its card's footer strip like the other footer buttons, still
   in yellow, and reads "Clear" on phones (#502).
