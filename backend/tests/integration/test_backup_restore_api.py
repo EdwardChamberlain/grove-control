@@ -6,6 +6,7 @@ file copy, data-directory copy and MFA key handling run for real.
 """
 
 import io
+import shutil
 import sqlite3
 import zipfile
 from unittest.mock import AsyncMock, patch
@@ -73,6 +74,27 @@ class TestBackup:
         assert {"bambuddy.db", "archive/old.txt", "icons/logo.png", ".mfa_encryption_key"} <= names
         assert "virtual_printer/waiting.3mf" in names
         assert _marker(backup_db) == "live"
+
+    async def test_leaves_out_uploads_it_cannot_copy_in_full(self, async_client: AsyncClient, data):
+        (data / "virtual_printer/uploads/1").mkdir(parents=True)
+        (data / "virtual_printer/uploads/1/a.3mf").write_bytes(b"upload")
+        engine = create_async_engine(f"sqlite+aiosqlite:///{data / 'live.db'}")
+        real_copytree = shutil.copytree
+
+        def fail_part_way(source, dest, **kwargs):
+            if dest.name != "virtual_printer":
+                return real_copytree(source, dest, **kwargs)
+            (dest / "uploads/1").mkdir(parents=True)
+            raise shutil.Error([(str(source), str(dest), "Permission denied")])
+
+        try:
+            with patch("backend.app.core.database.engine", engine), patch("shutil.copytree", fail_part_way):
+                response = await async_client.get("/api/v1/settings/backup")
+        finally:
+            await engine.dispose()
+
+        with zipfile.ZipFile(io.BytesIO(response.content)) as zf:
+            assert not [n for n in zf.namelist() if n.startswith("virtual_printer")]
 
     async def test_failure_returns_500(self, async_client: AsyncClient, data):
         with patch("backend.app.api.routes.settings.create_backup_zip", AsyncMock(side_effect=OSError("disk full"))):
