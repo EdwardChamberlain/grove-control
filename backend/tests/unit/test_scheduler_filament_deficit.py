@@ -1,7 +1,7 @@
 """Scheduler pre-dispatch filament-deficit guard tests (#1496).
 
 ``PrintScheduler._block_on_filament_deficit`` is the gate that keeps an
-auto_dispatch=True VP intake (or any other scheduler-driven dispatch) from
+scheduler-driven dispatch from
 sending a print onto a spool that can't satisfy it. On a deficit it
 promotes the item to manual_start; when a previously-flagged item's spool
 is now adequate it clears the flag so the next tick dispatches.

@@ -745,12 +745,12 @@ class TestQueueOwnershipPermissions(TestOwnershipPermissionsSetup):
     async def test_operator_can_start_unowned_queue_item(
         self, async_client: AsyncClient, auth_setup, queue_item_factory, db_session
     ):
-        """Operator can start a NULL-owner queue item (VP-uploaded, #1670)
+        """Operator can start a NULL-owner queue item (unattributed, #1670)
         and claims ownership in the process.
 
         Stop and Cancel reject unowned items for _OWN holders (destructive,
         no "I own it" claim available), but Start is the entry point for the
-        VP-import flow where attribution happens at click-time.
+        unattributed-item flow where attribution happens at click-time.
         """
         from backend.app.models.print_queue import PrintQueueItem
 

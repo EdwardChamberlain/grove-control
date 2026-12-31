@@ -1,6 +1,6 @@
 """Regression tests for #1670: queue manual-start path lost user attribution.
 
-Before the fix, a VP-uploaded queue item (created over FTP, so unattributed)
+Before the fix, an unattributed queue item
 that was then started by an authenticated user via the `/start` button would
 land in the PrintLogEntry table with `created_by_username = NULL` because
 the scheduler dispatch path never set `current_print_user` and the `/start`
@@ -58,9 +58,8 @@ async def _enable_auth_with_admin(async_client: AsyncClient) -> tuple[str, dict]
 
 @pytest.fixture
 async def queue_item(db_session):
-    """A pending, manual-start, UNATTRIBUTED queue item — mirrors what the
-    VP-queue path produces (FTP upload has no user, manual_start is the
-    Queue-mode default)."""
+    """A pending, manual-start, UNATTRIBUTED queue item — one with no
+    signed-in uploader."""
     from backend.app.models.archive import PrintArchive
     from backend.app.models.printer import Printer
 
@@ -93,7 +92,7 @@ async def queue_item(db_session):
         status="pending",
         position=1,
         manual_start=True,
-        created_by_id=None,  # unattributed — VP-queue shape
+        created_by_id=None,  # unattributed
     )
     db_session.add(item)
     await db_session.commit()
@@ -201,7 +200,7 @@ class TestSchedulerPropagatesOwnerToPrinterManager:
     @pytest.mark.asyncio
     @pytest.mark.integration
     async def test_noop_when_created_by_id_is_none(self, db_session, queue_item, monkeypatch):
-        """VP-uploaded queue items that never got manual-started (e.g.
+        """Unattributed queue items that never got manual-started (e.g.
         auto-dispatch) carry no owner — the helper must stay silent rather
         than synthesise a placeholder user."""
         from backend.app.services import print_scheduler as scheduler_module

@@ -1,4 +1,4 @@
-"""Regression test for #1353: layer timelapse must start for queue/VP-dispatched prints.
+"""Regression test for #1353: layer timelapse must start for queue-dispatched prints.
 
 Reporter @Andlar94 ran the external-camera flow on an A1 dispatched via the
 print queue (so each print landed in the on_print_start "expected archive"
@@ -41,7 +41,7 @@ def _make_printer(*, external_camera_enabled: bool, external_camera_url: str | N
 
 
 def test_starts_timelapse_when_external_camera_enabled():
-    """Queue/VP-dispatched prints land in the expected-archive branch and must
+    """Queue-dispatched prints land in the expected-archive branch and must
     start the timelapse session there (the #1353 root cause). The helper is
     called from all three on_print_start paths (expected-archive promotion,
     fallback archive, fresh archive) so testing it once covers all three."""

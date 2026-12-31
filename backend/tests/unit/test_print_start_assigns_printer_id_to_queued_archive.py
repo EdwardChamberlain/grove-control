@@ -1,11 +1,11 @@
-"""Regression for #1403 follow-up: when on_print_start reuses a VP-queue archive,
+"""Regression for #1403 follow-up: when on_print_start reuses a queued archive,
 it must assign archive.printer_id so the post-print "Scan for timelapse" path
 in the archive UI isn't disabled forever.
 
 Reporter @pwostran and @enjoylifenow both saw "Scan for timelapse" greyed out on
-archives that came from the VP print-queue flow even though the H.264 timelapse
+archives that came from the print queue even though the H.264 timelapse
 was sitting on the printer's SD card. The frontend gates that button on
-``!archive.printer_id`` (ArchivesPage.tsx:459). VP-queue archives are created
+``!archive.printer_id`` (ArchivesPage.tsx:459). Queued archives are created
 with ``printer_id=None`` at queue-add time because we don't know which printer
 will run the job yet; the print-start handler's expected-archive branch updated
 status / started_at / subtask_id but never set printer_id, so the archive stayed
@@ -46,7 +46,7 @@ def _clear_dicts():
 
 @pytest.mark.asyncio
 async def test_expected_archive_path_assigns_printer_id_when_unset():
-    """VP-queue archives land here with printer_id=None and must be promoted
+    """Queued archives land here with printer_id=None and must be promoted
     to the printer that actually started the job. Without this the
     /archives/{id}/timelapse/scan endpoint refuses the request (it requires
     archive.printer_id) and the UI button stays disabled."""
@@ -57,7 +57,7 @@ async def test_expected_archive_path_assigns_printer_id_when_unset():
     mock_printer.external_camera_url = None
     mock_printer.name = "TestP1S"
 
-    # VP-queue archive: printer_id is None — this is the bug surface.
+    # Queued archive: printer_id is None — this is the bug surface.
     mock_archive = MagicMock()
     mock_archive.id = 42
     mock_archive.filename = "bambu_lab_a1_tool_plate_3.gcode.3mf"
@@ -212,7 +212,7 @@ async def test_expected_archive_path_preserves_existing_printer_id():
 
 @pytest.mark.asyncio
 async def test_expected_archive_path_captures_timelapse_baseline():
-    """VP-queue prints hit the expected-archive branch, which used to skip the
+    """Queued prints hit the expected-archive branch, which used to skip the
     timelapse baseline-capture step that the new-archive branch did. Without a
     baseline, _scan_for_timelapse_with_retries falls into its "take baseline
     now" fallback that snapshots the SD card AFTER the new MP4 has landed —

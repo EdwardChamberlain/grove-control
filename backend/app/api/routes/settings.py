@@ -726,6 +726,7 @@ async def create_backup_zip(output_path: Path | None = None) -> tuple[Path, str]
                         # A folder with files missing would, once restored, make the #512 upgrade
                         # read them as deleted. Leaving it out keeps the live folder on restore.
                         shutil.rmtree(temp_path / name, ignore_errors=True)  # SEC-PATH-OK: constant name
+                        logger.warning("The %s folder is not in this backup", name)
 
         # Include the MFA encryption key as a ZIP top-level entry alongside
         # bambuddy.db. Without it, encrypted client_secret / TOTP secret rows
