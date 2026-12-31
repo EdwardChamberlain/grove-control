@@ -32,10 +32,8 @@ from backend.app.core.config import settings as app_settings
 from backend.app.core.database import get_db
 from backend.app.core.permissions import Permission
 from backend.app.core.tasks import spawn_background_task
-from backend.app.core.websocket import ws_manager
 from backend.app.models.archive import PrintArchive
 from backend.app.models.library import LibraryFile, LibraryFileTag, LibraryFolder
-from backend.app.models.print_queue import PrintQueueItem
 from backend.app.models.project import Project
 from backend.app.models.user import User
 from backend.app.schemas.library import (
@@ -69,11 +67,8 @@ from backend.app.schemas.library import (
 from backend.app.schemas.slicer import SliceRequest, SliceResponse
 from backend.app.services.archive import ThreeMFParser
 from backend.app.services.filament_label import add_labels_to_requirements
-from backend.app.services.filament_requirements import (
-    build_queue_filament_overrides,
-    extract_filament_requirements,
-)
 from backend.app.services.plate_thumbnail import inject_plate_thumbnails_if_missing
+from backend.app.services.queue_add import QueueJob, enqueue_items
 from backend.app.services.stl_thumbnail import MIN_USABLE_STL_BYTES, generate_stl_thumbnail
 from backend.app.services.temporary_files import (
     TEMPORARY_FOLDER_KEY,
@@ -2649,16 +2644,14 @@ async def add_files_to_queue(
     Only sliced files (.gcode or .gcode.3mf) can be added to the queue.
     The archive will be created automatically when the print starts.
     """
-    added: list[AddToQueueResult] = []
     errors: list[AddToQueueError] = []
 
     # Get all requested files
     result = await db.execute(LibraryFile.active().where(LibraryFile.id.in_(request.file_ids)))
     files = {f.id: f for f in result.scalars().all()}
 
-    # Get max position for queue ordering
-    pos_result = await db.execute(select(func.coalesce(func.max(PrintQueueItem.position), 0)))
-    max_position = pos_result.scalar() or 0
+    queueable: list[LibraryFile] = []
+    jobs: list[QueueJob] = []
 
     for file_id in request.file_ids:
         lib_file = files.get(file_id)
@@ -2688,41 +2681,19 @@ async def add_files_to_queue(
                 )
                 continue
 
-            # Create queue item referencing library file (archive created at print start)
-            requirements = extract_filament_requirements(file_path)
-            overrides = build_queue_filament_overrides(requirements)
-            max_position += 1
-            queue_item = PrintQueueItem(
-                printer_id=None,  # Unassigned
-                library_file_id=file_id,
-                position=max_position,
-                status="pending",
-                filament_overrides=json.dumps(overrides) if overrides else None,
-            )
-            db.add(queue_item)
-
-            await db.flush()  # Get queue_item.id
-
-            added.append(
-                AddToQueueResult(
-                    file_id=file_id,
-                    filename=lib_file.filename,
-                    queue_item_id=queue_item.id,
-                )
-            )
+            # The queue item references the library file; the archive is created at print start.
+            queueable.append(lib_file)
+            jobs.append(QueueJob(source_path=file_path, values={"library_file_id": file_id}))
 
         except Exception as e:
             logger.exception("Error adding file %s to queue", file_id)
             errors.append(AddToQueueError(file_id=file_id, filename=lib_file.filename, error=str(e)))
 
-    await db.commit()
-
-    if added:
-        await ws_manager.send_queue_work_changed()
-        # Don't make a new job wait out the scheduler's poll interval.
-        from backend.app.services.print_scheduler import scheduler
-
-        scheduler.wake()
+    items = await enqueue_items(db, jobs, printer_id=None)
+    added = [
+        AddToQueueResult(file_id=lib_file.id, filename=lib_file.filename, queue_item_id=item.id)
+        for lib_file, item in zip(queueable, items, strict=True)
+    ]
 
     return AddToQueueResponse(added=added, errors=errors)
 

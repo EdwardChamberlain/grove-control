@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Library: files added to the queue from the library are now numbered after the other unassigned pending jobs, as in
+  the print dialog, instead of after the highest position of any job (any printer, finished ones included) (#485).
 - Queue: the webhook queue-add now refuses, with a 400, a file sliced for a printer it cannot run on. Assigning a
   printer to model-targeted jobs with bulk edit now replaces the model and location target instead of keeping both
   (#493).
