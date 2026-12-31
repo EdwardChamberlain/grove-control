@@ -12,6 +12,8 @@ export default defineConfig({
     colorScheme: 'dark',
     deviceScaleFactor: 2,
     locale: 'en-GB',
+    // Native inputs ignore `locale` and follow the browser's own language.
+    launchOptions: { env: { ...(process.env as Record<string, string>), LANG: 'en_GB.UTF-8', LANGUAGE: 'en_GB' } },
     contextOptions: { reducedMotion: 'reduce' },
     serviceWorkers: 'block',
     timezoneId: 'UTC',

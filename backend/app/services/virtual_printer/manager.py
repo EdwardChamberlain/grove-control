@@ -719,19 +719,15 @@ class VirtualPrinterInstance:
             import json
 
             from backend.app.api.routes.settings import get_setting
-            from backend.app.models.print_queue import PrintQueueItem
             from backend.app.services.archive import ArchiveService
-            from backend.app.services.filament_requirements import (
-                build_queue_filament_overrides,
-                extract_filament_requirements,
-            )
+            from backend.app.services.queue_add import QueueJob, enqueue_items
 
             async with self._session_factory() as db:
                 name_source = await get_setting(db, "virtual_printer_archive_name_source")
                 prefer_filename = name_source == "filename"
 
                 # Read workflow defaults from settings. Without this the
-                # PrintQueueItem below would fall back to the column-level
+                # queue item below would fall back to the column-level
                 # defaults and ignore the user's workflow preferences (#1235).
                 # Fallbacks match AppSettings defaults in schemas/settings.py.
                 # The slicer-side boolean options captured above (if any) take
@@ -835,86 +831,41 @@ class VirtualPrinterInstance:
                     # below runs once and the existing behaviour is preserved.
                     plate_ids = self._extract_plate_ids(file_path)
 
-                    # Pick a base position the same way the manual /print-queue/
-                    # POST does, then hand consecutive positions to each plate
-                    # so a Send All keeps plate-order execution inside the
-                    # queue (#1733). Previously hardcoded to 1, which created
-                    # duplicate position=1 rows on every VP upload and made
-                    # queue execution order non-deterministic for any non-
-                    # empty queue.
-                    from sqlalchemy import func, select as _sql_select
-
-                    queue_scope = _sql_select(func.max(PrintQueueItem.position)).where(
-                        PrintQueueItem.status == "pending"
-                    )
-                    if self.target_printer_id is not None:
-                        queue_scope = queue_scope.where(PrintQueueItem.printer_id == self.target_printer_id)
-                    else:
-                        queue_scope = queue_scope.where(PrintQueueItem.printer_id.is_(None))
-                    try:
-                        max_pos_raw = (await db.execute(queue_scope)).scalar()
-                        max_pos = int(max_pos_raw) if max_pos_raw is not None else 0
-                    except (TypeError, ValueError):
-                        max_pos = 0
-
-                    # Parse per-plate filament requirements (#1188). Each plate
-                    # has its own filament set in `slice_info.config`, so the
-                    # `filament_overrides` column on each queue item reflects
-                    # THAT plate, not the file's first plate. Scoping was
-                    # already plate-aware via #1697 — the
-                    # `extract_filament_requirements(path, plate_id)` filter
-                    # returns just the plate's filaments. filament_overrides
-                    # always carries requirements; the VP's
-                    # `queue_force_color_match` setting is the default of both
-                    # slot flags (Match Colour and Match Series).
-                    queue_item_ids: list[int] = []
-                    for offset, plate_id in enumerate(plate_ids, start=1):
-                        filament_overrides_json: str | None = None
-                        requirements = extract_filament_requirements(file_path, plate_id)
-                        if requirements:
-                            overrides = build_queue_filament_overrides(
-                                requirements,
-                                default_match=self.queue_force_color_match,
-                            )
-                            if overrides:
-                                filament_overrides_json = json.dumps(overrides)
-
-                        queue_item = PrintQueueItem(
-                            printer_id=self.target_printer_id,
-                            target_model=target_model,
-                            archive_id=archive.id,
+                    # Each plate has its own filament set, so `filament_overrides`
+                    # reflects THAT plate, not the file's first one (#1188, #1697).
+                    # The VP's `queue_force_color_match` setting is the default of
+                    # both slot flags (Match Colour and Match Series). Plates get
+                    # consecutive positions, keeping a Send All in plate order (#1733).
+                    jobs = [
+                        QueueJob(
+                            source_path=file_path,
                             plate_id=plate_id,
-                            position=max_pos + offset,
-                            status="pending",
-                            manual_start=not self.auto_dispatch,
-                            filament_overrides=filament_overrides_json,
-                            bed_levelling=bed_levelling,
-                            flow_cali=flow_cali,
-                            vibration_cali=vibration_cali,
-                            layer_inspect=layer_inspect,
-                            timelapse=timelapse,
-                            # Per-VP opt-in for auto-print G-code injection (#1516).
-                            # Default off; when on, the scheduler still no-ops unless
-                            # gcode_snippets are configured for the target model, so it's
-                            # effectively "inject when enabled AND snippets exist".
-                            gcode_injection=self.gcode_injection,
-                            # H2C rack-swap slicer pick (#1780). Captured above;
-                            # stamped on every plate so a multi-plate Send All keeps
-                            # the same nozzle pick across plates rather than only the
-                            # first one (mirrors the #1697 / #1188 per-plate loop fix).
-                            nozzle_mapping=nozzle_mapping_json,
+                            default_match=self.queue_force_color_match,
+                            values={
+                                "target_model": target_model,
+                                "archive_id": archive.id,
+                                "manual_start": not self.auto_dispatch,
+                                "bed_levelling": bed_levelling,
+                                "flow_cali": flow_cali,
+                                "vibration_cali": vibration_cali,
+                                "layer_inspect": layer_inspect,
+                                "timelapse": timelapse,
+                                # Per-VP opt-in for auto-print G-code injection (#1516).
+                                # Default off; when on, the scheduler still no-ops unless
+                                # gcode_snippets are configured for the target model, so it's
+                                # effectively "inject when enabled AND snippets exist".
+                                "gcode_injection": self.gcode_injection,
+                                # H2C rack-swap slicer pick (#1780). Captured above;
+                                # stamped on every plate so a multi-plate Send All keeps
+                                # the same nozzle pick across plates rather than only the
+                                # first one (mirrors the #1697 / #1188 per-plate loop fix).
+                                "nozzle_mapping": nozzle_mapping_json,
+                            },
                         )
-                        db.add(queue_item)
-                        await db.flush()  # populate queue_item.id before logging
-                        queue_item_ids.append(queue_item.id)
-                    await db.commit()
-                    from backend.app.core.websocket import ws_manager
-
-                    await ws_manager.send_queue_work_changed()
-                    # Don't make a new job wait out the scheduler's poll interval.
-                    from backend.app.services.print_scheduler import scheduler
-
-                    scheduler.wake()
+                        for plate_id in plate_ids
+                    ]
+                    items = await enqueue_items(db, jobs, printer_id=self.target_printer_id)
+                    queue_item_ids = [item.id for item in items]
                     # Track the freshly-committed queue items so
                     # `on_print_command` can retroactively stamp slicer-side
                     # fields if the MQTT `project_file` lands AFTER the

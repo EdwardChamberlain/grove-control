@@ -25,7 +25,7 @@ import type {
   UnifiedPreset,
   UnifiedPresetsResponse,
 } from '../api/client';
-import { colorsAreSimilar, normalizeColorForCompare } from './amsHelpers';
+import { normalizeColorForCompare } from './amsHelpers';
 import {
   presetCompatibility,
   type PrinterCompatibilityIndex,
@@ -117,10 +117,10 @@ export function pickFilamentForSlot(
   compatIndex: PrinterCompatibilityIndex,
 ): PresetRef | null {
   // Score every filament preset against the plate slot's required (type,
-  // colour) and pick the highest. Mirrors the AMS slot-mapping match in the
-  // print/schedule modal: type match dominates, exact-colour-match bumps over
-  // similar-colour-match, and a small per-tier bonus breaks ties so cloud
-  // user customisations win over standard bundled fallbacks of equal merit.
+  // colour) and pick the highest: type match dominates, an exactly equal colour
+  // adds to it (a near colour earns nothing), and a small per-tier bonus breaks
+  // ties so cloud user customisations win over standard bundled fallbacks of
+  // equal merit.
   //
   // Compatibility is a hard partition, not a soft penalty (#1851). The legacy
   // -100 demote let a printer-mismatched preset still win when the plate's
@@ -147,10 +147,7 @@ export function pickFilamentForSlot(
       const presetType = (p.filament_type ?? '').trim().toUpperCase();
       const presetColor = normalizeColorForCompare(p.filament_colour ?? '');
       if (reqType && presetType && reqType === presetType) score += 10;
-      if (reqColor && presetColor) {
-        if (presetColor === reqColor) score += 5;
-        else if (colorsAreSimilar(p.filament_colour ?? '', required.color)) score += 2;
-      }
+      if (reqColor && presetColor === reqColor) score += 5;
       score += TIER_BONUS[tier];
       const ref = { source: p.source, id: p.id };
       if (presetCompatibility(p, 'filament', printerName, compatIndex) === 'mismatch') {
