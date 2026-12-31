@@ -120,8 +120,7 @@ class _JobAdded:
     target_model: str | None
 
 
-async def _announce_job(event: _JobAdded) -> None:
-    """Send the "job added" MQTT message and notification for one job."""
+async def _publish_job_added(event: _JobAdded) -> None:
     try:
         await mqtt_relay.on_queue_job_added(
             job_id=event.item_id,
@@ -132,6 +131,8 @@ async def _announce_job(event: _JobAdded) -> None:
     except Exception:
         logger.warning("Queue item %s: MQTT job-added message failed", event.item_id, exc_info=True)
 
+
+async def _notify_job_added(event: _JobAdded) -> None:
     job_name = (event.filename or f"Job #{event.item_id}").replace(".gcode.3mf", "").replace(".3mf", "")
     if event.quantity > 1:
         job_name = f"{job_name} ×{event.quantity}"
@@ -147,11 +148,14 @@ async def _announce_job(event: _JobAdded) -> None:
 
 async def _announce_jobs(events: Sequence[_JobAdded]) -> None:
     """Announce each added job. A failure does not stop the remaining ones."""
+    # MQTT first, so a slow notification provider does not hold back the messages.
+    for event in events:
+        await _publish_job_added(event)
     for event in events:
         try:
-            await _announce_job(event)
+            await _notify_job_added(event)
         except Exception:
-            logger.warning("Queue item %s: job-added event failed", event.item_id, exc_info=True)
+            logger.warning("Queue item %s: job-added notification failed", event.item_id, exc_info=True)
 
 
 async def _claim_positions(db: AsyncSession, printer_id: int | None, count: int, insert_position: int | None) -> int:

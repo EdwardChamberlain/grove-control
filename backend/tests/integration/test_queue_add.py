@@ -211,6 +211,7 @@ async def test_a_failed_event_does_not_fail_the_add(db_session, queue_events, ad
 @pytest.mark.integration
 async def test_adding_does_not_wait_for_the_events(db_session, queue_events, added_events):
     _, notify = added_events
+    mqtt = added_events[0]
     release = asyncio.Event()
 
     async def slow_provider(**_kwargs):
@@ -218,9 +219,14 @@ async def test_adding_does_not_wait_for_the_events(db_session, queue_events, add
 
     notify.side_effect = slow_provider
 
-    items = await asyncio.wait_for(enqueue_items(db_session, [QueueJob()], printer_id=None), timeout=5)
+    items = await asyncio.wait_for(enqueue_items(db_session, [QueueJob(), QueueJob()], printer_id=None), timeout=5)
 
-    assert len(items) == 1
+    assert len(items) == 2
+    # Both MQTT messages go out while the first notification is still waiting.
+    async with asyncio.timeout(5):
+        while not notify.await_count:
+            await asyncio.sleep(0.01)
+    assert mqtt.await_count == 2
     release.set()
     await _events_sent()
 
