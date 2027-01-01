@@ -206,7 +206,6 @@ def _enrich_response(item: PrintQueueItem) -> PrintQueueItemResponse:
         "created_by_username": item.created_by.username if item.created_by else None,
         # Auto-print G-code injection
         "gcode_injection": item.gcode_injection,
-        # H2C rack-swap nozzle pick (#1780)
         "cleanup_library_after_dispatch": item.cleanup_library_after_dispatch,
         # Cross-model alternatives (#671). Guarded rather than read directly:
         # every route that reaches here eager-loads the relationship, but a
