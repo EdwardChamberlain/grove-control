@@ -1374,18 +1374,17 @@ class ArchiveService:
 
         self.db.add(archive)
         file_path = archive.file_path
+        # Insert first: until the commit starts, no row can outlive a failure or a cancellation.
+        await self.db.flush()
+        # From here a row may own the folder, so keep it unless the commit failed and no row is found.
+        archive_dir_if_unsaved = unowned.pop()
         try:
             await self.db.commit()
         except Exception:
             # A commit can report failure after saving, such as a connection dropped before the reply.
-            if await self._row_may_exist(file_path):
-                unowned.clear()
+            if not await self._row_may_exist(file_path):
+                unowned.append(archive_dir_if_unsaved)
             raise
-        except BaseException:
-            # Cancelled: the commit may still complete in the database driver's thread.
-            unowned.clear()
-            raise
-        unowned.clear()
         await self.db.refresh(archive)
 
         return archive
