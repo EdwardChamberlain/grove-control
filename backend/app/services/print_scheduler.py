@@ -1513,7 +1513,6 @@ class PrintScheduler:
 
         item.target_model = variant.target_model
         item.plate_id = variant.plate_id
-        item.nozzle_mapping = variant.nozzle_mapping
         item.filament_overrides = variant.filament_overrides
         if variant.print_time_seconds is not None:
             # The row carried the shortest candidate's estimate so the Timeline had
@@ -3063,11 +3062,6 @@ class PrintScheduler:
         effective_timelapse = bool(item.timelapse)
 
         # Start the print with AMS mapping, plate_id and print options.
-        # nozzle_mapping rides through verbatim — JSON string holding the
-        # slicer's per-filament nozzle positions (#1780); the MQTT layer
-        # parses + injects it only for dual-nozzle models so a null on every
-        # other model is a transparent pass-through.
-        #
         # This second live check is deliberately the final operation before
         # project_file publish. The earlier post-upload check avoids creating a
         # reservation for known drying, while this one closes the narrow window
@@ -3111,7 +3105,6 @@ class PrintScheduler:
             timelapse=effective_timelapse,
             use_ams=item.use_ams,
             nozzle_offset_cali=item.nozzle_offset_cali,
-            nozzle_mapping=item.nozzle_mapping,
             submission_id=dispatch_subtask_id,
         )
 

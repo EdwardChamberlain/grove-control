@@ -2367,7 +2367,6 @@ export interface QueueVariantCreate {
   /** Read from the file's own sliced_for_model unless it declares none. */
   target_model?: string | null;
   plate_id?: number | null;
-  nozzle_mapping?: number[] | null;
   filament_overrides?: Array<{ slot_id: number; type: string; color: string; tray_info_idx?: string; force_color_match?: boolean; force_series_match?: boolean; pinned_tray_id?: number }> | null;
 }
 

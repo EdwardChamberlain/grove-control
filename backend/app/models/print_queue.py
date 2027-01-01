@@ -72,18 +72,6 @@ class PrintQueueItem(Base):
     # Auto-print G-code injection (#422)
     gcode_injection: Mapped[bool] = mapped_column(Boolean, default=False)
 
-    # H2C dual-nozzle-rack nozzle pick (#1780). BambuStudio's project_file
-    # MQTT command for rack-swap-capable models (O1C2 today) carries
-    # per-filament physical nozzle position IDs in `nozzle_mapping`. A queue
-    # API client may set it; the dispatcher replays it so
-    # the firmware honours the user's pick instead of falling back to
-    # "last matching nozzle type" auto-pick. Stored as opaque JSON string
-    # (list[int]); NULL on every other model. `nozzles_info` is a deprecated
-    # column from the original #1780 attempt — kept nullable so old rows still
-    # load; never written to or read from.
-    nozzle_mapping: Mapped[str | None] = mapped_column(Text, nullable=True)
-    nozzles_info: Mapped[str | None] = mapped_column(Text, nullable=True)
-
     # Legacy (pre-#237) marker for direct-upload rows. New rows never set it:
     # removal after dispatch is decided by the File being in Temporary Files.
     # Still honoured for existing rows whose upload sits at the library root.
@@ -222,7 +210,6 @@ class PrintQueueVariant(Base):
     # Per-file dispatch settings, same semantics as the identically named columns
     # on PrintQueueItem — see there for the formats.
     plate_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    nozzle_mapping: Mapped[str | None] = mapped_column(Text, nullable=True)
     filament_overrides: Mapped[str | None] = mapped_column(Text, nullable=True)
     print_time_seconds: Mapped[int | None] = mapped_column(Integer, nullable=True)
 

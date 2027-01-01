@@ -165,24 +165,6 @@ def _enrich_response(item: PrintQueueItem) -> PrintQueueItemResponse:
         except json.JSONDecodeError:
             filament_overrides_parsed = None
 
-    # Parse nozzle_mapping from JSON string (#1780 — H2C rack slicer-pick
-    # preservation). Nullable opaque JSON blob stored verbatim from
-    # BambuStudio's project_file; surface it parsed for the response model
-    # and any future "edit print → nozzle" UI.
-    nozzle_mapping_parsed = None
-    if item.nozzle_mapping:
-        try:
-            nozzle_mapping_parsed = json.loads(item.nozzle_mapping)
-        except json.JSONDecodeError:
-            nozzle_mapping_parsed = None
-
-    nozzles_info_parsed = None
-    if item.nozzles_info:
-        try:
-            nozzles_info_parsed = json.loads(item.nozzles_info)
-        except json.JSONDecodeError:
-            nozzles_info_parsed = None
-
     item_dict = {
         "id": item.id,
         "printer_id": item.printer_id,
@@ -225,8 +207,6 @@ def _enrich_response(item: PrintQueueItem) -> PrintQueueItemResponse:
         # Auto-print G-code injection
         "gcode_injection": item.gcode_injection,
         # H2C rack-swap nozzle pick (#1780)
-        "nozzle_mapping": nozzle_mapping_parsed,
-        "nozzles_info": nozzles_info_parsed,
         "cleanup_library_after_dispatch": item.cleanup_library_after_dispatch,
         # Cross-model alternatives (#671). Guarded rather than read directly:
         # every route that reaches here eager-loads the relationship, but a
@@ -573,7 +553,6 @@ def _variant_values(
         "library_file_id": library_file.id,
         "target_model": model,
         "plate_id": spec.plate_id,
-        "nozzle_mapping": json.dumps(spec.nozzle_mapping) if spec.nozzle_mapping else None,
         "filament_overrides": filament_overrides_json,
         "print_time_seconds": print_time,
     }
@@ -1222,13 +1201,6 @@ async def update_queue_item(
             update_data["filament_overrides"] = json.dumps(resolved_overrides) if resolved_overrides else None
         else:
             update_data["filament_overrides"] = None
-
-    # Serialize H2C rack-swap nozzle pick (#1780) to JSON for TEXT column
-    # storage; same Text-as-opaque-blob convention as filament_overrides above.
-    if "nozzle_mapping" in update_data:
-        update_data["nozzle_mapping"] = (
-            json.dumps(update_data["nozzle_mapping"]) if update_data["nozzle_mapping"] else None
-        )
 
     # Validation above contains awaits, so a scheduler worker may have claimed
     # this row after the initial guard. Re-check immediately before mutating it.

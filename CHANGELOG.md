@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Breaking:** the print queue no longer accepts or returns `nozzle_mapping` or `nozzles_info`. Only the removed
+  virtual printer filled them from the slicer, so H2C nozzle-rack jobs now always use the printer's automatic nozzle
+  choice. API clients that set `nozzle_mapping` should stop sending it (#526).
 - Archives: a file that fails to archive part way (for example on a full disk) no longer leaves a folder and a copy of
   it behind (#527).
 - **Breaking:** the virtual printer has been removed, including its Archive, Review, Queue and Proxy modes (#512).

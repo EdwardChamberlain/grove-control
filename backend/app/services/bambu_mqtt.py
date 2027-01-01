@@ -4032,7 +4032,6 @@ class BambuMQTTClient:
         timelapse: bool = False,
         use_ams: bool = True,
         nozzle_offset_cali: str = "auto",
-        nozzle_mapping: str | None = None,
         submission_id: str | None = None,
     ):
         """Start a print job on the printer.
@@ -4053,13 +4052,6 @@ class BambuMQTTClient:
             use_ams: Use AMS for automatic filament changes
             nozzle_offset_cali: Nozzle offset calibration — "off"/"on"/"auto"
                 (dual-nozzle printers only — silently ignored on single-nozzle).
-            nozzle_mapping: Opaque JSON string in BambuStudio's project_file
-                format for H2C rack-swap (O1C2) (#1780). When non-null
-                AND the printer is dual-nozzle, parsed and injected as the
-                `nozzle_mapping` array on the dispatched project_file so the
-                firmware honours the user's nozzle pick instead of falling
-                back to "last matching nozzle" auto-pick. Silently ignored
-                on single-nozzle printers.
             submission_id: Optional scheduler-persisted numeric identity for
                 this exact project_file attempt. When omitted, one is minted
                 locally for direct-print callers.
@@ -4240,27 +4232,6 @@ class BambuMQTTClient:
             if ams_mapping is not None:
                 command["print"]["ams_mapping"] = flat_ams_mapping
                 command["print"]["ams_mapping2"] = ams_mapping2
-
-            # H2C dual-nozzle-rack slicer-pick preservation (#1780).
-            # `nozzle_mapping` carries per-filament physical nozzle position
-            # IDs (`list[int]`), JSON-string-encoded when it leaves the queue
-            # item; parse here so the wire ships an array, matching
-            # BambuStudio's project_file shape. Gate by `is_dual_nozzle`
-            # defensively — single-nozzle firmwares would ignore the field
-            # but we err on the side of not emitting unrecognised fields. A
-            # parse failure is logged but never blocks the dispatch — the
-            # firmware will fall back to its auto-pick path, which is the
-            # pre-fix behaviour.
-            if is_dual_nozzle and nozzle_mapping:
-                try:
-                    command["print"]["nozzle_mapping"] = json.loads(nozzle_mapping)
-                except json.JSONDecodeError:
-                    logger.warning(
-                        "[%s] Invalid nozzle_mapping JSON on dispatch, omitting from "
-                        "project_file (firmware will auto-pick): %r",
-                        self.serial_number,
-                        nozzle_mapping,
-                    )
 
             logger.info("[%s] Sending print command: %s", self.serial_number, json.dumps(command))
             self._client.publish(self.topic_publish, json.dumps(command), qos=1)

@@ -177,7 +177,6 @@ class QueueVariantCreate(RejectRemovedMatchFields):
     library_file_id: int
     target_model: str | None = None
     plate_id: int | None = None
-    nozzle_mapping: list[int] | None = None
     filament_overrides: list[FilamentOverride] | None = None
 
 
@@ -265,10 +264,6 @@ class PrintQueueItemUpdate(RejectRemovedMatchFields):
     nozzle_offset_cali: TriState | None = None
     # Auto-print G-code injection
     gcode_injection: bool | None = None
-    # H2C dual-nozzle-rack slicer pick (#1780). list[int] per-filament
-    # physical nozzle position IDs from BambuStudio's project_file MQTT
-    # body; sent back to the printer verbatim on dispatch.
-    nozzle_mapping: list[int] | None = None
 
 
 class QueueVariantSummary(BaseModel):
@@ -368,11 +363,6 @@ class PrintQueueItemResponse(BaseModel):
     # Legacy (pre-#237): set on direct-upload rows created before Temporary
     # Files existed. New rows never set it; removal is now by folder.
     cleanup_library_after_dispatch: bool = False
-
-    # H2C dual-nozzle-rack slicer pick (#1780). Surface for any future
-    # "edit print → choose nozzle" UI; null on every model except O1C2
-    # uploads from BambuStudio.
-    nozzle_mapping: list[int] | None = None
 
     class Config:
         from_attributes = True

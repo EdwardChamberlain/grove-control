@@ -874,15 +874,9 @@ class PrinterManager:
         timelapse: bool = False,
         use_ams: bool = True,
         nozzle_offset_cali: str = "auto",
-        nozzle_mapping: str | None = None,
         submission_id: str | None = None,
     ) -> bool:
-        """Start a print on a connected printer.
-
-        ``nozzle_mapping`` is an opaque JSON string in the format of BambuStudio's
-        project_file MQTT command (H2C rack-swap nozzle pick, #1780). It rides through to the MQTT client untouched; the dispatch
-        builder there parses + injects it only on dual-nozzle models.
-        """
+        """Start a print on a connected printer."""
         caller = traceback.extract_stack(limit=3)[0]
         logger.info(
             "PRINT COMMAND: printer=%s, file=%s, caller=%s:%s:%s",
@@ -904,7 +898,6 @@ class PrinterManager:
                 layer_inspect=layer_inspect,
                 use_ams=use_ams,
                 nozzle_offset_cali=nozzle_offset_cali,
-                nozzle_mapping=nozzle_mapping,
                 submission_id=submission_id,
             )
         return False
