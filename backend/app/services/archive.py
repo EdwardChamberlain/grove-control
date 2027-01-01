@@ -1176,7 +1176,41 @@ class ArchiveService:
                 archive's display name even if the 3MF embeds a `print_name` in its
                 metadata. Used when upgrading pending uploads from installs that had chosen
                 filename-based names (#512).
+
+        A failure at any step removes the archive's new folder, so that nothing
+        is left on disk without a row to own it.
         """
+        unowned: list[Path] = []
+        try:
+            return await self._archive_print(
+                unowned,
+                printer_id=printer_id,
+                source_file=source_file,
+                print_data=print_data,
+                created_by_id=created_by_id,
+                original_filename=original_filename,
+                project_id=project_id,
+                subtask_id=subtask_id,
+                prefer_filename_for_name=prefer_filename_for_name,
+            )
+        except BaseException:
+            for folder in unowned:
+                shutil.rmtree(folder, ignore_errors=True)
+            raise
+
+    async def _archive_print(
+        self,
+        unowned: list[Path],
+        printer_id: int | None,
+        source_file: Path,
+        print_data: dict | None = None,
+        created_by_id: int | None = None,
+        original_filename: str | None = None,
+        project_id: int | None = None,
+        subtask_id: str | None = None,
+        prefer_filename_for_name: bool = False,
+    ) -> PrintArchive | None:
+        """The body of :meth:`archive_print`. ``unowned`` holds its folder until a row does."""
         # Verify printer exists if specified
         if printer_id is not None:
             result = await self.db.execute(select(Printer).where(Printer.id == printer_id))
@@ -1204,16 +1238,13 @@ class ArchiveService:
             except FileExistsError:
                 copy_number += 1
                 archive_dir = archive_dir.with_name(f"{archive_name}_{copy_number}")
+        unowned.append(archive_dir)
 
         # Copy 3MF file with an explicit fsync'd loop (avoids a sendfile
         # short-read quirk that silently truncated 3MF archives on some
         # platforms — see _copy_and_fsync and #1032).
         dest_file = archive_dir / source_file.name
-        try:
-            _copy_and_fsync(source_file, dest_file)
-        except OSError:
-            shutil.rmtree(archive_dir, ignore_errors=True)  # created above; no archive will own it
-            raise
+        _copy_and_fsync(source_file, dest_file)
 
         # If we just archived a 3MF, verify the dest is a valid ZIP before
         # going any further. Staying quiet here is how #1032 escaped review —
@@ -1344,6 +1375,7 @@ class ArchiveService:
 
         self.db.add(archive)
         await self.db.commit()
+        unowned.clear()
         await self.db.refresh(archive)
 
         return archive

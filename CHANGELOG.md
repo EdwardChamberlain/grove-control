@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Archives: a file that fails to archive part way (for example on a full disk) no longer leaves a folder and a copy of
+  it behind (#527).
 - **Breaking:** the virtual printer has been removed, including its Archive, Review, Queue and Proxy modes (#512).
   Grove can no longer be added as a printer in Bambu Studio or OrcaSlicer. To send a sliced job to Grove, upload the
   `.3mf` file in Files; to print straight from your slicer, connect it to the printer itself.
