@@ -15,6 +15,18 @@ def idle_update_status(monkeypatch):
     monkeypatch.setattr(updates, "_update_status", {"status": "idle", "progress": 0, "message": "", "error": None})
 
 
+@pytest.fixture(autouse=True)
+def new_enough_node(monkeypatch, request):
+    """The update tests fake every subprocess, so none can answer `node --version`."""
+    if "real_node_check" not in request.fixturenames:
+        monkeypatch.setattr("backend.app.api.routes.updates._node_is_new_enough", AsyncMock(return_value=True))
+
+
+@pytest.fixture
+def real_node_check():
+    """Opts a test out of ``new_enough_node``."""
+
+
 class TestUpdatesAPI:
     @pytest.mark.asyncio
     async def test_get_version(self, async_client: AsyncClient):
@@ -380,8 +392,17 @@ class TestUpdatesAPI:
         )
 
     @pytest.mark.asyncio
-    @pytest.mark.parametrize("failing", [None, "install", "build"])
-    async def test_perform_update_reports_a_web_interface_it_cannot_build(self, tmp_path, failing):
+    @pytest.mark.parametrize(
+        ("failing", "npm_commands", "message"),
+        [
+            ("no npm", [], "Node.js is missing or too old"),
+            ("install", ["install"], "Failed to build the web interface"),
+            ("build", ["install", "run build"], "Failed to build the web interface"),
+        ],
+    )
+    async def test_perform_update_reports_a_web_interface_it_cannot_build(
+        self, tmp_path, failing, npm_commands, message
+    ):
         """The built frontend is not committed (#532), so an update that cannot build it is an error."""
         from backend.app.api.routes import updates as updates_module
 
@@ -395,7 +416,7 @@ class TestUpdatesAPI:
             return proc
 
         def find(name):
-            return None if failing is None and name == "npm" else f"/usr/bin/{name}"
+            return None if failing == "no npm" and name == "npm" else f"/usr/bin/{name}"
 
         with (
             patch.object(updates_module.settings, "app_dir", tmp_path),
@@ -405,8 +426,23 @@ class TestUpdatesAPI:
             await updates_module._perform_update("origin/main")
 
         assert updates_module._update_status["status"] == "error"
-        if failing is None:
+        assert updates_module._update_status["message"] == message
+        assert [" ".join(args[1:]) for args in calls if args[0] == "/usr/bin/npm"] == npm_commands
+        if failing == "no npm":
             assert calls == []  # nothing was changed
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        ("version", "ok"),
+        [(b"v18.20.0", False), (b"v22.21.9", False), (b"v22.22.0", True), (b"v24.1.0", True), (b"", False)],
+    )
+    async def test_node_version_the_build_needs(self, real_node_check, version, ok):
+        from backend.app.api.routes import updates as updates_module
+
+        proc = MagicMock()
+        proc.communicate = AsyncMock(return_value=(version, b""))
+        with patch.object(updates_module.asyncio, "create_subprocess_exec", AsyncMock(return_value=proc)):
+            assert await updates_module._node_is_new_enough("/usr/bin/node") is ok
 
     @pytest.mark.asyncio
     async def test_perform_update_resets_to_main_branch(self, tmp_path):

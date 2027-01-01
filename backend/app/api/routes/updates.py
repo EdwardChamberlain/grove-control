@@ -145,6 +145,18 @@ def _find_executable(name: str) -> str | None:
     return None
 
 
+_MIN_NODE_VERSION = (22, 22)  # what the frontend build needs; see CONTRIBUTING.md
+
+
+async def _node_is_new_enough(node_path: str) -> bool:
+    process = await asyncio.create_subprocess_exec(
+        node_path, "--version", stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE
+    )
+    stdout, _ = await process.communicate()
+    version = re.match(r"v(\d+)\.(\d+)", stdout.decode().strip())
+    return bool(version) and (int(version[1]), int(version[2])) >= _MIN_NODE_VERSION
+
+
 def _parse_github_remote(url: str) -> tuple[str, str] | None:
     """Extract `(owner, repo)` from a GitHub remote URL, or None if it isn't a
     GitHub URL we recognise.
@@ -516,14 +528,15 @@ async def _perform_update(target_ref: str):
 
         logger.info("Using git at: %s", git_path)
 
-        # The web interface is built here, not committed, so without npm there is
-        # no point changing anything.
+        # The web interface is built here, not committed, so without a Node.js
+        # that can build it there is no point changing anything.
         npm_path = _find_executable("npm")
-        if not npm_path:
+        node_path = _find_executable("node")
+        if not npm_path or not node_path or not await _node_is_new_enough(node_path):
             _update_status = {
                 "status": "error",
                 "progress": 0,
-                "message": "npm not found",
+                "message": "Node.js is missing or too old",
                 "error": "Install Node.js 22.22 or later, then run the update again. Nothing was changed.",
             }
             return

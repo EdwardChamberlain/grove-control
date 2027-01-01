@@ -7585,11 +7585,12 @@ app.include_router(metrics.router, prefix=app_settings.api_prefix)
 
 # Serve static files (React build)
 if app_settings.static_dir.exists() and any(app_settings.static_dir.iterdir()):
-    app.mount(
-        "/assets",
-        StaticFiles(directory=app_settings.static_dir / "assets"),
-        name="assets",
-    )
+    if (app_settings.static_dir / "assets").exists():
+        app.mount(
+            "/assets",
+            StaticFiles(directory=app_settings.static_dir / "assets"),
+            name="assets",
+        )
     if (app_settings.static_dir / "img").exists():
         app.mount(
             "/img",
