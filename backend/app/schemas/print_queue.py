@@ -15,12 +15,13 @@ def serialize_utc_datetime(dt: datetime | None) -> str | None:
 UTCDatetime = Annotated[datetime | None, PlainSerializer(serialize_utc_datetime)]
 
 
-# Job-level matching fields removed in #446, with what replaces each. A request that still sends one
+# Job-level fields removed in #446 and #526, with what replaces each. A request that still sends one
 # is rejected (422) instead of being silently ignored, so a script that relied on it finds out.
 REMOVED_MATCH_FIELDS: dict[str, str] = {
     "ams_mapping": "set `pinned_tray_id` on the slot in `filament_overrides` instead",
     "force_color_match": ("set `force_color_match` and `force_series_match` per slot in `filament_overrides` instead"),
     "required_filament_types": "it is no longer accepted: the types come from the file's sliced filaments",
+    "nozzle_mapping": "it is no longer accepted: the printer chooses the nozzle",
 }
 
 # Fields removed from each entry of `filament_overrides`, with the message that names the replacement.
