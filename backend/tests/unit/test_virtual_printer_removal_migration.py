@@ -397,20 +397,21 @@ async def test_failure_while_taking_an_upload_over_leaves_one_archive_after_the_
     db_session, data_dir, monkeypatch
 ):
     await _legacy_tables(db_session)
-    await _pending(db_session, _make_3mf(data_dir / "virtual_printer" / "uploads" / "1" / "a.3mf"), notes="keep")
-    real_commit = db_session.commit
+    upload = _make_3mf(data_dir / "virtual_printer" / "uploads" / "1" / "a.3mf")
+    await _pending(db_session, upload, tags="mine", notes="keep")
+    real_execute = db_session.execute
     failures = [OSError(5, "I/O error")]
 
-    async def commit_once_failing():
-        # Fail the first commit that would save the archive.
-        if failures and any(isinstance(item, PrintArchive) for item in db_session.new):
+    async def fail_to_remove_the_pending_row_once(statement, *args, **kwargs):
+        if failures and str(statement).startswith("DELETE FROM pending_uploads"):
             raise failures.pop()
-        await real_commit()
+        return await real_execute(statement, *args, **kwargs)
 
-    monkeypatch.setattr(db_session, "commit", commit_once_failing)
+    monkeypatch.setattr(db_session, "execute", fail_to_remove_the_pending_row_once)
 
     await remove_virtual_printer_data(db_session)
     await remove_virtual_printer_data(db_session)
 
-    assert [a.notes for a in await _archives(db_session)] == ["keep"]
+    assert not failures, "the failure was never injected"
+    assert [(a.tags, a.notes) for a in await _archives(db_session)] == [("mine", "keep")]
     assert len(list((data_dir / "archive" / "unassigned").iterdir())) == 1

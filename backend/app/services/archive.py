@@ -1181,8 +1181,8 @@ class ArchiveService:
             before_commit: Called with the new archive just before it is committed, so the
                 caller's own changes are saved in the same transaction or not at all.
 
-        A failure at any step removes the archive's new folder, so that nothing
-        is left on disk without a row to own it.
+        A failure removes the archive's new folder, so that nothing is left on disk
+        without a row to own it. The folder is kept if a row owns it, or might.
         """
         unowned: list[Path] = []
         try:
@@ -1198,10 +1198,19 @@ class ArchiveService:
                 prefer_filename_for_name=prefer_filename_for_name,
                 before_commit=before_commit,
             )
-        except BaseException:
+        finally:
             for folder in unowned:
                 shutil.rmtree(folder, ignore_errors=True)
-            raise
+
+    async def _row_may_exist(self, file_path: str) -> bool:
+        """After a failed commit, whether it saved the row anyway. True if that cannot be told."""
+        try:
+            await self.db.rollback()
+            found = await self.db.execute(select(PrintArchive.id).where(PrintArchive.file_path == file_path).limit(1))
+            return found.first() is not None
+        except Exception:
+            logger.warning("Could not check whether %s was saved; keeping it", file_path, exc_info=True)
+            return True
 
     async def _archive_print(
         self,
@@ -1273,16 +1282,6 @@ class ArchiveService:
                 dest_file,
                 dst_size,
             )
-            # Narrow cleanup: remove only the truncated file and the archive
-            # directory if it's now empty.
-            try:
-                dest_file.unlink()
-            except OSError:
-                pass
-            try:
-                archive_dir.rmdir()
-            except OSError:
-                pass  # directory not empty — leave untouched
             return None
 
         # Compute content hash for duplicate detection
@@ -1380,9 +1379,20 @@ class ArchiveService:
         )
 
         self.db.add(archive)
+        file_path = archive.file_path
         if before_commit:
             await before_commit(archive)
-        await self.db.commit()
+        try:
+            await self.db.commit()
+        except Exception:
+            # A commit can report failure after saving, such as a connection dropped before the reply.
+            if await self._row_may_exist(file_path):
+                unowned.clear()
+            raise
+        except BaseException:
+            # Cancelled: the commit may still complete in the database driver's thread.
+            unowned.clear()
+            raise
         unowned.clear()
         await self.db.refresh(archive)
 

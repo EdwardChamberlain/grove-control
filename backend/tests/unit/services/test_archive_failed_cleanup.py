@@ -1,11 +1,14 @@
 """A failed ``archive_print`` leaves nothing on disk (#527)."""
 
+import asyncio
 import zipfile
 from pathlib import Path
 
 import pytest
+from sqlalchemy import select
 
 from backend.app.core.config import settings
+from backend.app.models.archive import PrintArchive
 from backend.app.services.archive import ArchiveService
 
 
@@ -38,6 +41,32 @@ async def test_failure_at_any_step_removes_the_new_folder(db_session, source, mo
 
     with pytest.raises(OSError):
         await ArchiveService(db_session).archive_print(printer_id=None, source_file=source)
+
+    assert _folders() == []
+
+
+@pytest.mark.parametrize("error", [OSError("connection lost"), asyncio.CancelledError()])
+async def test_commit_that_saves_the_row_and_then_fails_keeps_the_file(db_session, source, monkeypatch, error):
+    real_commit = db_session.commit
+
+    async def commit_then_fail():
+        await real_commit()
+        raise error
+
+    monkeypatch.setattr(db_session, "commit", commit_then_fail)
+
+    with pytest.raises(type(error)):
+        await ArchiveService(db_session).archive_print(printer_id=None, source_file=source)
+
+    archive = (await db_session.execute(select(PrintArchive))).scalar_one()
+    assert (settings.base_dir / archive.file_path).is_file()
+
+
+async def test_corrupted_copy_leaves_no_folder_even_if_the_file_cannot_be_unlinked(db_session, source, monkeypatch):
+    monkeypatch.setattr("backend.app.services.archive._copy_and_fsync", lambda src, dst: dst.write_bytes(b"bad"))
+    monkeypatch.setattr(Path, "unlink", _full_disk)
+
+    assert await ArchiveService(db_session).archive_print(printer_id=None, source_file=source) is None
 
     assert _folders() == []
 
