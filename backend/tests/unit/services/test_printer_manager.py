@@ -393,7 +393,6 @@ class TestPrinterManager:
             layer_inspect=False,
             use_ams=True,
             nozzle_offset_cali="auto",
-            nozzle_mapping=None,
             submission_id=None,
         )
         assert result is True

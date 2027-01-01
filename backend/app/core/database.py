@@ -620,8 +620,6 @@ _QUEUE_INSERT_COLUMN_DEFINITIONS: dict[str, tuple[str, str]] = {
     "print_time_seconds": ("INTEGER", "INTEGER"),
     "been_jumped": ("BOOLEAN DEFAULT 0", "BOOLEAN DEFAULT false"),
     "gcode_injection": ("BOOLEAN DEFAULT 0", "BOOLEAN DEFAULT false"),
-    "nozzle_mapping": ("TEXT", "TEXT"),
-    "nozzles_info": ("TEXT", "TEXT"),
     "filament_short": ("BOOLEAN DEFAULT 0", "BOOLEAN DEFAULT false"),
     "skip_filament_check": ("BOOLEAN DEFAULT 0", "BOOLEAN DEFAULT false"),
     "cleanup_library_after_dispatch": ("BOOLEAN DEFAULT 0", "BOOLEAN DEFAULT false"),
@@ -1193,10 +1191,6 @@ async def _migrate_drop_legacy_match_columns(conn) -> None:
        keeps them (nothing reads them any more). A SQLite refusal to drop (for example a schema object
        that references the column) is logged and skipped the same way.
     """
-    import sqlite3
-
-    from sqlalchemy import text
-
     columns = await _legacy_match_columns_present(conn)
     if not any(columns.values()):
         return
@@ -1204,10 +1198,23 @@ async def _migrate_drop_legacy_match_columns(conn) -> None:
     async with conn.begin_nested():
         await _migrate_legacy_match_data(conn, columns)
 
+    await _drop_retired_columns(conn, columns)
+
+
+async def _drop_retired_columns(conn, columns: dict) -> None:
+    """``DROP COLUMN`` each of ``columns`` (table to column names), all of which exist.
+
+    SQLite older than 3.35 cannot drop columns: a warning is logged and they stay,
+    unread. A SQLite refusal to drop is logged and skipped the same way.
+    """
+    import sqlite3
+
+    from sqlalchemy import text
+
     sqlite = conn.dialect.name == "sqlite"
     if sqlite and sqlite3.sqlite_version_info < _SQLITE_DROP_COLUMN_MIN:
         logger.warning(
-            "SQLite %s cannot drop columns (3.35 or newer needed): leaving the unused legacy matching columns %s in place",
+            "SQLite %s cannot drop columns (3.35 or newer needed): leaving the unused columns %s in place",
             sqlite3.sqlite_version,
             {table: sorted(cols) for table, cols in columns.items() if cols},
         )
@@ -1222,6 +1229,19 @@ async def _migrate_drop_legacy_match_columns(conn) -> None:
                 if not sqlite:
                     raise
                 logger.warning("Could not drop %s.%s, leaving it in place (unused): %s", table, column, exc)
+
+
+async def _migrate_drop_nozzle_pick_columns(conn) -> None:
+    """Drop the queue's slicer nozzle pick, which only the virtual printer ever set (#526)."""
+    present = {
+        table: columns & await _table_columns(conn, table)
+        for table, columns in (
+            ("print_queue", {"nozzle_mapping", "nozzles_info"}),
+            ("print_queue_variants", {"nozzle_mapping"}),
+        )
+    }
+    if any(present.values()):
+        await _drop_retired_columns(conn, present)
 
 
 async def _ensure_active_queue_printer_reservation(conn) -> None:
@@ -1633,17 +1653,6 @@ async def run_migrations(conn):
             conn, "ALTER TABLE print_queue ADD COLUMN cleanup_library_after_dispatch BOOLEAN DEFAULT false"
         )
 
-    # Migration: nozzle_mapping + nozzles_info on print_queue for H2C rack-swap
-    # slicer-pick preservation (#1780). Opaque JSON-string column carrying
-    # BambuStudio's per-filament physical nozzle position IDs, forwarded
-    # straight to the dispatcher's project_file MQTT command. NULL on every other model. Nullable TEXT — no Postgres / SQLite
-    # divergence here. `nozzles_info` shipped in the original #1780 attempt
-    # but BambuStudio never actually sends it (verified via wire capture on
-    # H2C, see CHANGELOG 0.2.5b1) — the column stays nullable so old rows
-    # still load; nothing reads or writes to it anymore.
-    await _safe_execute(conn, "ALTER TABLE print_queue ADD COLUMN nozzle_mapping TEXT")
-    await _safe_execute(conn, "ALTER TABLE print_queue ADD COLUMN nozzles_info TEXT")
-
     # Migration: Add target_parts_count column to projects for tracking total parts needed
     await _safe_execute(conn, "ALTER TABLE projects ADD COLUMN target_parts_count INTEGER")
 
@@ -1688,8 +1697,6 @@ async def run_migrations(conn):
                         filament_short BOOLEAN DEFAULT 0,
                         skip_filament_check BOOLEAN DEFAULT 0,
                         cleanup_library_after_dispatch BOOLEAN DEFAULT 0,
-                        nozzle_mapping TEXT,
-                        nozzles_info TEXT,
                         status VARCHAR(20) DEFAULT 'pending',
                         started_at DATETIME,
                         completed_at DATETIME,
@@ -1708,7 +1715,7 @@ async def run_migrations(conn):
                            manual_start, COALESCE(wait_for_drying_complete, 0),
                            require_previous_success, auto_off_after, {ams_select},
                            COALESCE(filament_short, 0), COALESCE(skip_filament_check, 0),
-                           COALESCE(cleanup_library_after_dispatch, 0), nozzle_mapping, nozzles_info,
+                           COALESCE(cleanup_library_after_dispatch, 0),
                            status, started_at, completed_at, error_message, created_at
                     FROM print_queue
                 """)
@@ -1912,8 +1919,6 @@ async def run_migrations(conn):
                         filament_short BOOLEAN DEFAULT 0,
                         skip_filament_check BOOLEAN DEFAULT 0,
                         cleanup_library_after_dispatch BOOLEAN DEFAULT 0,
-                        nozzle_mapping TEXT,
-                        nozzles_info TEXT,
                         plate_id INTEGER,
                         bed_levelling VARCHAR(8) DEFAULT 'auto',
                         flow_cali VARCHAR(8) DEFAULT 'auto',
@@ -1938,7 +1943,7 @@ async def run_migrations(conn):
                            manual_start, COALESCE(wait_for_drying_complete, 0),
                            require_previous_success, auto_off_after, {ams_select},
                            COALESCE(filament_short, 0), COALESCE(skip_filament_check, 0),
-                           COALESCE(cleanup_library_after_dispatch, 0), nozzle_mapping, nozzles_info,
+                           COALESCE(cleanup_library_after_dispatch, 0),
                            plate_id,
                            COALESCE(bed_levelling, 'auto'), COALESCE(flow_cali, 'auto'), COALESCE(vibration_cali, 1),
                            COALESCE(layer_inspect, 0), COALESCE(timelapse, 0), COALESCE(use_ams, 1),
@@ -3940,6 +3945,7 @@ async def run_migrations(conn):
     # Last, once every table rebuild above has run: fold the legacy job-level matching columns into
     # per-slot settings and drop them (#446).
     await _migrate_drop_legacy_match_columns(conn)
+    await _migrate_drop_nozzle_pick_columns(conn)
 
 
 async def _ensure_sqlite_archive_queue_integrity(conn) -> None:

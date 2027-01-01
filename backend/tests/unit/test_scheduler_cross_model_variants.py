@@ -273,7 +273,6 @@ async def _add_variant_item(ctx, specs):
                     library_file_id=lib.id,
                     target_model=spec["model"],
                     plate_id=spec.get("plate_id"),
-                    nozzle_mapping=spec.get("nozzle_mapping"),
                     print_time_seconds=spec.get("print_time_seconds"),
                     attempt_count=spec.get("attempts", 0),
                 )
@@ -339,7 +338,6 @@ async def test_first_matching_variant_wins_and_is_folded_onto_the_row(queue_db):
             {
                 "model": "H2C",
                 "plate_id": 3,
-                "nozzle_mapping": "[0, 1]",
                 "print_time_seconds": 1200,
             },
         ],
@@ -352,7 +350,6 @@ async def test_first_matching_variant_wins_and_is_folded_onto_the_row(queue_db):
     assert item.printer_id == 2, "assigned to the H2C"
     assert item.target_model == "H2C"
     assert item.plate_id == 3
-    assert item.nozzle_mapping == "[0, 1]"
     assert item.print_time_seconds == 1200, "the estimate now describes what will actually run"
     assert item.waiting_reason is None
     assert item.archive_id is None

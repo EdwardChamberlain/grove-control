@@ -15,12 +15,13 @@ def serialize_utc_datetime(dt: datetime | None) -> str | None:
 UTCDatetime = Annotated[datetime | None, PlainSerializer(serialize_utc_datetime)]
 
 
-# Job-level matching fields removed in #446, with what replaces each. A request that still sends one
+# Job-level fields removed in #446 and #526, with what replaces each. A request that still sends one
 # is rejected (422) instead of being silently ignored, so a script that relied on it finds out.
 REMOVED_MATCH_FIELDS: dict[str, str] = {
     "ams_mapping": "set `pinned_tray_id` on the slot in `filament_overrides` instead",
     "force_color_match": ("set `force_color_match` and `force_series_match` per slot in `filament_overrides` instead"),
     "required_filament_types": "it is no longer accepted: the types come from the file's sliced filaments",
+    "nozzle_mapping": "it is no longer accepted: the printer chooses the nozzle",
 }
 
 # Fields removed from each entry of `filament_overrides`, with the message that names the replacement.
@@ -177,7 +178,6 @@ class QueueVariantCreate(RejectRemovedMatchFields):
     library_file_id: int
     target_model: str | None = None
     plate_id: int | None = None
-    nozzle_mapping: list[int] | None = None
     filament_overrides: list[FilamentOverride] | None = None
 
 
@@ -265,10 +265,6 @@ class PrintQueueItemUpdate(RejectRemovedMatchFields):
     nozzle_offset_cali: TriState | None = None
     # Auto-print G-code injection
     gcode_injection: bool | None = None
-    # H2C dual-nozzle-rack slicer pick (#1780). list[int] per-filament
-    # physical nozzle position IDs from BambuStudio's project_file MQTT
-    # body; sent back to the printer verbatim on dispatch.
-    nozzle_mapping: list[int] | None = None
 
 
 class QueueVariantSummary(BaseModel):
@@ -368,11 +364,6 @@ class PrintQueueItemResponse(BaseModel):
     # Legacy (pre-#237): set on direct-upload rows created before Temporary
     # Files existed. New rows never set it; removal is now by folder.
     cleanup_library_after_dispatch: bool = False
-
-    # H2C dual-nozzle-rack slicer pick (#1780). Surface for any future
-    # "edit print → choose nozzle" UI; null on every model except O1C2
-    # uploads from BambuStudio.
-    nozzle_mapping: list[int] | None = None
 
     class Config:
         from_attributes = True
