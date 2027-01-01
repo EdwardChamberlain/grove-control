@@ -391,3 +391,27 @@ async def test_interrupted_folder_removal_is_finished_at_the_next_start(db_sessi
     await remove_virtual_printer_data(db_session)
 
     assert not (data_dir / "virtual_printer").exists()
+
+
+async def test_failure_while_taking_an_upload_over_leaves_one_archive_after_the_retry(
+    db_session, data_dir, monkeypatch
+):
+    await _legacy_tables(db_session)
+    upload = _make_3mf(data_dir / "virtual_printer" / "uploads" / "1" / "a.3mf")
+    await _pending(db_session, upload, tags="mine", notes="keep")
+    real_execute = db_session.execute
+    failures = [OSError(5, "I/O error")]
+
+    async def fail_to_remove_the_pending_row_once(statement, *args, **kwargs):
+        if failures and str(statement).startswith("DELETE FROM pending_uploads"):
+            raise failures.pop()
+        return await real_execute(statement, *args, **kwargs)
+
+    monkeypatch.setattr(db_session, "execute", fail_to_remove_the_pending_row_once)
+
+    await remove_virtual_printer_data(db_session)
+    await remove_virtual_printer_data(db_session)
+
+    assert not failures, "the failure was never injected"
+    assert [(a.tags, a.notes) for a in await _archives(db_session)] == [("mine", "keep")]
+    assert len(list((data_dir / "archive" / "unassigned").iterdir())) == 1
