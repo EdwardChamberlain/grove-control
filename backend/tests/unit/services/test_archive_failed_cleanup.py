@@ -81,6 +81,37 @@ async def test_keeps_the_file_when_it_cannot_tell_whether_the_row_was_saved(db_s
     assert len(_folders()) == 1
 
 
+async def test_cancelled_while_inserting_removes_the_folder(db_session, source, monkeypatch):
+    async def cancelled():
+        raise asyncio.CancelledError
+
+    monkeypatch.setattr(db_session, "flush", cancelled)
+
+    with pytest.raises(asyncio.CancelledError):
+        await ArchiveService(db_session).archive_print(printer_id=None, source_file=source)
+
+    assert _folders() == []
+
+
+async def test_cancelled_while_checking_for_the_row_keeps_the_file(db_session, source, monkeypatch):
+    real_commit = db_session.commit
+
+    async def cancelled(*args, **kwargs):
+        raise asyncio.CancelledError
+
+    async def commit_then_fail():
+        await real_commit()
+        monkeypatch.setattr(db_session, "execute", cancelled)
+        raise OSError("connection lost")
+
+    monkeypatch.setattr(db_session, "commit", commit_then_fail)
+
+    with pytest.raises(asyncio.CancelledError):
+        await ArchiveService(db_session).archive_print(printer_id=None, source_file=source)
+
+    assert len(_folders()) == 1
+
+
 async def test_corrupted_copy_leaves_no_folder_even_if_the_file_cannot_be_unlinked(db_session, source, monkeypatch):
     monkeypatch.setattr("backend.app.services.archive._copy_and_fsync", lambda src, dst: dst.write_bytes(b"bad"))
     monkeypatch.setattr(Path, "unlink", _full_disk)
