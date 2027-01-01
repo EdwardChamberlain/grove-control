@@ -396,6 +396,7 @@ class TestUpdatesAPI:
         ("failing", "npm_commands", "message"),
         [
             ("no npm", [], "Node.js is missing or too old"),
+            ("old node", [], "Node.js is missing or too old"),
             ("install", ["install"], "Failed to build the web interface"),
             ("build", ["install", "run build"], "Failed to build the web interface"),
         ],
@@ -410,25 +411,30 @@ class TestUpdatesAPI:
 
         async def fake_create_subprocess_exec(*args, **kwargs):
             calls.append(args)
+            if args[0] == "/usr/bin/npm":
+                assert kwargs["env"]["PATH"].startswith("/opt/node/bin")
             proc = MagicMock()
             proc.communicate = AsyncMock(return_value=(b"", b"boom"))
             proc.returncode = 1 if failing in args and args[0] == "/usr/bin/npm" else 0
             return proc
 
         def find(name):
-            return None if failing == "no npm" and name == "npm" else f"/usr/bin/{name}"
+            if failing == "no npm" and name == "npm":
+                return None
+            return "/opt/node/bin/node" if name == "node" else f"/usr/bin/{name}"
 
         with (
             patch.object(updates_module.settings, "app_dir", tmp_path),
             patch.object(updates_module, "_find_executable", side_effect=find),
             patch.object(updates_module.asyncio, "create_subprocess_exec", side_effect=fake_create_subprocess_exec),
+            patch.object(updates_module, "_node_is_new_enough", AsyncMock(return_value=failing != "old node")),
         ):
             await updates_module._perform_update("origin/main")
 
         assert updates_module._update_status["status"] == "error"
         assert updates_module._update_status["message"] == message
         assert [" ".join(args[1:]) for args in calls if args[0] == "/usr/bin/npm"] == npm_commands
-        if failing == "no npm":
+        if not npm_commands:
             assert calls == []  # nothing was changed
 
     @pytest.mark.asyncio

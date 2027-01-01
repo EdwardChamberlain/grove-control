@@ -680,11 +680,14 @@ async def _perform_update(target_ref: str):
         }
 
         frontend_dir = app_dir / "frontend"
+        # npm starts `node` through PATH, which a service may not have set up for the node found above.
+        npm_env = {**os.environ, "PATH": os.pathsep.join([os.path.dirname(node_path), os.environ.get("PATH", "")])}
         for npm_args in (("install",), ("run", "build")):
             process = await asyncio.create_subprocess_exec(
                 npm_path,
                 *npm_args,
                 cwd=str(frontend_dir),
+                env=npm_env,
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.PIPE,
             )
