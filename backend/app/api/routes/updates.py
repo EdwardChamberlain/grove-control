@@ -516,6 +516,18 @@ async def _perform_update(target_ref: str):
 
         logger.info("Using git at: %s", git_path)
 
+        # The web interface is built here, not committed. Check before changing
+        # anything, so an update never leaves an install without it.
+        npm_path = _find_executable("npm")
+        if not npm_path:
+            _update_status = {
+                "status": "error",
+                "progress": 0,
+                "message": "npm not found",
+                "error": "Install Node.js 22.22 or later, then run the update again. Nothing was changed.",
+            }
+            return
+
         # Git config to avoid safe.directory issues — must point at the working
         # tree (where .git lives), see app_dir comment above.
         git_config = ["-c", f"safe.directory={app_dir}"]
@@ -647,33 +659,18 @@ async def _perform_update(target_ref: str):
         if process.returncode != 0:
             logger.warning("pip install warning: %s", stderr.decode() if stderr else "unknown")
 
-        # Try to build frontend if npm is available (optional - static files are pre-built)
-        npm_path = _find_executable("npm")
+        _update_status = {
+            "status": "installing",
+            "progress": 70,
+            "message": "Building frontend...",
+            "error": None,
+        }
+
         frontend_dir = app_dir / "frontend"
-
-        if npm_path and frontend_dir.exists():
-            _update_status = {
-                "status": "installing",
-                "progress": 70,
-                "message": "Building frontend...",
-                "error": None,
-            }
-
-            # npm install
+        for npm_args in (("install",), ("run", "build")):
             process = await asyncio.create_subprocess_exec(
                 npm_path,
-                "install",
-                cwd=str(frontend_dir),
-                stdout=asyncio.subprocess.PIPE,
-                stderr=asyncio.subprocess.PIPE,
-            )
-            await process.communicate()
-
-            # npm run build
-            process = await asyncio.create_subprocess_exec(
-                npm_path,
-                "run",
-                "build",
+                *npm_args,
                 cwd=str(frontend_dir),
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.PIPE,
@@ -681,9 +678,16 @@ async def _perform_update(target_ref: str):
             stdout, stderr = await process.communicate()
 
             if process.returncode != 0:
-                logger.warning("Frontend build warning: %s", stderr.decode() if stderr else "unknown")
-        else:
-            logger.info("npm not found or frontend dir missing - using pre-built static files")
+                command = f"npm {' '.join(npm_args)}"
+                logger.error("%s failed: %s", command, stderr.decode() if stderr else "unknown")
+                _update_status = {
+                    "status": "error",
+                    "progress": 0,
+                    "message": "Failed to build the web interface",
+                    "error": f"{command} failed. The code is updated: run `npm ci && npm run build` "
+                    "in frontend/, then restart.",
+                }
+                return
 
         _update_status = {
             "status": "complete",

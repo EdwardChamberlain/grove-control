@@ -380,6 +380,35 @@ class TestUpdatesAPI:
         )
 
     @pytest.mark.asyncio
+    @pytest.mark.parametrize("failing", [None, "install", "build"])
+    async def test_perform_update_reports_a_web_interface_it_cannot_build(self, tmp_path, failing):
+        """The built frontend is not committed (#532), so an update that cannot build it is an error."""
+        from backend.app.api.routes import updates as updates_module
+
+        calls: list[tuple] = []
+
+        async def fake_create_subprocess_exec(*args, **kwargs):
+            calls.append(args)
+            proc = MagicMock()
+            proc.communicate = AsyncMock(return_value=(b"", b"boom"))
+            proc.returncode = 1 if failing in args and args[0] == "/usr/bin/npm" else 0
+            return proc
+
+        def find(name):
+            return None if failing is None and name == "npm" else f"/usr/bin/{name}"
+
+        with (
+            patch.object(updates_module.settings, "app_dir", tmp_path),
+            patch.object(updates_module, "_find_executable", side_effect=find),
+            patch.object(updates_module.asyncio, "create_subprocess_exec", side_effect=fake_create_subprocess_exec),
+        ):
+            await updates_module._perform_update("origin/main")
+
+        assert updates_module._update_status["status"] == "error"
+        if failing is None:
+            assert calls == []  # nothing was changed
+
+    @pytest.mark.asyncio
     async def test_perform_update_resets_to_main_branch(self, tmp_path):
         """The updater fetches Grove Control and resets to origin/main."""
         from backend.app.api.routes import updates as updates_module
@@ -545,7 +574,7 @@ class TestUpdatesAPI:
         with (
             patch.object(updates_module.settings, "base_dir", data_dir),
             patch.object(updates_module.settings, "app_dir", app_dir),
-            patch.object(updates_module, "_find_executable", return_value="/usr/bin/git"),
+            patch.object(updates_module, "_find_executable", side_effect=lambda name: f"/usr/bin/{name}"),
             patch.object(
                 updates_module.asyncio,
                 "create_subprocess_exec",
