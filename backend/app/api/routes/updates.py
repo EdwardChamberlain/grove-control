@@ -145,6 +145,18 @@ def _find_executable(name: str) -> str | None:
     return None
 
 
+_MIN_NODE_VERSION = (22, 22)  # what the frontend build needs; see CONTRIBUTING.md
+
+
+async def _node_is_new_enough(node_path: str) -> bool:
+    process = await asyncio.create_subprocess_exec(
+        node_path, "--version", stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE
+    )
+    stdout, _ = await process.communicate()
+    version = re.match(r"v(\d+)\.(\d+)", stdout.decode().strip())
+    return bool(version) and (int(version[1]), int(version[2])) >= _MIN_NODE_VERSION
+
+
 def _parse_github_remote(url: str) -> tuple[str, str] | None:
     """Extract `(owner, repo)` from a GitHub remote URL, or None if it isn't a
     GitHub URL we recognise.
@@ -516,6 +528,19 @@ async def _perform_update(target_ref: str):
 
         logger.info("Using git at: %s", git_path)
 
+        # The web interface is built here, not committed, so without a Node.js
+        # that can build it there is no point changing anything.
+        npm_path = _find_executable("npm")
+        node_path = _find_executable("node")
+        if not npm_path or not node_path or not await _node_is_new_enough(node_path):
+            _update_status = {
+                "status": "error",
+                "progress": 0,
+                "message": "Node.js is missing or too old",
+                "error": "Install Node.js 22.22 or later, then run the update again. Nothing was changed.",
+            }
+            return
+
         # Git config to avoid safe.directory issues — must point at the working
         # tree (where .git lives), see app_dir comment above.
         git_config = ["-c", f"safe.directory={app_dir}"]
@@ -647,43 +672,38 @@ async def _perform_update(target_ref: str):
         if process.returncode != 0:
             logger.warning("pip install warning: %s", stderr.decode() if stderr else "unknown")
 
-        # Try to build frontend if npm is available (optional - static files are pre-built)
-        npm_path = _find_executable("npm")
+        _update_status = {
+            "status": "installing",
+            "progress": 70,
+            "message": "Building frontend...",
+            "error": None,
+        }
+
         frontend_dir = app_dir / "frontend"
-
-        if npm_path and frontend_dir.exists():
-            _update_status = {
-                "status": "installing",
-                "progress": 70,
-                "message": "Building frontend...",
-                "error": None,
-            }
-
-            # npm install
+        # npm starts `node` through PATH, which a service may not have set up for the node found above.
+        npm_env = {**os.environ, "PATH": os.pathsep.join([os.path.dirname(node_path), os.environ.get("PATH", "")])}
+        for npm_args in (("install",), ("run", "build")):
             process = await asyncio.create_subprocess_exec(
                 npm_path,
-                "install",
+                *npm_args,
                 cwd=str(frontend_dir),
-                stdout=asyncio.subprocess.PIPE,
-                stderr=asyncio.subprocess.PIPE,
-            )
-            await process.communicate()
-
-            # npm run build
-            process = await asyncio.create_subprocess_exec(
-                npm_path,
-                "run",
-                "build",
-                cwd=str(frontend_dir),
+                env=npm_env,
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.PIPE,
             )
             stdout, stderr = await process.communicate()
 
             if process.returncode != 0:
-                logger.warning("Frontend build warning: %s", stderr.decode() if stderr else "unknown")
-        else:
-            logger.info("npm not found or frontend dir missing - using pre-built static files")
+                command = f"npm {' '.join(npm_args)}"
+                logger.error("%s failed: %s", command, stderr.decode() if stderr else "unknown")
+                _update_status = {
+                    "status": "error",
+                    "progress": 0,
+                    "message": "Failed to build the web interface",
+                    "error": f"{command} failed. The code is updated: with Node.js 22.22 or later, run "
+                    "`npm ci && npm run build` in frontend/, then restart.",
+                }
+                return
 
         _update_status = {
             "status": "complete",

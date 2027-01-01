@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="static/img/grove_control_logo_dark.png" alt="Grove Control Logo" width="300">
+  <img src="frontend/public/img/grove_control_logo_dark.png" alt="Grove Control Logo" width="300">
 </p>
 
 <p align="center">

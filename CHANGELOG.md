@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Breaking (source installations):** the built web interface is no longer committed to the repository. After
+  updating, run `npm ci && npm run build` in `frontend/` (Node.js 22.22 or later) before restarting, including after
+  an update from the web interface. If `git pull` refuses because of files in `static/`, run `git restore static`
+  first. The in-app updater now fails instead of reporting success when it cannot build. Docker images are not
+  affected (#532).
 - **Breaking:** the print queue no longer returns `nozzle_mapping`, and rejects requests that send it. Only the
   removed virtual printer filled it from the slicer, so H2C nozzle-rack jobs now always use the printer's automatic
   nozzle choice (#526).

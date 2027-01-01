@@ -26,6 +26,9 @@ build/
 frontend/node_modules/
 frontend/coverage/
 frontend/vitest-blobs/
+
+# Built frontend (npm run build in frontend/)
+/static/
 npm-debug.log*
 
 # Database
