@@ -1176,7 +1176,50 @@ class ArchiveService:
                 archive's display name even if the 3MF embeds a `print_name` in its
                 metadata. Used when upgrading pending uploads from installs that had chosen
                 filename-based names (#512).
+
+        A failure removes the archive's new folder, so that nothing is left on disk
+        without a row to own it. The folder is kept if a row owns it, or might.
         """
+        unowned: list[Path] = []
+        try:
+            return await self._archive_print(
+                unowned,
+                printer_id=printer_id,
+                source_file=source_file,
+                print_data=print_data,
+                created_by_id=created_by_id,
+                original_filename=original_filename,
+                project_id=project_id,
+                subtask_id=subtask_id,
+                prefer_filename_for_name=prefer_filename_for_name,
+            )
+        finally:
+            for folder in unowned:
+                shutil.rmtree(folder, ignore_errors=True)
+
+    async def _row_may_exist(self, file_path: str) -> bool:
+        """After a failed commit, whether it saved the row anyway. True if that cannot be told."""
+        try:
+            await self.db.rollback()
+            found = await self.db.execute(select(PrintArchive.id).where(PrintArchive.file_path == file_path).limit(1))
+            return found.first() is not None
+        except Exception:
+            logger.warning("Could not check whether %s was saved; keeping it", file_path, exc_info=True)
+            return True
+
+    async def _archive_print(
+        self,
+        unowned: list[Path],
+        printer_id: int | None,
+        source_file: Path,
+        print_data: dict | None = None,
+        created_by_id: int | None = None,
+        original_filename: str | None = None,
+        project_id: int | None = None,
+        subtask_id: str | None = None,
+        prefer_filename_for_name: bool = False,
+    ) -> PrintArchive | None:
+        """The body of :meth:`archive_print`. ``unowned`` holds its folder until a row does."""
         # Verify printer exists if specified
         if printer_id is not None:
             result = await self.db.execute(select(Printer).where(Printer.id == printer_id))
@@ -1204,16 +1247,13 @@ class ArchiveService:
             except FileExistsError:
                 copy_number += 1
                 archive_dir = archive_dir.with_name(f"{archive_name}_{copy_number}")
+        unowned.append(archive_dir)
 
         # Copy 3MF file with an explicit fsync'd loop (avoids a sendfile
         # short-read quirk that silently truncated 3MF archives on some
         # platforms — see _copy_and_fsync and #1032).
         dest_file = archive_dir / source_file.name
-        try:
-            _copy_and_fsync(source_file, dest_file)
-        except OSError:
-            shutil.rmtree(archive_dir, ignore_errors=True)  # created above; no archive will own it
-            raise
+        _copy_and_fsync(source_file, dest_file)
 
         # If we just archived a 3MF, verify the dest is a valid ZIP before
         # going any further. Staying quiet here is how #1032 escaped review —
@@ -1236,16 +1276,6 @@ class ArchiveService:
                 dest_file,
                 dst_size,
             )
-            # Narrow cleanup: remove only the truncated file and the archive
-            # directory if it's now empty.
-            try:
-                dest_file.unlink()
-            except OSError:
-                pass
-            try:
-                archive_dir.rmdir()
-            except OSError:
-                pass  # directory not empty — leave untouched
             return None
 
         # Compute content hash for duplicate detection
@@ -1343,7 +1373,18 @@ class ArchiveService:
         )
 
         self.db.add(archive)
-        await self.db.commit()
+        file_path = archive.file_path
+        # Insert first: until the commit starts, no row can outlive a failure or a cancellation.
+        await self.db.flush()
+        # From here a row may own the folder, so keep it unless the commit failed and no row is found.
+        archive_dir_if_unsaved = unowned.pop()
+        try:
+            await self.db.commit()
+        except Exception:
+            # A commit can report failure after saving, such as a connection dropped before the reply.
+            if not await self._row_may_exist(file_path):
+                unowned.append(archive_dir_if_unsaved)
+            raise
         await self.db.refresh(archive)
 
         return archive
