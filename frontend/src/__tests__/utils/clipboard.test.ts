@@ -1,9 +1,9 @@
 /**
- * Tests for the clipboard / file-download helpers.
+ * Tests for the clipboard helper.
  */
 
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { copyTextToClipboard, downloadTextFile } from '../../utils/clipboard';
+import { copyTextToClipboard } from '../../utils/clipboard';
 
 describe('copyTextToClipboard', () => {
   afterEach(() => {
@@ -35,32 +35,5 @@ describe('copyTextToClipboard', () => {
     expect(ok).toBe(true);
     expect(execCommand).toHaveBeenCalledWith('copy');
     vi.unstubAllGlobals();
-  });
-});
-
-describe('downloadTextFile', () => {
-  it('triggers a download with the given filename', () => {
-    const createObjectURL = vi.fn().mockReturnValue('blob:fake');
-    const revokeObjectURL = vi.fn();
-    (URL as unknown as { createObjectURL: unknown }).createObjectURL = createObjectURL;
-    (URL as unknown as { revokeObjectURL: unknown }).revokeObjectURL = revokeObjectURL;
-
-    let clickedHref = '';
-    let clickedDownload = '';
-    const clickSpy = vi
-      .spyOn(HTMLAnchorElement.prototype, 'click')
-      .mockImplementation(function (this: HTMLAnchorElement) {
-        clickedHref = this.href;
-        clickedDownload = this.download;
-      });
-
-    downloadTextFile('cert-body', 'bambuddy-virtual-printer-ca.crt', 'application/x-pem-file');
-
-    expect(clickSpy).toHaveBeenCalled();
-    expect(clickedHref).toContain('blob:fake');
-    expect(clickedDownload).toBe('bambuddy-virtual-printer-ca.crt');
-    expect(revokeObjectURL).toHaveBeenCalledWith('blob:fake');
-
-    clickSpy.mockRestore();
   });
 });

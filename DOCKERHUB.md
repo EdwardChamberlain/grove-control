@@ -29,12 +29,10 @@ Open **http://localhost:8000** and add your printer.
 - **Print Archive** — Automatic 3MF archiving with metadata, interactive 3D model viewer (Three.js), photo attachments, failure analysis, side-by-side comparison
 - **Print Scheduling** — Drag-and-drop queue, multi-printer assignment by model or location, time-based scheduling, re-print with AMS mapping
 - **Smart Automation** — Smart plug control (Tasmota, Home Assistant, MQTT), auto power-on/off, energy monitoring, maintenance reminders
-- **Proxy Mode** — Print remotely from Bambu Studio/OrcaSlicer without VPN or port forwarding, end-to-end TLS encrypted
 - **Notifications** — WhatsApp, Telegram, Discord, Email, Pushover, ntfy with customizable templates and quiet hours
 - **Projects** — Group related prints, track parts and plates, bill of materials, cost tracking, export as ZIP/JSON
 - **File Manager** — Upload and organize sliced files, folder structure, print directly to any printer
 - **Integrations** — Spoolman filament sync, MQTT publishing, Prometheus metrics, Bambu Cloud profiles, REST API, Home Assistant
-- **Virtual Printer** — Appears in your slicer via SSDP discovery, multiple operating modes (archive, review, queue, proxy)
 - **Security** — Optional authentication with group-based permissions (50+ granular), JWT tokens, API key support
 
 ## Configuration

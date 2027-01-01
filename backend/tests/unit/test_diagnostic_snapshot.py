@@ -1,9 +1,9 @@
-"""Tests for the diagnostic snapshot helper that aggregates connection,
-virtual-printer, and log-health diagnostics for the support bundle.
+"""Tests for the diagnostic snapshot helper that aggregates connection and
+log-health diagnostics for the support bundle.
 
 The helper has three hard requirements:
 
-- Always returns the three top-level keys, even when sections are empty.
+- Always returns the two top-level keys, even when sections are empty.
 - Fail-soft per probe — a single crash doesn't break the snapshot.
 - Bounded total runtime — concurrent gather caps wall-clock to the slowest probe.
 """
@@ -16,61 +16,44 @@ import pytest
 from backend.app.services.diagnostic_snapshot import collect_diagnostic_snapshot
 
 
-def _make_db_with_printers_and_vps(printers: list, vps: list):
-    """Stub AsyncSession whose two .execute() calls return printers then VPs."""
+def _make_db_with_printers(printers: list):
+    """Stub AsyncSession whose .execute() call returns the printers."""
     printers_result = MagicMock()
     printers_result.scalars.return_value.all.return_value = printers
-    vps_result = MagicMock()
-    vps_result.scalars.return_value.all.return_value = vps
     db = MagicMock()
-    # Two execute calls — printer query, then VP query (order matches the
-    # helper). side_effect cycles through the queue.
-    db.execute = AsyncMock(side_effect=[printers_result, vps_result])
+    db.execute = AsyncMock(side_effect=[printers_result])
     return db
 
 
 @pytest.mark.asyncio
-async def test_snapshot_always_returns_three_top_level_keys_when_empty():
-    """No printers, no VPs — still get the three keys (empty lists, empty
+async def test_snapshot_always_returns_both_top_level_keys_when_empty():
+    """No printers — still get both keys (empty list, empty
     log-health). Callers downstream rely on the shape being stable."""
-    db = _make_db_with_printers_and_vps([], [])
+    db = _make_db_with_printers([])
     with patch(
         "backend.app.services.diagnostic_snapshot._run_log_health",
         new=AsyncMock(return_value={"findings": []}),
     ):
         out = await collect_diagnostic_snapshot(db)
-    assert set(out.keys()) == {"connection_diagnostics", "vp_diagnostics", "log_health"}
+    assert set(out.keys()) == {"connection_diagnostics", "log_health"}
     assert out["connection_diagnostics"] == []
-    assert out["vp_diagnostics"] == []
     assert out["log_health"] == {"findings": []}
 
 
 @pytest.mark.asyncio
 async def test_snapshot_runs_diagnostic_per_active_printer():
-    """Each active printer gets a connection check; each enabled VP gets a
-    setup check. Result list length matches the input lists."""
+    """Each active printer gets a connection check. Result list length matches the input list."""
     printers = [
         SimpleNamespace(id=1, name="P1S", ip_address="192.168.1.10", serial_number="01S00A", access_code="abc123"),
         SimpleNamespace(id=2, name="X1C", ip_address="192.168.1.11", serial_number="C11Y00", access_code="xyz456"),
     ]
-    vps = [SimpleNamespace(id=10, name="VP-1")]
-    db = _make_db_with_printers_and_vps(printers, vps)
+    db = _make_db_with_printers(printers)
 
     fake_conn = SimpleNamespace(model_dump=lambda: {"checks": []})
-    fake_vp = SimpleNamespace(model_dump=lambda: {"checks": []})
-
     with (
         patch(
             "backend.app.services.printer_diagnostic.run_connection_diagnostic",
             new=AsyncMock(return_value=fake_conn),
-        ),
-        patch(
-            "backend.app.services.virtual_printer.virtual_printer_manager.get_instance",
-            return_value=None,
-        ),
-        patch(
-            "backend.app.services.virtual_printer.diagnostic.run_vp_diagnostic",
-            new=AsyncMock(return_value=fake_vp),
         ),
         patch(
             "backend.app.services.diagnostic_snapshot._run_log_health",
@@ -83,9 +66,6 @@ async def test_snapshot_runs_diagnostic_per_active_printer():
     assert out["connection_diagnostics"][0]["printer_id"] == 1
     assert out["connection_diagnostics"][1]["printer_id"] == 2
     assert all("result" in entry for entry in out["connection_diagnostics"])
-    assert len(out["vp_diagnostics"]) == 1
-    assert out["vp_diagnostics"][0]["vp_id"] == 10
-    assert "result" in out["vp_diagnostics"][0]
 
 
 @pytest.mark.asyncio
@@ -98,7 +78,7 @@ async def test_snapshot_fails_soft_when_single_printer_diagnostic_raises():
         SimpleNamespace(id=1, name="ok", ip_address="1.1.1.1", serial_number="s1", access_code="a"),
         SimpleNamespace(id=2, name="bad", ip_address="2.2.2.2", serial_number="s2", access_code="b"),
     ]
-    db = _make_db_with_printers_and_vps(printers, [])
+    db = _make_db_with_printers(printers)
 
     fake_ok = SimpleNamespace(model_dump=lambda: {"status": "ok"})
 
@@ -134,7 +114,7 @@ async def test_snapshot_emits_timed_out_marker_when_probe_exceeds_cap():
     is marked `timed_out` rather than blocking the whole snapshot. Patch
     the timeout small so the test runs fast."""
     printers = [SimpleNamespace(id=1, name="slow", ip_address="1.1.1.1", serial_number="s", access_code="a")]
-    db = _make_db_with_printers_and_vps(printers, [])
+    db = _make_db_with_printers(printers)
 
     async def slow_diag(*a, **k):
         import asyncio
@@ -160,12 +140,11 @@ async def test_snapshot_emits_timed_out_marker_when_probe_exceeds_cap():
 
 @pytest.mark.asyncio
 async def test_snapshot_masks_ip_addresses_in_all_diagnostic_fields():
-    """The diagnostic schemas embed raw IPv4 in three places — the top-level
-    ``PrinterDiagnosticResult.ip_address``, the network-mode check's
-    ``params.{printer_ip, host_ip}``, and the VP diagnostic's
-    ``params.bind_ip``. None of those should leak into the submitted
+    """The diagnostic schemas embed raw IPv4 in two places — the top-level
+    ``PrinterDiagnosticResult.ip_address`` and the network-mode check's
+    ``params.{printer_ip, host_ip}``. None of those should leak into the submitted
     snapshot. Sanitization runs after the per-probe gather; both DB-known
-    IPs (covered by sensitive_strings → "[IP]") and host / VP-bind IPs
+    IPs (covered by sensitive_strings → "[IP]") and host IPs
     (caught by the IPv4 regex fallback) end up redacted.
     """
     printers = [
@@ -173,8 +152,7 @@ async def test_snapshot_masks_ip_addresses_in_all_diagnostic_fields():
             id=1, name="Workshop", ip_address="192.168.255.131", serial_number="01S00ABC123", access_code="abcd1234"
         )
     ]
-    vps = [SimpleNamespace(id=10, name="VP-Workshop")]
-    db = _make_db_with_printers_and_vps(printers, vps)
+    db = _make_db_with_printers(printers)
 
     fake_conn = SimpleNamespace(
         model_dump=lambda: {
@@ -187,12 +165,6 @@ async def test_snapshot_masks_ip_addresses_in_all_diagnostic_fields():
                     "params": {"printer_ip": "192.168.255.131", "host_ip": "192.168.255.16"},
                 }
             ],
-        }
-    )
-    fake_vp = SimpleNamespace(
-        model_dump=lambda: {
-            "overall": "ok",
-            "checks": [{"id": "bind_interface", "status": "pass", "params": {"bind_ip": "192.168.254.2"}}],
         }
     )
 
@@ -211,8 +183,6 @@ async def test_snapshot_masks_ip_addresses_in_all_diagnostic_fields():
         patch(
             "backend.app.services.printer_diagnostic.run_connection_diagnostic", new=AsyncMock(return_value=fake_conn)
         ),
-        patch("backend.app.services.virtual_printer.virtual_printer_manager.get_instance", return_value=None),
-        patch("backend.app.services.virtual_printer.diagnostic.run_vp_diagnostic", new=AsyncMock(return_value=fake_vp)),
         patch(
             "backend.app.services.diagnostic_snapshot._run_log_health",
             new=AsyncMock(return_value={"findings": [{"sample": "Connecting to 10.0.0.5..."}]}),
@@ -227,10 +197,6 @@ async def test_snapshot_masks_ip_addresses_in_all_diagnostic_fields():
     check_params = conn_entry["result"]["checks"][0]["params"]
     assert check_params["printer_ip"] == "[IP]"
     assert check_params["host_ip"] == "[IP]"  # not in DB; caught by regex fallback
-
-    # VP diagnostic — bind_ip masked (regex fallback; never in DB).
-    vp_entry = out["vp_diagnostics"][0]
-    assert vp_entry["result"]["checks"][0]["params"]["bind_ip"] == "[IP]"
 
     # Log-health findings — IPs in log samples also masked (regex applies
     # recursively through the dict, not just to known fields).
@@ -262,7 +228,7 @@ async def test_snapshot_runs_probes_concurrently_not_sequentially():
         SimpleNamespace(id=i, name=f"P{i}", ip_address=f"1.1.1.{i}", serial_number=f"s{i}", access_code="a")
         for i in range(4)
     ]
-    db = _make_db_with_printers_and_vps(printers, [])
+    db = _make_db_with_printers(printers)
 
     all_started = asyncio.Event()
     release_probes = asyncio.Event()

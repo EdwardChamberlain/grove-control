@@ -13,7 +13,6 @@
 #   --tz TIMEZONE      Timezone (default: system timezone or UTC)
 #   --build            Build the Docker image locally instead of using pre-built image
 #   --yes, -y          Non-interactive mode, accept defaults
-#   --redirect-990     (Deprecated, no longer needed — FTP binds to port 990 directly)
 #   --help, -h         Show this help message
 #
 
@@ -40,7 +39,6 @@ BUILD_FROM_SOURCE="false"
 NON_INTERACTIVE="false"
 OS_TYPE=""
 DOCKER_CMD=""
-REDIRECT_990="false"
 
 # -----------------------------------------------------------------------------
 # Helper Functions
@@ -138,7 +136,6 @@ show_help() {
     echo "  --tz TIMEZONE      Timezone (default: system timezone or UTC)"
     echo "  --build            Build the Docker image locally instead of using pre-built image"
     echo "  --yes, -y          Non-interactive mode, accept defaults"
-    echo "  --redirect-990     (Deprecated, no longer needed)"
     echo "  --help, -h         Show this help message"
     echo ""
     echo "Examples:"
@@ -385,10 +382,6 @@ parse_args() {
                 NON_INTERACTIVE="true"
                 shift
                 ;;
-            --redirect-990)
-                REDIRECT_990="true"
-                shift
-                ;;
             --help|-h)
                 show_help
                 ;;
@@ -398,28 +391,6 @@ parse_args() {
                 ;;
         esac
     done
-}
-
-check_sudo() {
-    if ! command -v sudo &>/dev/null; then
-        log_error "sudo is required for iptables redirect but is not installed. Skipping iptables redirect."
-        return 1
-    fi
-    if ! command -v iptables &>/dev/null; then
-        log_error "iptables is required for iptables redirect but is not installed. Skipping iptables redirect."
-        return 1
-    fi
-    return 0
-}
-
-configure_iptables_redirect() {
-    # Deprecated: FTP now binds directly to port 990 (requires CAP_NET_BIND_SERVICE).
-    # The iptables 990→9990 redirect is no longer needed and caused issues with
-    # multi-VP setups (REDIRECT rewrites dest IP to the interface's primary address).
-    if [[ "$REDIRECT_990" == "true" ]]; then
-        log_warn "The --redirect-990 flag is deprecated. FTP now binds directly to port 990."
-        log_warn "No iptables redirect is needed. Skipping."
-    fi
 }
 
 gather_config() {
@@ -453,7 +424,6 @@ gather_config() {
     echo -e "  Port:          ${GREEN}$PORT${NC}"
     echo -e "  Timezone:      ${GREEN}$TIMEZONE${NC}"
     echo -e "  Build source:  ${GREEN}$BUILD_FROM_SOURCE${NC}"
-    echo -e "  Redirect 990:  ${GREEN}$REDIRECT_990${NC}"
     echo ""
 
     if ! prompt_yes_no "Proceed with installation?" "y"; then
@@ -515,7 +485,6 @@ main() {
     create_env_file
     customize_compose
     start_container
-    configure_iptables_redirect
 
     # Done!
     echo ""
@@ -547,13 +516,6 @@ main() {
     echo -e "  ${BOLD}Data location:${NC}  Docker volumes (bambuddy_data, bambuddy_logs)"
     echo ""
     echo ""
-
-    # Warn about iptables persistence
-    if [[ "$REDIRECT_990" == "true" ]] && [[ "$OS_TYPE" == "linux" ]]; then
-        echo -e "  ${YELLOW}Note:${NC} iptables redirect rules do NOT survive reboot."
-        echo -e "        Install 'iptables-persistent' if persistence is required."
-        echo ""
-    fi
 
     if [[ "$OS_TYPE" == "macos" ]]; then
         echo -e "  ${YELLOW}Note:${NC} Printer discovery may not work with Docker Desktop."

@@ -1,7 +1,7 @@
 """The one way to add jobs to the print queue.
 
-Every creator (the queue API, the webhook, the library's bulk add and virtual
-printer queue mode) goes through :func:`enqueue_items`, so queue position,
+Every creator (the queue API, the webhook and the library's bulk add) goes
+through :func:`enqueue_items`, so queue position,
 default filament overrides, the commit and what has to happen after it live in
 one place. Validation, permissions and error responses stay with the caller.
 """
@@ -38,7 +38,6 @@ class QueueJob:
     source_path: Path | None = None
     plate_id: int | None = None
     requested_overrides: list[dict] | None = None
-    default_match: bool = True
     quantity: int = 1
     values: Mapping[str, Any] = field(default_factory=dict)
     variants: Sequence[Mapping[str, Any]] = ()
@@ -56,7 +55,6 @@ def _filament_overrides_json(job: QueueJob) -> str | None:
             plate_requirements=requirements,
             keep_unknown=True,
         ),
-        default_match=job.default_match,
     )
     return json.dumps(overrides) if overrides else None
 

@@ -43,7 +43,6 @@ from backend.app.models import (
     user_email_pref,  # noqa: F401
     user_otp_code,  # noqa: F401
     user_totp,  # noqa: F401
-    virtual_printer,  # noqa: F401
 )
 
 

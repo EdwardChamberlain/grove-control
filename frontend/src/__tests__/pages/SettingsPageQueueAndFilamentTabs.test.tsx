@@ -60,7 +60,6 @@ function useSettings(overrides: Record<string, unknown> = {}) {
     http.get('/api/v1/smart-plugs/', () => HttpResponse.json([])),
     http.get('/api/v1/notifications/', () => HttpResponse.json([])),
     http.get('/api/v1/api-keys/', () => HttpResponse.json([])),
-    http.get('/api/v1/virtual-printer/status', () => HttpResponse.json({ running: false })),
     http.get('/api/v1/auth/status', () => HttpResponse.json({ auth_enabled: false, requires_setup: false })),
     http.get('/api/v1/external-links/', () => HttpResponse.json([])),
   );

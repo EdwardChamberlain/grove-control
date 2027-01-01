@@ -200,7 +200,6 @@ export function RestoreModal({ onClose, onRestore, onSuccess }: RestoreModalProp
                         <li><strong>{t('backup.matchNotificationProviders')}</strong> - {t('backup.matchNotificationProvidersBy')}</li>
                         <li><strong>{t('backup.matchFilaments')}</strong> - {t('backup.matchFilamentsBy')}</li>
                         <li><strong>{t('backup.matchArchives')}</strong> - {t('backup.matchArchivesBy')}</li>
-                        <li><strong>{t('backup.matchPendingUploads')}</strong> - {t('backup.matchPendingUploadsBy')}</li>
                         <li><strong>{t('backup.matchSettingsTemplates')}</strong> - {t('backup.matchSettingsTemplatesBy')}</li>
                       </ul>
                     </div>

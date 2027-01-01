@@ -1174,9 +1174,8 @@ class ArchiveService:
                 original row can be resumed instead of cancelled (#972).
             prefer_filename_for_name: When True, use the uploaded filename stem as the
                 archive's display name even if the 3MF embeds a `print_name` in its
-                metadata. Used by virtual-printer flows so users who rename a job in
-                BambuStudio's "send to printer" dialog see that name instead of the
-                creator-baked title (#1152).
+                metadata. Used when upgrading pending uploads from installs that had chosen
+                filename-based names (#512).
         """
         # Verify printer exists if specified
         if printer_id is not None:
@@ -1194,13 +1193,27 @@ class ArchiveService:
         archive_dir = (
             settings.archive_dir / printer_folder / archive_name
         )  # SEC-PATH-OK: printer_folder = str(int|None) → digits or "unassigned"; archive_name = f"{timestamp}_{display_stem}" where resolve_display_stem strips path components via Path(filename).name
-        archive_dir.mkdir(parents=True, exist_ok=True)
+        # Each archive owns its folder: two same-named files in one second must not share one,
+        # or the second overwrites the first and deleting either removes both.
+        archive_dir.parent.mkdir(parents=True, exist_ok=True)
+        copy_number = 1
+        while True:
+            try:
+                archive_dir.mkdir()
+                break
+            except FileExistsError:
+                copy_number += 1
+                archive_dir = archive_dir.with_name(f"{archive_name}_{copy_number}")
 
         # Copy 3MF file with an explicit fsync'd loop (avoids a sendfile
         # short-read quirk that silently truncated 3MF archives on some
         # platforms — see _copy_and_fsync and #1032).
         dest_file = archive_dir / source_file.name
-        _copy_and_fsync(source_file, dest_file)
+        try:
+            _copy_and_fsync(source_file, dest_file)
+        except OSError:
+            shutil.rmtree(archive_dir, ignore_errors=True)  # created above; no archive will own it
+            raise
 
         # If we just archived a 3MF, verify the dest is a valid ZIP before
         # going any further. Staying quiet here is how #1032 escaped review —
@@ -1224,9 +1237,7 @@ class ArchiveService:
                 dst_size,
             )
             # Narrow cleanup: remove only the truncated file and the archive
-            # directory if it's now empty. archive_dir was created with
-            # exist_ok=True so it could in theory pre-date this call (e.g.
-            # same-second same-filename collision); rmtree would be too broad.
+            # directory if it's now empty.
             try:
                 dest_file.unlink()
             except OSError:

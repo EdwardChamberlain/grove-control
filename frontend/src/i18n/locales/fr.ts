@@ -1750,7 +1750,6 @@ export default {
       filament: 'Filament',
       network: 'Réseau',
       apiKeys: 'Clés API',
-      virtualPrinter: 'Imprimante virtuelle',
       failureDetection: 'Détection d\'échec',
       users: 'Authentification',
       backup: 'Sauvegarde',
@@ -2701,7 +2700,6 @@ export default {
       migrationErrorWarning: "{{count}} ligne(s) ancienne(s) n'ont pas pu être rechiffrée(s) au démarrage. Vérifiez les journaux du serveur et redémarrez Grove Control pour réessayer.",
     },
 
-
   },
 
   // Notifications (for push notifications)
@@ -3510,7 +3508,6 @@ export default {
     collectItem12: 'Détails environnement Docker',
     bundleGenerating: 'Génération du paquet...',
     bundleStepConnection: 'Vérification de la connectivité des imprimantes',
-    bundleStepVirtualPrinters: 'Vérification de la configuration des imprimantes virtuelles',
     bundleStepLogScan: 'Analyse des journaux récents pour les problèmes connus',
     bundleStepBuild: 'Création du ZIP du paquet de support',
   },
@@ -4695,7 +4692,6 @@ export default {
     restoreSuccess: 'Restauration réussie',
     backupFailed: 'Échec sauvegarde',
     restoreFailed: 'Échec restauration',
-    restoreNote: 'L\'imprimante virtuelle sera arrêtée pendant la restauration',
 
     // GitHub Backup
     githubBackup: 'Sauvegarde GitHub',
@@ -4813,8 +4809,6 @@ export default {
     matchFilamentsBy: 'correspondance par nom + type + marque',
     matchArchives: 'Archives',
     matchArchivesBy: 'correspondance par hash de contenu (toujours ignoré)',
-    matchPendingUploads: 'Téléchargements en attente',
-    matchPendingUploadsBy: 'correspondance par nom de fichier',
     matchSettingsTemplates: 'Paramètres et modèles',
     matchSettingsTemplatesBy: 'toujours écrasés',
     replaceExisting: 'Remplacer les données existantes',
@@ -4871,7 +4865,6 @@ export default {
       maintenance_types: 'Types de maintenance',
       archives: 'Archives',
       projects: 'Projets',
-      pending_uploads: 'Téléchargements en attente',
       external_links: 'Liens externes',
       api_keys: 'Clés API',
     },
@@ -5058,160 +5051,6 @@ export default {
       noDelete: 'Pas d\'autorisation suppression',
       noExport: 'Pas d\'autorisation export',
       noImport: 'Pas d\'autorisation import',
-    },
-  },
-
-  // Virtual Printer
-  virtualPrinter: {
-    title: 'Imprimante Virtuelle',
-    running: 'En cours',
-    stopped: 'Arrêtée',
-    description: {
-      default: 'Active une imprimante qui apparaît dans Bambu Studio. Les fichiers envoyés sont archivés sans impression.',
-      proxy: 'Active un proxy qui relaie le trafic vers une imprimante réelle, permettant l\'impression à distance.',
-    },
-    enable: {
-      title: 'Activer l\'imprimante virtuelle',
-      visibleInSlicer: 'Visible comme "Grove Control" dans le Slicer',
-      proxyingTo: 'Proxy vers {{name}}',
-      notActive: 'Inactive',
-    },
-    model: {
-      title: 'Modèle d\'imprimante',
-      description: 'Choisissez le modèle à émuler.',
-      restartWarning: 'Changer le modèle redémarrera le service',
-    },
-    accessCode: {
-      title: 'Code d\'accès',
-      isSet: 'Code défini',
-      notSet: 'Code requis pour activer',
-      placeholder: 'Code 8 char',
-      placeholderChange: 'Entrez nouveau code',
-      hint: 'Exactement 8 caractères. Sert à l\'auth du Slicer.',
-      charCount: '({{count}}/8)',
-      inheritedFromTarget: 'Hérité de l\'imprimante cible',
-      derivedFromTargetHint: 'Utilise le code d\'accès de l\'imprimante cible. Le pont transmet l\'authentification du slicer à l\'imprimante réelle, donc les codes doivent correspondre — modifiez le code dans les paramètres de l\'imprimante.',
-      reveal: 'Afficher le code d\'accès',
-      hide: 'Masquer le code d\'accès',
-    },
-    targetPrinter: {
-      title: 'Imprimante cible',
-      configured: 'Cible configurée',
-      notConfigured: 'Imprimante requise pour mode Proxy',
-      placeholder: 'Choisir imprimante...',
-      hint: 'L\'imprimante doit être en mode LAN.',
-      noPrinters: 'Ajoutez une imprimante réelle d\'abord.',
-    },
-    remoteInterface: {
-      title: 'Exception Interface Réseau',
-      configured: 'Override actif',
-      optional: 'Optionnel - si IP auto est fausse (VPN, Docker, multi-NIC).',
-      placeholder: 'Auto (défaut)...',
-      hint: 'Force l\'IP annoncée via SSDP.',
-    },
-    mode: {
-      title: 'Mode',
-      archive: 'Archiver',
-      archiveDesc: 'Archive immédiatement',
-      review: 'Revue',
-      reviewDesc: 'Attendre revue avant archive',
-      queue: 'File',
-      queueDesc: 'Archiver et ajouter à la file',
-      proxy: 'Proxy',
-      proxyDesc: 'Relais vers imprimante réelle',
-    },
-    autoDispatch: {
-      title: 'Lancement automatique',
-      description: 'Lancer automatiquement les impressions ajoutées à la file. Désactivé, les impressions attendent un lancement manuel.',
-    },
-    queueForceColorMatch: {
-      title: 'Faire correspondre couleur et matériau',
-      description: 'Envoyer uniquement vers une imprimante avec le matériau sélectionné et la couleur exacte. Activé par défaut ; désactivez-le pour autoriser la couleur la plus proche du même matériau.',
-    },
-    gcodeInjection: {
-      title: 'Injection G-code',
-      description: 'Applique les extraits de G-code configurés par modèle dans les Paramètres aux travaux de ce VP. Désactivé par défaut.',
-    },
-    tailscaleDisabled: {
-      title: 'Intégration Tailscale',
-      description: 'Activez pour marquer ce VP comme exposé via Tailscale. Affiche l\'adresse Tailscale de l\'hôte pour que vous sachiez quelle IP coller dans le slicer. L\'étape d\'import CA est inchangée — cette bascule n\'a aucun effet sur les certificats.',
-    },
-    setupRequired: {
-      title: 'Configuration requise',
-      description: 'Nécessite des réglages système (ports, pare-feu).',
-      readGuide: 'Lire le guide de configuration',
-    },
-    howItWorks: {
-      title: 'Fonctionnement',
-      step1: 'Sur le même LAN, les imprimantes virtuelles apparaissent automatiquement dans votre slicer (Bambu Studio / OrcaSlicer). Depuis d\'autres réseaux, ajoutez-les manuellement par adresse IP et code d\'accès.',
-      step2: 'En mode Archive, Revue et File d\'attente, utilisez le bouton "Envoyer" dans votre slicer pour envoyer des fichiers 3MF à Grove Control. Le slicer affichera "Impression réussie" — le fichier est stocké, pas imprimé.',
-      step3: 'En mode Proxy, l\'imprimante virtuelle relaie tout le trafic vers une vraie imprimante — les impressions démarrent immédiatement comme en connexion directe.',
-    },
-    status: {
-      title: 'Détails du statut',
-      printerName: 'Nom',
-      model: 'Modèle',
-      serialNumber: 'Série',
-      mode: 'Mode',
-      pendingFiles: 'Fichiers en attente',
-      targetPrinter: 'Cible',
-      ftpPort: 'Port FTP',
-      mqttPort: 'Port MQTT',
-      ftpConnections: 'Connexions FTP',
-      mqttConnections: 'Connexions MQTT',
-    },
-    toast: {
-      updated: 'Réglages virtuels mis à jour',
-      failedToUpdate: 'Échec mise à jour',
-      copyFailed: 'Échec de la copie — veuillez sélectionner le texte manuellement',
-      accessCodeRequired: 'Code d\'accès requis',
-      targetPrinterRequired: 'Imprimante cible requise',
-      bindIpRequired: 'Veuillez d\'abord définir une adresse IP',
-      accessCodeEmpty: 'Le code ne peut pas être vide',
-      accessCodeLength: 'Le code doit faire 8 caractères',
-      targetCodeChangedRebind: 'Le code d\'accès correspond désormais à la nouvelle imprimante cible. Réajoutez cet appareil dans votre slicer pour récupérer le nouveau code.',
-      created: 'Imprimante virtuelle créée',
-      failedToCreate: 'Échec de la création de l\'imprimante virtuelle',
-      deleted: 'Imprimante virtuelle supprimée',
-      failedToDelete: 'Échec de la suppression de l\'imprimante virtuelle',
-    },
-    list: {
-      title: 'Imprimantes virtuelles',
-      add: 'Ajouter',
-      addFirst: 'Ajouter une imprimante virtuelle',
-      empty: 'Aucune imprimante virtuelle configurée. Ajoutez-en une pour commencer.',
-    },
-    bindIp: {
-      title: 'Interface réseau',
-      placeholder: 'Sélectionner interface...',
-      hint: 'Interface réseau sur laquelle cette imprimante virtuelle écoute. Doit être unique par imprimante.',
-    },
-    proxy: {
-      accessCodeHint: 'En mode proxy, utilisez le code d\'accès de l\'imprimante cible dans le slicer. La connexion est transmise de manière transparente à l\'imprimante réelle.',
-    },
-    addDialog: {
-      title: 'Ajouter une imprimante virtuelle',
-      name: 'Nom',
-      hint: 'Vous pourrez configurer le code d\'accès, l\'imprimante cible et d\'autres paramètres après la création.',
-      create: 'Créer',
-    },
-    deleteConfirm: {
-      title: 'Supprimer l\'imprimante virtuelle',
-      message: 'Êtes-vous sûr de vouloir supprimer "{{name}}" ? Cela arrêtera tous les services de cette imprimante.',
-    },
-    archiveNameSource: {
-      title: 'Source du nom d\'archive',
-      description: 'Choisissez comment les nouvelles archives sont nommées lorsque les fichiers arrivent via l\'imprimante virtuelle. "Métadonnées" utilise le titre intégré par le slicer dans le 3MF (par défaut). "Nom de fichier" utilise le nom envoyé par Bambu Studio en FTP. Note : Bambu Studio écrase le nom que vous saisissez dans la boîte "envoyer à l\'imprimante" avec le champ Titre du 3MF lorsque celui-ci est présent, les deux modes produisent donc souvent la même chaîne.',
-      metadata: 'Métadonnées',
-      filename: 'Nom de fichier',
-    },
-    caCert: {
-      title: 'Certificat du slicer',
-      description: 'Les imprimantes virtuelles utilisent un certificat TLS signé par l\'autorité de certification Grove Control. Importez ce certificat CA dans le magasin de confiance de votre slicer une seule fois pour qu\'il accepte la connexion — plus besoin de le copier depuis la ligne de commande.',
-      copy: 'Copier',
-      copied: 'Copié',
-      download: 'Télécharger',
-      fingerprint: 'SHA-256',
     },
   },
 
@@ -5915,7 +5754,6 @@ export default {
       notificationProviders: 'Fournisseurs',
       filaments: 'Filaments',
       archives: 'Archives',
-      pendingUploads: 'Téléversements en attente',
       settingsTemplates: 'Réglages & Modèles',
     },
     matchingInfo: {
@@ -5924,7 +5762,6 @@ export default {
       notificationProviders: 'par nom',
       filaments: 'par nom+type+marque',
       archives: 'par empreinte numérique (hash)',
-      pendingUploads: 'par nom de fichier',
       settingsTemplates: 'toujours écrasés',
     },
     replaceExisting: 'Remplacer existant',
@@ -5963,7 +5800,6 @@ export default {
       maintenance: 'Plannings de maintenance personnalisés',
       archives: 'Données impressions + fichiers (3MF, vignettes, etc.)',
       projects: 'Projets, BOM, pièces jointes',
-      pendingUploads: 'En attente revue virtuelle',
       apiKeys: 'Clés Webhook (nouvelles clés générées à l\'import)',
     },
     requiresPrinters: 'Nécessite sélection des imprimantes',
@@ -5973,23 +5809,6 @@ export default {
     includeAccessCodesDescription: 'Pour migrer vers une autre machine',
     includeAccessCodesWarning: 'Codes en texte clair. Sécurisez ce fichier !',
     categoriesSelected: '{{selectedCount}} catégories choisies',
-  },
-
-  // Pending Uploads Panel
-  pendingUploads: {
-    placeholders: {
-      notes: 'Notes sur l\'impression...',
-    },
-    discardUpload: 'Rejeter',
-    archiveAllUploads: 'Tout archiver',
-    discardAllUploads: 'Tout rejeter',
-    archive: 'Archiver',
-    timeAgo: {
-      justNow: 'À l\'instant',
-      minutesAgo: 'Il y a {{minutes}}m',
-      hoursAgo: 'Il y a {{hours}}h',
-      daysAgo: 'Il y a {{days}}j',
-    },
   },
 
   // API Browser
@@ -6185,7 +6004,6 @@ export default {
     inDays: 'dans {{count}}j',
   },
 
-
   diagnostic: {
     modalTitle: 'Diagnostic de connexion — {{name}}',
     running: 'Diagnostic en cours...',
@@ -6228,7 +6046,7 @@ export default {
       network_mode: {
         title: 'Mode réseau Docker',
         pass: 'Fonctionne en mode réseau host.',
-        warn: 'Grove Control fonctionne en réseau Docker bridge. La découverte d\'imprimantes et l\'imprimante virtuelle nécessitent le mode réseau host — recréez le conteneur avec "network_mode: host".',
+        warn: 'Grove Control fonctionne en réseau Docker bridge. La découverte d\'imprimantes nécessite le mode réseau host — recréez le conteneur avec "network_mode: host".',
         skip: 'Ne fonctionne pas dans Docker — non applicable.',
       },
       subnet: {
@@ -6307,58 +6125,6 @@ export default {
     },
   },
 
-  vpDiagnostic: {
-    title: 'Vérification de configuration — {{name}}',
-    runButton: 'Lancer la vérification',
-    running: 'Vérification de configuration en cours...',
-    runFailed: 'Impossible de lancer la vérification de configuration : {{error}}',
-    retry: 'Relancer',
-    overall: {
-      ok: 'Toutes les vérifications ont réussi — cette imprimante virtuelle est correctement configurée.',
-      warnings: 'L\'imprimante virtuelle devrait fonctionner, mais certains points nécessitent votre attention.',
-      problems: 'Des problèmes ont été trouvés qui expliquent pourquoi le slicer ne voit pas ou ne peut pas utiliser cette imprimante virtuelle.',
-    },
-    check: {
-      enabled: {
-        title: 'Imprimante virtuelle activée',
-        fail: 'Cette imprimante virtuelle est désactivée. Activez-la pour qu\'elle soit détectable.',
-      },
-      running: {
-        title: 'Services en cours d\'exécution',
-        fail: 'L\'imprimante virtuelle est activée mais ses services ne sont pas en cours d\'exécution. Consultez le journal Grove Control — un conflit d\'IP de liaison ou une erreur de permission les arrête généralement.',
-      },
-      bind_interface: {
-        title: 'Interface réseau de liaison',
-        fail: 'L\'interface de liaison n\'est pas définie ou n\'existe plus sur cet hôte. Choisissez une interface actuelle dans la liste "Interface de liaison".',
-      },
-      access_code: {
-        title: 'Code d\'accès défini',
-        fail: 'Aucun code d\'accès n\'est défini. Le slicer doit recevoir le même code d\'accès à 8 caractères que celui que vous définissez ici.',
-      },
-      target_printer: {
-        title: 'Imprimante cible',
-        fail: 'Aucune imprimante cible n\'est sélectionnée. Le mode proxy a besoin d\'une vraie imprimante vers laquelle transférer.',
-        warn: 'L\'imprimante cible est hors ligne pour le moment — le transfert reprendra dès qu\'elle se reconnectera.',
-      },
-      port_ftps: {
-        title: 'Service de téléversement de fichiers (port {{port}})',
-        fail: 'Rien n\'écoute sur le port {{port}} de l\'IP de liaison, le slicer ne peut donc pas téléverser de fichiers. La cause habituelle est un conflit de port sur cette interface.',
-      },
-      port_mqtt: {
-        title: 'Service de contrôle (port {{port}})',
-        fail: 'Rien n\'écoute sur le port {{port}} de l\'IP de liaison, le slicer ne peut donc pas se connecter ni afficher l\'état.',
-      },
-      port_bind: {
-        title: 'Service de détection (port {{port}})',
-        fail: 'Rien n\'écoute sur le port {{port}} de l\'IP de liaison, la poignée de main de détection du slicer échoue donc.',
-      },
-      certificate: {
-        title: 'Certificat TLS',
-        pass: 'Certificat prêt. Assurez-vous que le certificat CA Grove Control (ci-dessus) est importé dans le magasin de confiance de votre slicer.',
-        fail: 'Le certificat TLS de cette imprimante virtuelle est manquant. Vérifiez que le répertoire de données Grove Control est accessible en écriture.',
-      },
-    },
-  },
   failureDetection: {
     title: 'Détection d\'échec par IA',
     description: 'Surveille les impressions via une API ML Obico auto-hébergée et agit automatiquement sur les échecs détectés.',

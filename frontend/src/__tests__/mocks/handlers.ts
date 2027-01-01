@@ -494,7 +494,6 @@ export const handlers = [
   http.get('/api/v1/maintenance/overview', () => HttpResponse.json([])),
   http.get('/api/v1/makerworld/recent-imports', () => HttpResponse.json([])),
   http.get('/api/v1/notification-templates', () => HttpResponse.json([])),
-  http.get('/api/v1/pending-uploads/', () => HttpResponse.json([])),
   http.get('/api/v1/printers/:id/ams-labels', () => HttpResponse.json([])),
   http.get('/api/v1/printers/:id/slot-presets', () => HttpResponse.json([])),
   http.get('/api/v1/smart-plugs/by-printer/:id', () => HttpResponse.json([])),
@@ -565,7 +564,6 @@ export const handlers = [
   // src/__tests__/api/client.test.ts uses it as an auth-header canary with
   // its own setupServer instance, and a global default would race with that
   // file's runtime handlers. Tests that need this endpoint stub it locally.
-  http.get('/api/v1/settings/virtual-printer', () => HttpResponse.json({})),
   http.get('/api/v1/spoolman/status', () =>
     HttpResponse.json({ enabled: false, connected: false, url: null })
   ),

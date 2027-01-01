@@ -228,7 +228,7 @@ class TestModuleImports:
         holds a stale reference, while production code resolves the symbol
         through the new module instance — they're two different dicts. CI
         under -n 2 puts test_code_quality.py on the same worker as
-        test_print_start_assigns_printer_id_to_vp_archive.py and
+        test_print_start_assigns_printer_id_to_queued_archive.py and
         test_timelapse_baseline_restart_recovery.py, and those tests see
         their mock_archive un-mutated / their baseline dict empty even
         though production logged the mutations went through. Local -n 30

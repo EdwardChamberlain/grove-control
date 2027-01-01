@@ -34,16 +34,6 @@ class TestOnMessage:
         assert client._report_messages_since_connect == 1
         assert client._last_message_time > 0
 
-    def test_raw_handlers_run_and_a_crash_does_not_stop_processing(self, client):
-        seen = []
-        client._raw_message_handlers.append(lambda topic, payload: (_ for _ in ()).throw(RuntimeError("boom")))
-        client._raw_message_handlers.append(lambda topic, payload: seen.append(topic))
-
-        client._on_message(None, None, _msg({"print": {"gcode_state": "IDLE"}}))
-
-        assert seen == [f"device/{SERIAL}/report"]
-        assert client.state.state == "IDLE"
-
     def test_non_utf8_payload_is_still_parsed(self, client):
         payload = b'{"print": {"subtask_name": "Bad\xff Name"}}'
 

@@ -309,8 +309,8 @@ export function SystemInfoPage() {
             </button>
           </div>
 
-          {/* Progress indicator — bundle generation now runs connection +
-              virtual-printer diagnostics and the log-health scan before
+          {/* Progress indicator — bundle generation now runs connection
+              diagnostics and the log-health scan before
               writing the ZIP (#1506 follow-up), so the wait is longer than
               a pure file-export. List what's running so it's not opaque. */}
           {bundleDownloading && (
@@ -321,7 +321,6 @@ export function SystemInfoPage() {
               </p>
               <ul className="text-xs text-bambu-gray list-disc list-inside space-y-0.5 pl-1">
                 <li>{t('support.bundleStepConnection', 'Running printer connectivity checks')}</li>
-                <li>{t('support.bundleStepVirtualPrinters', 'Running virtual-printer setup checks')}</li>
                 <li>{t('support.bundleStepLogScan', 'Scanning recent logs for known issues')}</li>
                 <li>{t('support.bundleStepBuild', 'Building the support bundle ZIP')}</li>
               </ul>

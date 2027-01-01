@@ -295,9 +295,8 @@ async def run_connection_diagnostic(
     # succeed. A printer with a wrong-cased serial — or one that simply isn't
     # publishing for some other reason — still passes mqtt_auth because the
     # broker accepts the subscription regardless. The user-visible symptom in
-    # that case is "AMS / K-profiles / custom filaments missing on the slicer
-    # side": the VP bridge has nothing cached to mirror because no reports
-    # arrived. #1622 surfaced this: bridge keep-alive timeouts paired with
+    # that case is "AMS / K-profiles / custom filaments missing" because no reports
+    # arrived. #1622 surfaced this: keep-alive timeouts paired with
     # the `Connected and subscribed, but the printer has sent zero status
     # reports` warning. The check below turns that warning into a structured
     # diagnostic result the user can act on without grepping container logs.

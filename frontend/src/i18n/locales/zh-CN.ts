@@ -1750,7 +1750,6 @@ export default {
       filament: '耗材',
       network: '网络',
       apiKeys: 'API 密钥',
-      virtualPrinter: '虚拟打印机',
       failureDetection: '故障检测',
       users: '身份验证',
       backup: '备份',
@@ -3508,7 +3507,6 @@ export default {
     collectItem12: 'Docker 环境详情',
     bundleGenerating: '正在生成包...',
     bundleStepConnection: '正在执行打印机连接性检查',
-    bundleStepVirtualPrinters: '正在执行虚拟打印机设置检查',
     bundleStepLogScan: '正在扫描最近的日志以查找已知问题',
     bundleStepBuild: '正在构建支持包 ZIP 文件',
   },
@@ -4693,7 +4691,6 @@ export default {
     restoreSuccess: '备份恢复成功',
     backupFailed: '备份失败',
     restoreFailed: '恢复失败',
-    restoreNote: '恢复期间虚拟打印机将停止',
 
     // GitHub Backup
     githubBackup: 'GitHub 备份',
@@ -4811,8 +4808,6 @@ export default {
     matchFilamentsBy: '按名称 + 类型 + 品牌匹配',
     matchArchives: '档案',
     matchArchivesBy: '按内容哈希匹配（始终跳过）',
-    matchPendingUploads: '待上传',
-    matchPendingUploadsBy: '按文件名匹配',
     matchSettingsTemplates: '设置和模板',
     matchSettingsTemplatesBy: '始终覆盖',
     replaceExisting: '替换现有数据',
@@ -4869,7 +4864,6 @@ export default {
       maintenance_types: '维护类型',
       archives: '档案',
       projects: '项目',
-      pending_uploads: '待上传',
       external_links: '外部链接',
       api_keys: 'API 密钥',
     },
@@ -5056,160 +5050,6 @@ export default {
       noDelete: '您没有删除 K 值配置的权限',
       noExport: '您没有导出配置的权限',
       noImport: '您没有导入配置的权限',
-    },
-  },
-
-  // Virtual Printer
-  virtualPrinter: {
-    title: '虚拟打印机',
-    running: '运行中',
-    stopped: '已停止',
-    description: {
-      default: '启用虚拟打印机，使其在 Bambu Studio 和 OrcaSlicer 中可见。发送到此打印机的文件将直接归档而不打印。',
-      proxy: '启用代理，将切片软件流量中继到真实打印机，允许在任何网络上远程打印。',
-    },
-    enable: {
-      title: '启用虚拟打印机',
-      visibleInSlicer: '在切片软件发现中显示为"Grove Control"',
-      proxyingTo: '代理到 {{name}}',
-      notActive: '未激活',
-    },
-    model: {
-      title: '打印机型号',
-      description: '选择要模拟的打印机型号。',
-      restartWarning: '更改型号将重启虚拟打印机',
-    },
-    accessCode: {
-      title: '访问码',
-      isSet: '访问码已设置',
-      notSet: '未设置访问码 - 需要设置才能启用',
-      placeholder: '输入 8 位字符代码',
-      placeholderChange: '输入新代码以更改',
-      hint: '必须恰好 8 个字符。切片软件使用此代码进行认证。',
-      charCount: '({{count}}/8)',
-      inheritedFromTarget: '继承自目标打印机',
-      derivedFromTargetHint: '使用目标打印机的访问码。桥接会将切片软件的认证转发到实际打印机，因此两个访问码必须匹配 — 如需更改，请在打印机设置中编辑访问码。',
-      reveal: '显示访问码',
-      hide: '隐藏访问码',
-    },
-    targetPrinter: {
-      title: '目标打印机',
-      configured: '代理目标已配置',
-      notConfigured: '未选择目标打印机 - 代理模式需要设置',
-      placeholder: '选择打印机...',
-      hint: '选择要将切片软件流量代理到的打印机。打印机必须处于局域网模式。',
-      noPrinters: '未配置打印机。请先添加打印机以使用代理模式。',
-    },
-    remoteInterface: {
-      title: '网络接口覆盖',
-      configured: '接口覆盖已激活',
-      optional: '可选 - 当自动检测的 IP 不正确时使用（例如多网卡、Docker、VPN）',
-      placeholder: '自动检测（默认）...',
-      hint: '覆盖通过 SSDP 广播并在 TLS 证书中使用的 IP 地址。在 Grove Control 有多个网络接口时很有用。',
-    },
-    mode: {
-      title: '模式',
-      archive: '归档',
-      archiveDesc: '立即归档文件',
-      review: '审核',
-      reviewDesc: '归档前审核',
-      queue: '队列',
-      queueDesc: '归档并添加到队列',
-      proxy: '代理',
-      proxyDesc: '中继到真实打印机',
-    },
-    autoDispatch: {
-      title: '自动派发',
-      description: '添加到队列时自动开始打印。关闭后，打印任务等待手动派发。',
-    },
-    queueForceColorMatch: {
-      title: '匹配颜色和材料',
-      description: '仅派发到装有选定材料和完全相同颜色的打印机。默认启用；关闭后可在相同材料中使用最接近的颜色。',
-    },
-    gcodeInjection: {
-      title: 'G-code 注入',
-      description: '将“设置”中按型号配置的 G-code 片段应用到此 VP 的作业。默认关闭。',
-    },
-    tailscaleDisabled: {
-      title: 'Tailscale 集成',
-      description: '启用以将此 VP 标记为通过 Tailscale 公开。显示主机的 Tailscale 地址，以便您知道要粘贴到切片器中的 IP。CA 导入步骤保持不变 — 此开关对证书无影响。',
-    },
-    setupRequired: {
-      title: '需要设置',
-      description: '虚拟打印机功能需要额外的系统配置才能工作。包括端口转发、防火墙规则和平台特定设置。',
-      readGuide: '启用前请阅读设置指南',
-    },
-    archiveNameSource: {
-      title: '存档名称来源',
-      description: '选择通过虚拟打印机接收文件时新存档的命名方式。"元数据"使用 3MF 中嵌入的切片标题（默认）。"文件名"使用 Bambu Studio 通过 FTP 发送的文件名。注意：当 3MF 包含标题字段时，Bambu Studio 会用该字段覆盖您在"发送到打印机"对话框中输入的名称，因此两种模式通常会产生相同的字符串。',
-      metadata: '元数据',
-      filename: '文件名',
-    },
-    caCert: {
-      title: '切片软件证书',
-      description: '虚拟打印机使用由 Grove Control CA 签发的 TLS 证书。将此 CA 证书导入切片软件的信任库一次，切片软件即可接受连接 — 无需再通过命令行获取。',
-      copy: '复制',
-      copied: '已复制',
-      download: '下载',
-      fingerprint: 'SHA-256',
-    },
-    howItWorks: {
-      title: '工作原理',
-      step1: '在同一局域网中，虚拟打印机会通过发现机制自动出现在您的切片软件（Bambu Studio / OrcaSlicer）中。从其他网络，通过 IP 地址和访问码手动添加。',
-      step2: '在归档、审核和队列模式下，使用切片软件中的"发送"按钮将 3MF 文件上传到 Grove Control。切片软件会显示"打印成功"— 文件已存储，未打印。',
-      step3: '在代理模式下，虚拟打印机将所有流量中继到真实打印机 — 打印会立即开始，就像直接连接一样。',
-    },
-    status: {
-      title: '状态详情',
-      printerName: '打印机名称',
-      model: '型号',
-      serialNumber: '序列号',
-      mode: '模式',
-      pendingFiles: '待处理文件',
-      targetPrinter: '目标打印机',
-      ftpPort: 'FTP 端口',
-      mqttPort: 'MQTT 端口',
-      ftpConnections: 'FTP 连接',
-      mqttConnections: 'MQTT 连接',
-    },
-    toast: {
-      updated: '虚拟打印机设置已更新',
-      failedToUpdate: '更新设置失败',
-      copyFailed: '复制失败 — 请手动选中文本',
-      accessCodeRequired: '请先设置访问码',
-      targetPrinterRequired: '请先选择目标打印机',
-      bindIpRequired: '请先设置绑定 IP',
-      accessCodeEmpty: '访问码不能为空',
-      accessCodeLength: '访问码必须恰好 8 个字符',
-      targetCodeChangedRebind: '访问码已同步到新的目标打印机。请在切片软件中重新添加此设备以使用新的访问码。',
-      created: '虚拟打印机已创建',
-      failedToCreate: '创建虚拟打印机失败',
-      deleted: '虚拟打印机已删除',
-      failedToDelete: '删除虚拟打印机失败',
-    },
-    list: {
-      title: '虚拟打印机',
-      add: '添加',
-      addFirst: '添加虚拟打印机',
-      empty: '未配置虚拟打印机。添加一个以开始使用。',
-    },
-    bindIp: {
-      title: '绑定接口',
-      placeholder: '选择接口...',
-      hint: '此虚拟打印机绑定的网络接口。每台打印机必须唯一。',
-    },
-    proxy: {
-      accessCodeHint: '在代理模式下，在切片软件中使用目标打印机的访问码。连接会透明转发到真实打印机。',
-    },
-    addDialog: {
-      title: '添加虚拟打印机',
-      name: '名称',
-      hint: '创建后可以配置访问码、目标打印机和其他设置。',
-      create: '创建',
-    },
-    deleteConfirm: {
-      title: '删除虚拟打印机',
-      message: '确定要删除"{{name}}"吗？这将停止此打印机的所有服务。',
     },
   },
 
@@ -5911,7 +5751,6 @@ export default {
       notificationProviders: '通知提供商',
       filaments: '耗材',
       archives: '归档',
-      pendingUploads: '待处理上传',
       settingsTemplates: '设置和模板',
     },
     matchingInfo: {
@@ -5920,7 +5759,6 @@ export default {
       notificationProviders: '按名称匹配',
       filaments: '按名称 + 类型 + 品牌匹配',
       archives: '按内容哈希匹配',
-      pendingUploads: '按文件名匹配',
       settingsTemplates: '始终覆盖',
     },
     replaceExisting: '替换现有数据',
@@ -5959,7 +5797,6 @@ export default {
       maintenance: '自定义维护计划',
       archives: '所有打印数据 + 文件（3MF、缩略图、照片）',
       projects: '项目、材料清单和附件',
-      pendingUploads: '虚拟打印机待审核的上传',
       apiKeys: 'Webhook API 密钥（导入时生成新密钥）',
     },
     requiresPrinters: '需要选择打印机',
@@ -5969,23 +5806,6 @@ export default {
     includeAccessCodesDescription: '用于转移到另一台机器',
     includeAccessCodesWarning: '访问码将以明文形式包含。请妥善保管此备份文件！',
     categoriesSelected: '已选择 {{selectedCount}} 个类别',
-  },
-
-  // Pending Uploads Panel
-  pendingUploads: {
-    placeholders: {
-      notes: '添加关于此打印的备注...',
-    },
-    discardUpload: '丢弃上传',
-    archiveAllUploads: '归档所有上传',
-    discardAllUploads: '丢弃所有上传',
-    archive: '归档',
-    timeAgo: {
-      justNow: '刚刚',
-      minutesAgo: '{{minutes}} 分钟前',
-      hoursAgo: '{{hours}} 小时前',
-      daysAgo: '{{days}} 天前',
-    },
   },
 
   // API Browser
@@ -6181,7 +6001,6 @@ export default {
     inDays: '{{count}} 天后',
   },
 
-
   diagnostic: {
     modalTitle: '连接诊断 — {{name}}',
     running: '正在运行诊断...',
@@ -6224,7 +6043,7 @@ export default {
       network_mode: {
         title: 'Docker 网络模式',
         pass: '正在以 host 网络模式运行。',
-        warn: 'Grove Control 正在以 Docker bridge 网络运行。打印机发现和虚拟打印机需要 host 网络模式 — 请使用 "network_mode: host" 重新创建容器。',
+        warn: 'Grove Control 正在以 Docker bridge 网络运行。打印机发现需要 host 网络模式 — 请使用 "network_mode: host" 重新创建容器。',
         skip: '未在 Docker 中运行 — 不适用。',
       },
       subnet: {
@@ -6303,58 +6122,6 @@ export default {
     },
   },
 
-  vpDiagnostic: {
-    title: '设置检查 — {{name}}',
-    runButton: '运行设置检查',
-    running: '正在运行设置检查...',
-    runFailed: '无法运行设置检查：{{error}}',
-    retry: '重新运行',
-    overall: {
-      ok: '所有检查均已通过 — 此虚拟打印机已正确设置。',
-      warnings: '虚拟打印机应该可以工作，但有些方面需要注意。',
-      problems: '发现的问题可以解释切片软件为何无法看到或使用此虚拟打印机。',
-    },
-    check: {
-      enabled: {
-        title: '虚拟打印机已启用',
-        fail: '此虚拟打印机已关闭。请将其打开以使其可被发现。',
-      },
-      running: {
-        title: '服务正在运行',
-        fail: '虚拟打印机已启用，但其服务未运行。请检查 Grove Control 日志 — 通常是绑定 IP 冲突或权限错误使其停止。',
-      },
-      bind_interface: {
-        title: '绑定网络接口',
-        fail: '绑定接口未设置，或在此主机上已不存在。请在"绑定接口"下拉菜单中选择一个当前的接口。',
-      },
-      access_code: {
-        title: '已设置访问码',
-        fail: '未设置访问码。必须向切片软件提供与您在此处设置的相同的 8 位访问码。',
-      },
-      target_printer: {
-        title: '目标打印机',
-        fail: '未选择目标打印机。代理模式需要一台实际的打印机进行转发。',
-        warn: '目标打印机当前处于离线状态 — 重新连接后将恢复转发。',
-      },
-      port_ftps: {
-        title: '文件上传服务（端口 {{port}}）',
-        fail: '绑定 IP 的端口 {{port}} 上没有任何监听，因此切片软件无法上传文件。通常是此接口上的端口冲突所致。',
-      },
-      port_mqtt: {
-        title: '控制服务（端口 {{port}}）',
-        fail: '绑定 IP 的端口 {{port}} 上没有任何监听，因此切片软件无法连接或显示状态。',
-      },
-      port_bind: {
-        title: '发现服务（端口 {{port}}）',
-        fail: '绑定 IP 的端口 {{port}} 上没有任何监听，因此切片软件的发现握手会失败。',
-      },
-      certificate: {
-        title: 'TLS 证书',
-        pass: '证书已就绪。请确保已将 Grove Control CA 证书（上方）导入切片软件的信任库。',
-        fail: '此虚拟打印机的 TLS 证书缺失。请检查 Grove Control 数据目录是否可写。',
-      },
-    },
-  },
   failureDetection: {
     title: 'AI 故障检测',
     description: '通过自托管的 Obico ML API 监控打印,并对检测到的故障自动采取行动。',

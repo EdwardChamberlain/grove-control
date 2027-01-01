@@ -65,7 +65,6 @@ _TRANSIENT_TABLES = {
     "auth_rate_limit_events",
     "notification_digest_queue",
     "notification_logs",
-    "pending_uploads",
     "print_queue",
     "printer_sensor_history",
     "smart_plug_energy_snapshots",
@@ -76,10 +75,12 @@ _TRANSIENT_TABLES = {
 # Any *other* source-only table is treated as unknown and aborts the conversion.
 _BAMBUDDY_EXPORT_TABLES = {
     "bug_reports",
+    "pending_uploads",
     "pipeline_jobs",
     "pipeline_runs",
     "slicer_pipelines",
     "sponsor_toast_state",
+    "virtual_printers",
 }
 
 
@@ -325,6 +326,11 @@ def _copy_compatible_data(source_path: Path, destination_path: Path) -> CopyResu
                     )
                     row_count += len(rows)
                 copied_counts[table] = row_count
+            if source_tables & {"virtual_printers", "pending_uploads"}:
+                # Leave the app's upgrade to archive these and remove the virtual printer (#512).
+                from backend.app.services.virtual_printer_removal import carry_pending_uploads
+
+                carry_pending_uploads(source, destination)
             destination.commit()
         except Exception:
             destination.rollback()

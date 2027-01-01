@@ -1,9 +1,8 @@
-"""Aggregate connection, virtual-printer, and log-health diagnostics into a
-single snapshot for support bundles.
+"""Aggregate connection and log-health diagnostics into a single snapshot for support bundles.
 
 The System-page support ZIP exposes these checks inline in the UI and persists
 the same snapshot into the generated bundle. This module is the single entry
-point for capturing all three diagnostics at once.
+point for capturing both diagnostics at once.
 
 Designed around three constraints:
 
@@ -12,7 +11,7 @@ Designed around three constraints:
   bundle: a partial result is more useful than a 500.
 - **Bounded total runtime.** Each probe runs concurrently and is guarded by an
   outer wall-clock cap; timeouts emit a marker entry rather than blocking.
-- **No mutation.** Connection / VP diagnostics only probe TCP ports and read
+- **No mutation.** Connection diagnostics only probe TCP ports and read
   state; log-health is a passive scanner. Safe to run on every bundle.
 """
 
@@ -37,7 +36,7 @@ _IPV4_RE = re.compile(r"\b(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]\d|\d)\.){3}(?:25[0-
 # Per-diagnostic wall-clock cap. Each underlying probe carries its own (smaller)
 # TCP / HTTP timeouts; this is the outer guard so a hung interface or a wedged
 # subprocess can't stall bundle generation past about this many seconds per
-# printer/VP. Snapshot total runtime is bounded by max(per-cap) thanks to the
+# printer. Snapshot total runtime is bounded by max(per-cap) thanks to the
 # concurrent gather, not the sum.
 _PER_DIAGNOSTIC_TIMEOUT_SECONDS = 15.0
 
@@ -73,25 +72,6 @@ async def _run_connection_for(printer) -> dict:
         return {**base, "error": str(e)}
 
 
-async def _run_vp_for(vp) -> dict:
-    from backend.app.services.virtual_printer import virtual_printer_manager
-    from backend.app.services.virtual_printer.diagnostic import run_vp_diagnostic
-
-    base = {"vp_id": vp.id, "name": vp.name}
-    try:
-        instance = virtual_printer_manager.get_instance(vp.id)
-        result = await asyncio.wait_for(
-            run_vp_diagnostic(vp, instance),
-            timeout=_PER_DIAGNOSTIC_TIMEOUT_SECONDS,
-        )
-        return {**base, "result": _serialize(result)}
-    except asyncio.TimeoutError:
-        return {**base, "error": "timed_out"}
-    except Exception as e:
-        logger.warning("VP diagnostic failed for VP %s: %s", vp.id, e, exc_info=True)
-        return {**base, "error": str(e)}
-
-
 async def _run_log_health() -> Any:
     from backend.app.services.log_health import scan_logs
 
@@ -110,32 +90,26 @@ async def _run_log_health() -> Any:
 
 
 async def collect_diagnostic_snapshot(db: AsyncSession) -> dict[str, Any]:
-    """Return the three-section diagnostic snapshot.
+    """Return the two-section diagnostic snapshot.
 
     Always returns a dict with keys ``connection_diagnostics`` (list, one entry
-    per active printer), ``vp_diagnostics`` (list, one entry per enabled VP —
-    empty if none), and ``log_health`` (the ``scan_logs`` result or an error
+    per active printer) and ``log_health`` (the ``scan_logs`` result or an error
     marker). Each list entry carries either ``result`` (success) or ``error``
     (timeout / exception) so the maintainer can tell at a glance whether a
     given probe ran.
     """
     from backend.app.models.printer import Printer
-    from backend.app.models.virtual_printer import VirtualPrinter
 
     printers_result = await db.execute(select(Printer).where(Printer.is_active.is_(True)))
     printers = list(printers_result.scalars().all())
 
-    vps_result = await db.execute(select(VirtualPrinter).where(VirtualPrinter.enabled.is_(True)))
-    vps = list(vps_result.scalars().all())
-
     # Concurrent: total wall-clock ≈ max(per-cap), not sum.
     results = await asyncio.gather(
         asyncio.gather(*(_run_connection_for(p) for p in printers)) if printers else _noop_list(),
-        asyncio.gather(*(_run_vp_for(vp) for vp in vps)) if vps else _noop_list(),
         _run_log_health(),
         return_exceptions=True,
     )
-    connection_results, vp_results, log_health = results
+    connection_results, log_health = results
 
     def _coerce_list(r) -> list:
         if isinstance(r, BaseException):
@@ -145,18 +119,16 @@ async def collect_diagnostic_snapshot(db: AsyncSession) -> dict[str, Any]:
 
     snapshot = {
         "connection_diagnostics": _coerce_list(connection_results),
-        "vp_diagnostics": _coerce_list(vp_results),
         "log_health": log_health if not isinstance(log_health, BaseException) else {"error": str(log_health)},
     }
 
     # Sanitize before returning. The diagnostic schemas embed printer/host IPs
-    # (`PrinterDiagnosticResult.ip_address`, network-mode check params, VP
-    # `bind_ip`) and the snapshot adds printer names — none of which should
+    # (`PrinterDiagnosticResult.ip_address`, network-mode check params) and the snapshot adds printer names — none of which should
     # leak into a submitted GitHub issue or a shared support ZIP. Use the
     # same `collect_sensitive_strings` table the log sanitizer already
     # consults so the replacement labels stay consistent ([PRINTER], [SERIAL],
     # [IP], [ACCESS_CODE]); the IPv4 regex fallback in `_mask_string` then
-    # catches host / bind IPs that aren't in the DB.
+    # catches host IPs that aren't in the DB.
     try:
         from backend.app.services.log_reader import collect_sensitive_strings
 
@@ -177,8 +149,7 @@ def _mask_string(value: str, sensitive_strings: dict[str, str]) -> str:
     Known values are matched first (longest first so "My Printer 1" beats
     "My Printer"); the regex pass then catches any IPs the sensitive_strings
     table didn't already cover — most importantly the Grove Control host's own
-    IP (returned by ``_get_host_ip`` inside the diagnostic, not in the DB)
-    and any virtual-printer ``bind_ip`` the user picked at setup.
+    IP (returned by ``_get_host_ip`` inside the diagnostic, not in the DB).
     """
     if not value:
         return value

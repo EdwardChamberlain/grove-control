@@ -4,7 +4,7 @@ import logging
 from pathlib import Path
 
 from sqlalchemy import event
-from sqlalchemy.exc import IntegrityError, OperationalError, ProgrammingError
+from sqlalchemy.exc import OperationalError, ProgrammingError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.orm import DeclarativeBase, selectinload
 
@@ -263,7 +263,6 @@ async def init_db():
         notification_template,
         oidc_provider,
         orca_base_cache,
-        pending_upload,
         print_log,
         print_queue,
         printer,
@@ -289,7 +288,6 @@ async def init_db():
         user_email_pref,
         user_otp_code,
         user_totp,
-        virtual_printer,
     )
 
     async with engine.begin() as conn:
@@ -319,6 +317,12 @@ async def init_db():
     # Seed default catalog entries
     await seed_spool_catalog()
     await seed_color_catalog()
+
+    # Runs last: archiving the removed virtual printer's pending uploads needs the current schema.
+    from backend.app.services.virtual_printer_removal import remove_virtual_printer_data
+
+    async with async_session() as db:
+        await remove_virtual_printer_data(db)
 
 
 # B2: Module-level counter exposing the number of rows skipped during the last
@@ -716,25 +720,6 @@ async def _api_keys_column_exists(conn, column_name: str) -> bool:
         return any(row[1] == column_name for row in result)
     result = await conn.execute(
         text("SELECT 1 FROM information_schema.columns WHERE table_name = 'api_keys' AND column_name = :col"),
-        {"col": column_name},
-    )
-    return result.scalar_one_or_none() is not None
-
-
-async def _virtual_printers_column_exists(conn, column_name: str) -> bool:
-    """Return whether ``virtual_printers`` contains ``column_name``.
-
-    The safe colour-default migration uses a marker column so its data
-    backfill runs exactly once. Re-running that UPDATE on every startup would
-    overwrite users who explicitly disable matching after upgrading.
-    """
-    from sqlalchemy import text
-
-    if is_sqlite():
-        result = await conn.execute(text("PRAGMA table_info(virtual_printers)"))
-        return any(row[1] == column_name for row in result)
-    result = await conn.execute(
-        text("SELECT 1 FROM information_schema.columns WHERE table_name = 'virtual_printers' AND column_name = :col"),
         {"col": column_name},
     )
     return result.scalar_one_or_none() is not None
@@ -1608,14 +1593,6 @@ async def run_migrations(conn):
     # Migration: Add wiki_url column to maintenance_types for documentation links
     await _safe_execute(conn, "ALTER TABLE maintenance_types ADD COLUMN wiki_url VARCHAR(500)")
 
-    # Migration: Add tailscale_disabled column to virtual_printers. Opt-in: default TRUE so
-    # the auto-detect + fallback noise only runs for users who explicitly enable it.
-    # Postgres rejects `DEFAULT 1` for BOOLEAN (#1070 round-2 review).
-    if is_sqlite():
-        await _safe_execute(conn, "ALTER TABLE virtual_printers ADD COLUMN tailscale_disabled BOOLEAN DEFAULT 1")
-    else:
-        await _safe_execute(conn, "ALTER TABLE virtual_printers ADD COLUMN tailscale_disabled BOOLEAN DEFAULT true")
-
     # Migration: filament_short flag on print_queue (#1496). Set by the
     # dispatch scheduler when the assigned spool can't satisfy the print's
     # per-slot weight; surfaced as a "filament short" badge on the queue row.
@@ -1656,65 +1633,10 @@ async def run_migrations(conn):
             conn, "ALTER TABLE print_queue ADD COLUMN cleanup_library_after_dispatch BOOLEAN DEFAULT false"
         )
 
-    # Migration: Add queue_force_color_match column to virtual_printers (#1188).
-    # When true, VP queue-mode uploads pin the per-slot type+color
-    # from the 3MF onto the queue item's filament_overrides so the scheduler
-    # refuses to dispatch onto a printer with the wrong filament loaded.
-    # Default true so newly-created configurations are safe by default; users
-    # can still explicitly disable the setting.
-    if is_sqlite():
-        await _safe_execute(conn, "ALTER TABLE virtual_printers ADD COLUMN queue_force_color_match BOOLEAN DEFAULT 1")
-    else:
-        await _safe_execute(
-            conn, "ALTER TABLE virtual_printers ADD COLUMN queue_force_color_match BOOLEAN DEFAULT TRUE"
-        )
-
-    # Forward migration for installations that already ran the original
-    # DEFAULT FALSE migration. A marker column gates the backfill so a later,
-    # explicit user opt-out is not reset on every application startup.
-    safe_default_marker = "queue_force_color_match_safe_default_migrated"
-    safe_default_already_migrated = await _virtual_printers_column_exists(conn, safe_default_marker)
-    if not safe_default_already_migrated:
-        if is_sqlite():
-            await _safe_execute(
-                conn,
-                f"ALTER TABLE virtual_printers ADD COLUMN {safe_default_marker} BOOLEAN DEFAULT 0",
-            )
-            async with conn.begin_nested():
-                await conn.execute(
-                    text(f"UPDATE virtual_printers SET queue_force_color_match = 1, {safe_default_marker} = 1")
-                )
-        else:
-            await _safe_execute(
-                conn,
-                f"ALTER TABLE virtual_printers ADD COLUMN {safe_default_marker} BOOLEAN DEFAULT FALSE",
-            )
-            async with conn.begin_nested():
-                await conn.execute(
-                    text(f"UPDATE virtual_printers SET queue_force_color_match = TRUE, {safe_default_marker} = TRUE")
-                )
-
-    # PostgreSQL can update the existing column default in place. SQLite
-    # cannot, so the ORM's Python default covers future inserts there.
-    if not is_sqlite():
-        await _safe_execute(
-            conn,
-            "ALTER TABLE virtual_printers ALTER COLUMN queue_force_color_match SET DEFAULT TRUE",
-        )
-
-    # Per-VP opt-in for auto-print G-code injection (#1516). Default false so
-    # existing gcode_snippets users don't silently start injecting on VP/Studio
-    # Send jobs after upgrading.
-    if is_sqlite():
-        await _safe_execute(conn, "ALTER TABLE virtual_printers ADD COLUMN gcode_injection BOOLEAN DEFAULT 0")
-    else:
-        await _safe_execute(conn, "ALTER TABLE virtual_printers ADD COLUMN gcode_injection BOOLEAN DEFAULT FALSE")
-
     # Migration: nozzle_mapping + nozzles_info on print_queue for H2C rack-swap
     # slicer-pick preservation (#1780). Opaque JSON-string column carrying
     # BambuStudio's per-filament physical nozzle position IDs, forwarded
-    # straight from the VP intake to the dispatcher's project_file MQTT
-    # command. NULL on every other model. Nullable TEXT — no Postgres / SQLite
+    # straight to the dispatcher's project_file MQTT command. NULL on every other model. Nullable TEXT — no Postgres / SQLite
     # divergence here. `nozzles_info` shipped in the original #1780 attempt
     # but BambuStudio never actually sends it (verified via wire capture on
     # H2C, see CHANGELOG 0.2.5b1) — the column stays nullable so old rows
@@ -2559,78 +2481,6 @@ async def run_migrations(conn):
     except (OperationalError, ProgrammingError):
         pass  # Already applied
 
-    # Migration: Migrate single virtual printer key-value settings to virtual_printers table
-    try:
-        async with conn.begin_nested():
-            result = await conn.execute(text("SELECT COUNT(*) FROM virtual_printers"))
-            count = result.scalar() or 0
-
-            if count == 0:
-                result = await conn.execute(text("SELECT value FROM settings WHERE key = 'virtual_printer_enabled'"))
-                row = result.fetchone()
-                if row:
-                    # Old settings exist — migrate to first virtual printer row
-                    old_enabled = row[0] == "true" if row[0] else False
-
-                    result = await conn.execute(
-                        text("SELECT value FROM settings WHERE key = 'virtual_printer_access_code'")
-                    )
-                    row = result.fetchone()
-                    old_access_code = row[0] if row else None
-
-                    result = await conn.execute(text("SELECT value FROM settings WHERE key = 'virtual_printer_mode'"))
-                    row = result.fetchone()
-                    old_mode = row[0] if row else "archive"
-                    # Translate to canonical wire values (#1429 mode-label
-                    # discrepancy): legacy `immediate` → `archive`, legacy
-                    # `print_queue` → `queue`. The historical `queue` alias
-                    # for `review` predates the canonical rename and is
-                    # preserved (existing user intent was "pending review").
-                    if old_mode == "queue":
-                        old_mode = "review"
-                    elif old_mode == "immediate":
-                        old_mode = "archive"
-                    elif old_mode == "print_queue":
-                        old_mode = "queue"
-
-                    result = await conn.execute(text("SELECT value FROM settings WHERE key = 'virtual_printer_model'"))
-                    row = result.fetchone()
-                    old_model = row[0] if row else "BL-P001"
-
-                    result = await conn.execute(
-                        text("SELECT value FROM settings WHERE key = 'virtual_printer_target_printer_id'")
-                    )
-                    row = result.fetchone()
-                    old_target_id = int(row[0]) if row and row[0] else None
-
-                    result = await conn.execute(
-                        text("SELECT value FROM settings WHERE key = 'virtual_printer_remote_interface_ip'")
-                    )
-                    row = result.fetchone()
-                    old_remote_iface = row[0] if row else None
-
-                    await conn.execute(
-                        text("""
-                            INSERT INTO virtual_printers
-                                (name, enabled, mode, model, access_code, target_printer_id,
-                                 bind_ip, remote_interface_ip, serial_suffix, position)
-                            VALUES
-                                (:name, :enabled, :mode, :model, :access_code, :target_id,
-                                 NULL, :remote_iface, '391800001', 0)
-                        """),
-                        {
-                            "name": "Grove Control",
-                            "enabled": old_enabled,
-                            "mode": old_mode or "archive",
-                            "model": old_model,
-                            "access_code": old_access_code,
-                            "target_id": old_target_id,
-                            "remote_iface": old_remote_iface,
-                        },
-                    )
-    except (OperationalError, ProgrammingError, IntegrityError):
-        pass  # Table may not exist yet on first run, or columns have different constraints
-
     # Migration: Add filament_overrides column to print_queue for filament override in model-based assignment
     await _safe_execute(conn, "ALTER TABLE print_queue ADD COLUMN filament_overrides TEXT")
 
@@ -2674,95 +2524,6 @@ async def run_migrations(conn):
                 await conn.execute(text("ALTER TABLE ams_labels_new RENAME TO ams_labels"))
         except (OperationalError, ProgrammingError):
             pass  # Already migrated or table does not exist yet
-
-    # Migration: Add auto_dispatch column to virtual_printers
-    await _safe_execute(conn, "ALTER TABLE virtual_printers ADD COLUMN auto_dispatch BOOLEAN DEFAULT 1")
-
-    # Migration: Fix VP model codes — convert legacy SSDP codes and display names to correct SSDP codes
-    # Legacy codes (from multi-VP refactor) and display names (from proxy auto-inherit)
-    vp_model_fixes = {
-        "3DPrinter-X1-Carbon": "BL-P001",
-        "3DPrinter-X1": "BL-P002",
-        "X1C": "BL-P001",
-        "X1": "BL-P002",
-        "X1E": "C13",
-        "X2D": "N6",
-        "P1P": "C11",
-        "P1S": "C12",
-        "P2S": "N7",
-        "A1": "N2S",
-        "A1 Mini": "N1",
-        "H2D": "O1D",
-        "H2C": "O1C",
-        "H2S": "O1S",
-    }
-    for old_val, new_val in vp_model_fixes.items():
-        await conn.execute(
-            text("UPDATE virtual_printers SET model = :new WHERE model = :old"),
-            {"old": old_val, "new": new_val},
-        )
-        await conn.execute(
-            text("UPDATE settings SET value = :new WHERE key = 'virtual_printer_model' AND value = :old"),
-            {"old": old_val, "new": new_val},
-        )
-
-    # Migration: Rename VP mode wire values to match the user-facing labels
-    # (#1429 follow-up). The UI button "Archive" had always saved `immediate`
-    # and "Queue" had always saved `print_queue` — a mismatch that showed up
-    # confusingly in every support bundle. The button labels stay; the wire
-    # value is what changes. Idempotent: re-running the UPDATE on canonical
-    # values is a no-op. SQLite and Postgres both accept this statement
-    # unchanged (string literal comparison, no driver-specific syntax).
-    vp_mode_renames = [("immediate", "archive"), ("print_queue", "queue")]
-    for old_val, new_val in vp_mode_renames:
-        await conn.execute(
-            text("UPDATE virtual_printers SET mode = :new WHERE mode = :old"),
-            {"old": old_val, "new": new_val},
-        )
-        await conn.execute(
-            text("UPDATE settings SET value = :new WHERE key = 'virtual_printer_mode' AND value = :old"),
-            {"old": old_val, "new": new_val},
-        )
-
-    # Migration: Auto-sync VP access codes from their target printer.
-    # Non-proxy VPs with a target printer (the live-mirror bridge) forward the
-    # slicer's MQTT/RTSPS auth bytes through to the real printer, so the VP's
-    # access code MUST equal the target's — earlier UIs let them diverge,
-    # producing a VP that the slicer could bind but whose bridge silently
-    # failed to authenticate against the real printer. The route layer now
-    # auto-inherits on every create/update; this backfill corrects any rows
-    # that pre-date that change. Idempotent (re-running on synced rows is a
-    # no-op because the WHERE clause excludes them). SQLite and Postgres both
-    # accept correlated subqueries in UPDATE — no driver-specific syntax.
-    mismatch_result = await conn.execute(
-        text(
-            "SELECT vp.id AS vp_id, vp.name AS vp_name, p.name AS target_name "
-            "FROM virtual_printers vp "
-            "JOIN printers p ON vp.target_printer_id = p.id "
-            "WHERE vp.mode != 'proxy' "
-            "  AND (vp.access_code IS NULL OR vp.access_code != p.access_code)"
-        )
-    )
-    for row in mismatch_result.fetchall():
-        logger.info(
-            "VP %r (id=%d) access code synced from target printer %r",
-            row.vp_name,
-            row.vp_id,
-            row.target_name,
-        )
-    await conn.execute(
-        text(
-            "UPDATE virtual_printers "
-            "SET access_code = ("
-            "    SELECT access_code FROM printers WHERE printers.id = virtual_printers.target_printer_id"
-            ") "
-            "WHERE virtual_printers.target_printer_id IS NOT NULL "
-            "  AND virtual_printers.mode != 'proxy' "
-            "  AND (virtual_printers.access_code IS NULL OR virtual_printers.access_code != ("
-            "      SELECT access_code FROM printers WHERE printers.id = virtual_printers.target_printer_id"
-            "  ))"
-        )
-    )
 
     # Migration: Recover queue items that got stuck in `skipped` because of
     # the cancellation-cascade bug (#1667). Pre-fix, the scheduler's
@@ -3221,16 +2982,6 @@ async def run_migrations(conn):
     await _safe_execute(
         conn,
         "CREATE INDEX IF NOT EXISTS ix_library_files_source_url ON library_files(source_url)",
-    )
-
-    # Migration: Cache metadata title on pending uploads (#1152 follow-up).
-    # Without this column the review card always shows the FTP filename while
-    # the eventual archive's print_name comes from the 3MF metadata title,
-    # creating a confusing review→archive name mismatch. Captured at upload
-    # time so /pending-uploads/ list calls don't have to reopen each 3MF.
-    await _safe_execute(
-        conn,
-        "ALTER TABLE pending_uploads ADD COLUMN metadata_print_name VARCHAR(255)",
     )
 
     # Migration: Per-user API key ownership + cloud-access scope (#1182).

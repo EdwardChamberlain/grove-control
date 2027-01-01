@@ -33,7 +33,6 @@ body:
         - Print start / dispatch
         - Filament / AMS / Spoolman
         - Slicer integration (Bambu Studio / OrcaSlicer)
-        - Virtual Printer (VP)
         - Camera / live view / timelapse
         - Archives / library / files
         - Statistics

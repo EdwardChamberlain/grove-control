@@ -791,34 +791,6 @@ async def _collect_support_info() -> dict:
                 }
             )
 
-        # Virtual printers
-        try:
-            from backend.app.models.virtual_printer import VirtualPrinter
-            from backend.app.services.virtual_printer import VIRTUAL_PRINTER_MODELS, virtual_printer_manager
-
-            result = await db.execute(select(VirtualPrinter).order_by(VirtualPrinter.id))
-            vps = result.scalars().all()
-            info["virtual_printers"] = []
-            for vp in vps:
-                instance = virtual_printer_manager.get_instance(vp.id)
-                status = instance.get_status() if instance else None
-                model_code = vp.model or "C12"
-                info["virtual_printers"].append(
-                    {
-                        "index": vp.id,
-                        "enabled": vp.enabled,
-                        "mode": vp.mode,
-                        "model": model_code,
-                        "model_name": VIRTUAL_PRINTER_MODELS.get(model_code, model_code),
-                        "has_target_printer": vp.target_printer_id is not None,
-                        "has_bind_ip": bool(vp.bind_ip),
-                        "running": status.get("running", False) if status else False,
-                        "pending_files": status.get("pending_files", 0) if status else 0,
-                    }
-                )
-        except Exception:
-            logger.debug("Failed to collect virtual printer info", exc_info=True)
-
         # All settings — sensitive values are redacted rather than dropped so
         # new settings automatically show up in support bundles without a code
         # change. The value is replaced with "[REDACTED]" but the key is kept
@@ -831,7 +803,7 @@ async def _collect_support_info() -> dict:
             "token",
             "secret",
             "api_key",
-            "auth_key",  # Tailscale auth keys: virtual_printer_tailscale_auth_key
+            "auth_key",
             "installation_id",
             "cloud_token",
             "mqtt_password",
@@ -844,14 +816,14 @@ async def _collect_support_info() -> dict:
             "url",
             "path",  # Filesystem paths may contain usernames
             "config",  # URLs may contain IPs, configs may have embedded secrets
-            "_ip",  # IP address fields (e.g. virtual_printer_remote_interface_ip)
+            "_ip",  # IP address fields
             "host",
             "broker",  # MQTT broker hostname / IP — network exposure
             "credential",
         }
         # Value-based safety net: redact anything whose value carries an
         # unambiguous secret prefix, even if the key name didn't match.
-        # `tskey-` is the Tailscale auth-key prefix — future Tailscale settings
+        # `tskey-` is the Tailscale auth-key prefix — settings
         # with unexpected names won't leak just because we forgot to add them.
         sensitive_value_prefixes = ("tskey-",)
         for s in all_settings:
@@ -1061,7 +1033,7 @@ async def _collect_support_info() -> dict:
     except Exception:
         logger.debug("Failed to collect WebSocket info", exc_info=True)
 
-    # Active diagnostics — per-printer connection check, per-VP setup check,
+    # Active diagnostics — per-printer connection check
     # and the log-health scan. These all surface in the System page UI and are
     # persisted into the support bundle. The snapshot helper is fail-soft per
     # probe and bounded by a per-probe wall-clock cap, so a hung interface adds
@@ -1104,7 +1076,7 @@ def _get_log_content(max_bytes: int = 10 * 1024 * 1024, sensitive_strings: dict[
 # IDs). Dropped from the bundled per-printer snapshot. Keep print.cfg /
 # print.option / ams / vt_tray / vir_slot / mapping — those are the fields that
 # make the snapshot worth shipping (per-model AMS Backup detection, tray-shape
-# research, VP regression baselines).
+# research).
 _RAW_DATA_DROP_KEYS = frozenset(
     {
         "subtask_name",
@@ -1125,8 +1097,7 @@ def _redact_raw_push_status(raw: dict) -> dict:
     """Strip user-private keys from a cached push_status snapshot.
 
     Drops the keys in :data:`_RAW_DATA_DROP_KEYS` anywhere in the tree, then
-    rewrites every entry under ``net.info[*].ip`` to ``"0.0.0.0"``. Mirrors the
-    LAN-topology leak fixed in the virtual-printer bridge (#1429) — the same
+    rewrites every entry under ``net.info[*].ip`` to ``"0.0.0.0"``. The
     field exposes the printer's local IP plus the gateway/peers it sees. Returns
     a NEW dict; the live ``state.raw_data`` is never mutated.
     """
@@ -1211,7 +1182,7 @@ async def generate_support_bundle(
         # Per-printer cached push_status dump. Bambu firmware ships per-model
         # config in a different shape for every family (the bit-26 / print.cfg
         # gap that blocked AMS Backup awareness in 85fbd7fc), and shape-of-
-        # vt_tray / mapping / vir_slot has bitten the VP bridge repeatedly.
+        # vt_tray / mapping / vir_slot has bitten us repeatedly.
         # Including the redacted snapshot turns every future support bundle
         # into a ground-truth sample for that exact model+firmware. Index
         # matches the 1-based ordering in support-info.json["printers"] so a

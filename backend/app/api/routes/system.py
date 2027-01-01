@@ -120,7 +120,6 @@ def _get_data_dirs() -> list[Path]:
         settings.archive_dir,
         settings.log_dir,
         settings.plate_calibration_dir,
-        settings.base_dir / "virtual_printer",
         settings.base_dir / "firmware",
     ]
 
@@ -136,8 +135,6 @@ def _get_storage_rules() -> list[tuple[str, str, Callable]]:
     base_dir = settings.base_dir
     archive_dir = settings.archive_dir
     library_dir = archive_dir / "library"
-    virtual_printer_dir = base_dir / "virtual_printer"
-    upload_dir = virtual_printer_dir / "uploads"
 
     db_paths = set(_get_database_paths())
 
@@ -176,26 +173,6 @@ def _get_storage_rules() -> list[tuple[str, str, Callable]]:
             "archive_files",
             "Archives",
             lambda path: _is_under(path, archive_dir),
-        ),
-        (
-            "virtual_printer_upload_cache",
-            "Virtual Printer Upload Cache",
-            lambda path: _is_under(path, upload_dir / "cache"),
-        ),
-        (
-            "virtual_printer_uploads",
-            "Virtual Printer Uploads",
-            lambda path: _is_under(path, upload_dir),
-        ),
-        (
-            "virtual_printer_certs",
-            "Virtual Printer Certs",
-            lambda path: _is_under(path, virtual_printer_dir / "certs"),
-        ),
-        (
-            "virtual_printer_other",
-            "Virtual Printer Other",
-            lambda path: _is_under(path, virtual_printer_dir),
         ),
         (
             "downloads",

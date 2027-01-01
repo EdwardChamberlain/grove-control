@@ -879,9 +879,8 @@ class PrinterManager:
     ) -> bool:
         """Start a print on a connected printer.
 
-        ``nozzle_mapping`` is an opaque JSON string captured from BambuStudio's
-        project_file MQTT command (H2C rack-swap slicer pick preservation,
-        #1780). It rides through to the MQTT client untouched; the dispatch
+        ``nozzle_mapping`` is an opaque JSON string in the format of BambuStudio's
+        project_file MQTT command (H2C rack-swap nozzle pick, #1780). It rides through to the MQTT client untouched; the dispatch
         builder there parses + injects it only on dual-nozzle models.
         """
         caller = traceback.extract_stack(limit=3)[0]

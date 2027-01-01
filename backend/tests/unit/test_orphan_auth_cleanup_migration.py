@@ -58,7 +58,6 @@ def _register_all_models():
         slot_preset,
         spoolman_k_profile,
         spoolman_slot_assignment,
-        virtual_printer,
     )
 
 

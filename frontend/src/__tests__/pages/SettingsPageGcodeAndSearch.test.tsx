@@ -48,7 +48,6 @@ function useSettings(overrides: Record<string, unknown> = {}, printers: unknown[
     http.get('/api/v1/smart-plugs/', () => HttpResponse.json([])),
     http.get('/api/v1/notifications/', () => HttpResponse.json([])),
     http.get('/api/v1/api-keys/', () => HttpResponse.json([])),
-    http.get('/api/v1/virtual-printer/status', () => HttpResponse.json({ running: false })),
     http.get('/api/v1/auth/status', () => HttpResponse.json({ auth_enabled: false, requires_setup: false })),
     http.get('/api/v1/external-links/', () => HttpResponse.json([])),
   );
@@ -116,6 +115,16 @@ describe('SettingsPage settings search', () => {
 
     await user.type(screen.getByPlaceholderText('Search settings…'), 'qqqqzzzz');
     expect(await screen.findByText('No matching settings.')).toBeInTheDocument();
+  });
+
+  it('names the tab each matching setting is on', async () => {
+    useSettings();
+    const user = userEvent.setup();
+    render(<SettingsPage />);
+    await waitFor(() => expect(screen.getByText('Date Format')).toBeInTheDocument());
+
+    await user.type(screen.getByPlaceholderText('Search settings…'), 'spaghetti');
+    expect(await screen.findByRole('button', { name: 'Failure Detection Failure Detection' })).toBeInTheDocument();
   });
 
   it('jumps to the tab that holds a matching setting and clears the search', async () => {

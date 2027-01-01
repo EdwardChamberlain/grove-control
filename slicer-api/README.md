@@ -42,7 +42,7 @@ the sidecar on a separate x86_64 box and point Grove Control at it via the
 
 | Service | Default host port | Why this port |
 |---|---|---|
-| `orca-slicer-api` | **3003** | Grove Control's virtual-printer feature reserves 3000 and 3002 |
+| `orca-slicer-api` | **3003** | Avoids 3000 and 3002, which other local services often use |
 | `bambu-studio-api` | **3001** | First free port in that range |
 
 Override via `ORCA_API_PORT` / `BAMBU_API_PORT` in `.env`.
@@ -98,9 +98,6 @@ commands above.
 
 ## Troubleshooting
 
-- **`address already in use` on port 3000 or 3002** — Grove Control's
-  virtual-printer feature owns those. Don't change `ORCA_API_PORT` to
-  3000 or 3002.
 - **`/health` reports `version: "unknown"`** — cosmetic. The bundled
   binary works; the wrapper just couldn't parse the version string from
   the slicer's `--help` output (BambuStudio's format differs from

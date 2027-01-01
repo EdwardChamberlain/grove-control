@@ -8,9 +8,7 @@
 #   bambu-studio-api  → host port 3001 (BambuStudio CLI)
 #   orca-slicer-api   → host port 3003 (OrcaSlicer CLI)
 #
-# Grove Control's virtual-printer feature reserves host ports 3000 and 3002,
-# which is why the OrcaSlicer sidecar sits on 3003. Override either port
-# in `.env` (see `.env.example`) if you don't run Grove Control on this host.
+# Override either port in `.env` (see `.env.example`).
 #
 # Usage:
 #   cd slicer-api/

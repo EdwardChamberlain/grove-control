@@ -50,7 +50,6 @@ from backend.app.api.routes import (
     notifications,
     obico,
     orca_cloud,
-    pending_uploads,
     print_log,
     print_queue,
     printer_sensor_history,
@@ -68,7 +67,6 @@ from backend.app.api.routes import (
     updates,
     user_notifications,
     users,
-    virtual_printers,
     webhook,
     websocket,
 )
@@ -2882,9 +2880,8 @@ async def on_print_start(printer_id: int, data: dict):
                 # behaviour the earlier `not archive.subtask_id` guard provided.
                 if effective_subtask_id and archive.subtask_id != effective_subtask_id:
                     archive.subtask_id = effective_subtask_id
-                # #1403 follow-up: VP-queue archives are created with
-                # printer_id=None at queue-add time (we don't know which
-                # printer will run the job yet). When the print actually
+                # #1403 follow-up: an archive can exist with printer_id=None
+                # (we don't know which printer will run the job yet). When the print actually
                 # starts on a specific printer the expected-archive lookup
                 # used to skip this assignment, leaving printer_id=None
                 # forever — which then disables the "Scan for timelapse"
@@ -2899,7 +2896,7 @@ async def on_print_start(printer_id: int, data: dict):
                     _active_prints[(printer_id, f"{subtask_name}.3mf")] = archive.id
 
                 # Start timelapse session if external camera is enabled (#1353).
-                # Queue / VP-dispatched prints land here in the expected-archive
+                # Queue-dispatched prints land here in the expected-archive
                 # branch and used to skip start_session entirely — frames were
                 # never captured and the post-print stitch silently returned None.
                 _maybe_start_layer_timelapse(printer, printer_id, archive.id)
@@ -2982,7 +2979,7 @@ async def on_print_start(printer_id: int, data: dict):
                     logger.warning("[SPOOLMAN] Failed to store tracking data: %s", e)
 
                 # Capture timelapse file baseline for snapshot-diff on completion
-                # (mirrors the new-archive branch). Queue / VP-dispatched prints
+                # (mirrors the new-archive branch). Queue-dispatched prints
                 # hit this branch — without the baseline the completion-time scan
                 # falls into its "take baseline now" fallback, which snapshots
                 # AFTER the new MP4 already exists and never matches a diff
@@ -3675,7 +3672,7 @@ async def _capture_timelapse_baseline_at_start(printer, printer_id: int, logger:
 
     Must be called from every on_print_start path that proceeds to a real
     print — both the new-archive branch and the expected-archive branch (which
-    queue / VP-dispatched prints take). Without a baseline,
+    queue-dispatched prints take). Without a baseline,
     _scan_for_timelapse_with_retries falls into its "take baseline now"
     fallback that runs AFTER the new MP4 has already landed on the SD card,
     so the new file ends up in the "baseline" set and no diff ever matches.
@@ -6950,17 +6947,6 @@ async def lifespan(app: FastAPI):
 
     start_loop_watchdog()
 
-    # Initialize virtual printer manager and sync from DB
-    from backend.app.services.virtual_printer import virtual_printer_manager
-
-    virtual_printer_manager.set_session_factory(async_session)
-    virtual_printer_manager.set_printer_manager(printer_manager)
-    try:
-        await virtual_printer_manager.sync_from_db()
-        logging.info("Virtual printer manager synced from database")
-    except Exception as e:
-        logging.warning("Failed to sync virtual printers: %s", e)
-
     yield
 
     # Shutdown
@@ -6995,9 +6981,6 @@ async def lifespan(app: FastAPI):
     stop_auth_cleanup()
     printer_manager.disconnect_all()
     await close_spoolman_client()
-
-    # Stop all virtual printer services
-    await virtual_printer_manager.stop_all()
 
     await mqtt_smart_plug_service.disconnect(timeout=2)
 
@@ -7593,13 +7576,11 @@ app.include_router(system.router, prefix=app_settings.api_prefix)
 app.include_router(support.router, prefix=app_settings.api_prefix)
 app.include_router(websocket.router, prefix=app_settings.api_prefix)
 app.include_router(discovery.router, prefix=app_settings.api_prefix)
-app.include_router(pending_uploads.router, prefix=app_settings.api_prefix)
 app.include_router(firmware.router, prefix=app_settings.api_prefix)
 app.include_router(github_backup.router, prefix=app_settings.api_prefix)
 app.include_router(local_backup.router, prefix=app_settings.api_prefix)
 app.include_router(obico.router, prefix=app_settings.api_prefix)
 app.include_router(metrics.router, prefix=app_settings.api_prefix)
-app.include_router(virtual_printers.router, prefix=app_settings.api_prefix)
 
 
 # Serve static files (React build)

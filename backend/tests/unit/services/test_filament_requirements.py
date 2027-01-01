@@ -1,6 +1,6 @@
 """Unit tests for `extract_filament_requirements` (#1188).
 
-The helper is the parser the scheduler used to own and the VP queue-mode
+The helper is the parser the scheduler used to own and the queue
 write path now also uses. Pin the contract end-to-end so a refactor of one
 caller can't silently break the other.
 """

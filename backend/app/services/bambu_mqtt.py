@@ -130,17 +130,9 @@ def apply_tray_exist_bits(
     (BambuStudio uses it too). For every slot whose bit is 0, promote the tray
     `state` to 9 (firmware's "no spool" code) and clear `tray_type` / `tray_color`
     / `tray_info_idx` / `tag_uid` / `tray_uuid` / `remain` etc so downstream
-    readers (Grove Control's AMS card, the VP slicer-facing cache, inventory short-
+    readers (Grove Control's AMS card, inventory short-
     circuits keyed on `state in {9, 10}`) all see one canonical empty-slot signal
     instead of guessing from payload shape (#1322, #147).
-
-    Two callers share this helper to keep their views consistent:
-
-    1. ``_handle_ams_data`` for Grove Control's internal AMS state (printer card).
-    2. ``virtual_printer.mqtt_bridge._on_printer_raw`` for the cached slicer-
-       facing push_status (#1726 — without this the VP would forward stale
-       per-tray fields for empty slots, and BambuStudio's Sync would render
-       phantom loaded slots).
 
     Skipped only on the printer-shutdown pattern: all-zero bits paired with
     ``power_on_flag=False`` (#765). Non-zero bits with ``power_on_flag=False``
@@ -192,10 +184,8 @@ def apply_tray_exist_bits(
             continue
         if not isinstance(ams_id, int):
             continue
-        # The internal MQTT path normalises the A2L AMS-Lite's physical id 16
-        # to id 6 before reaching this helper.  The virtual-printer bridge
-        # parses the raw payload independently and still has id 16, so fold it
-        # here as well; both forms use the presence-bit base 24 (#2697).
+        # Fold the A2L AMS-Lite's physical id 16 to id 6; both forms use the
+        # presence-bit base 24 (#2697).
         ams_id = normalize_am_unit_id(ams_id)
         # AMS-HT (n3s, id 128-135): single tray, presence bit at 16+(ams_id-128).
         # Regular AMS (and the A2L-Lite normalised to id 6): ams_id*4 + tray_id.
@@ -671,10 +661,6 @@ class BambuMQTTClient:
         # the next inbound message, because message traffic proves the power
         # was never actually cut. None whenever no power-off is presumed.
         self._state_before_power_off: str | None = None
-        # Raw-message fan-out for VP MQTT bridge (non-proxy modes republish the
-        # printer's pushes verbatim to slicers connected to a virtual printer).
-        # Handlers receive (topic, payload_bytes) before JSON parsing.
-        self._raw_message_handlers: list[Callable[[str, bytes], None]] = []
         self._disconnection_event: threading.Event | None = None
         self._previous_ams_hash: str | None = None  # Track AMS changes
         # The normal AMS hash does not include the external-spool payload.
@@ -1168,15 +1154,6 @@ class BambuMQTTClient:
             self.on_state_change(self.state)
 
     def _on_message(self, client, userdata, msg):
-        for handler in self._raw_message_handlers:
-            try:
-                handler(msg.topic, msg.payload)
-            except Exception:
-                logger.exception(
-                    "[%s] raw-message handler crashed for topic=%s",
-                    self.serial_number,
-                    msg.topic,
-                )
         try:
             try:
                 raw = msg.payload.decode()
@@ -2397,9 +2374,8 @@ class BambuMQTTClient:
         merged_ams = sorted(existing_by_id.values(), key=lambda x: x.get("id", 0))
 
         # Empty-slot cleanup via tray_exist_bits (#147, #1322, #765, #1365).
-        # Shared with the VP bridge cache so the slicer-facing view stays in
-        # sync with Grove Control's AMS card (#1726). See the helper's docstring
-        # for the full rationale and the printer-shutdown guard.
+        # See the helper's docstring for the full rationale and the
+        # printer-shutdown guard.
         if isinstance(ams_data, dict):
             apply_tray_exist_bits(
                 merged_ams,
@@ -4077,11 +4053,11 @@ class BambuMQTTClient:
             use_ams: Use AMS for automatic filament changes
             nozzle_offset_cali: Nozzle offset calibration — "off"/"on"/"auto"
                 (dual-nozzle printers only — silently ignored on single-nozzle).
-            nozzle_mapping: Opaque JSON string captured from BambuStudio's
-                project_file for H2C rack-swap (O1C2) (#1780). When non-null
+            nozzle_mapping: Opaque JSON string in BambuStudio's project_file
+                format for H2C rack-swap (O1C2) (#1780). When non-null
                 AND the printer is dual-nozzle, parsed and injected as the
                 `nozzle_mapping` array on the dispatched project_file so the
-                firmware honours the user's slicer pick instead of falling
+                firmware honours the user's nozzle pick instead of falling
                 back to "last matching nozzle" auto-pick. Silently ignored
                 on single-nozzle printers.
             submission_id: Optional scheduler-persisted numeric identity for
@@ -4577,39 +4553,6 @@ class BambuMQTTClient:
     def logging_enabled(self) -> bool:
         """Check if logging is enabled."""
         return self._logging_enabled
-
-    def register_raw_message_handler(self, handler: Callable[[str, bytes], None]) -> None:
-        """Register a handler invoked for every incoming MQTT message.
-
-        Used by the VP MQTT bridge to republish the printer's report pushes to
-        slicers connected to a virtual printer in non-proxy mode. Handlers run
-        on paho's network thread and must not block; exceptions are caught.
-        """
-        if handler not in self._raw_message_handlers:
-            self._raw_message_handlers.append(handler)
-
-    def unregister_raw_message_handler(self, handler: Callable[[str, bytes], None]) -> None:
-        """Unregister a previously-registered raw-message handler."""
-        try:
-            self._raw_message_handlers.remove(handler)
-        except ValueError:
-            pass
-
-    def publish_raw(self, topic: str, payload: bytes | str, qos: int = 1) -> bool:
-        """Publish a pre-formed payload directly to the printer's MQTT broker.
-
-        Used by the VP MQTT bridge to forward slicer-originated commands without
-        going through send_command's sequence-id mangling. Returns False if the
-        underlying paho client isn't ready.
-        """
-        if self._client is None:
-            return False
-        try:
-            info = self._client.publish(topic, payload, qos=qos)
-            return info.rc == mqtt.MQTT_ERR_SUCCESS
-        except Exception:
-            logger.exception("[%s] publish_raw failed for topic=%s", self.serial_number, topic)
-            return False
 
     def _log_drying_cycle_end(
         self,

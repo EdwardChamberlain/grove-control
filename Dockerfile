@@ -25,27 +25,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     ffmpeg \
     gnupg \
     gosu \
-    iproute2 \
-    libcap2-bin \
     ca-certificates \
     && rm -rf /var/lib/apt/lists/*
-
-# Install the Tailscale CLI only (no tailscaled — the daemon runs on the host).
-# Grove Control calls `tailscale status` / `tailscale cert` via the host's socket,
-# which the user mounts in via docker-compose when they want to enable the
-# Tailscale integration for virtual printers. Without the socket mount, the
-# binary is harmless — the code logs a hint and falls back to self-signed.
-RUN curl -fsSL https://pkgs.tailscale.com/stable/debian/trixie.noarmor.gpg \
-        -o /usr/share/keyrings/tailscale-archive-keyring.gpg \
-    && curl -fsSL https://pkgs.tailscale.com/stable/debian/trixie.tailscale-keyring.list \
-        -o /etc/apt/sources.list.d/tailscale.list \
-    && apt-get update && apt-get install -y --no-install-recommends tailscale \
-    && rm -rf /var/lib/apt/lists/*
-
-# Allow binding to privileged ports (e.g. 990/FTPS) as non-root user.
-# File capabilities are more reliable than Docker cap_add with user: directive,
-# which depends on ambient capability support in the container runtime.
-RUN setcap cap_net_bind_service=+ep "$(readlink -f /usr/local/bin/python3)"
 
 # Install Python dependencies with cache mount.
 # pip is upgraded to >=26.1 first to close CVE-2026-6357 — the python:3.13-slim
@@ -129,14 +110,7 @@ ENV HOME=/app
 # lifetime. /tmp is writable by any uid, so this works regardless of PUID.
 ENV MPLCONFIGDIR=/tmp/matplotlib
 
-EXPOSE 322
-EXPOSE 990
-EXPOSE 3000
-EXPOSE 3002
-EXPOSE 6000
 EXPOSE 8000
-EXPOSE 8883
-EXPOSE 50000-50100
 
 # Health check (uses PORT env var via shell)
 HEALTHCHECK --interval=30s --timeout=10s --start-period=10s --retries=3 \

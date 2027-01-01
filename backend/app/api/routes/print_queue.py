@@ -1718,8 +1718,7 @@ async def start_queue_item(
     """Manually start a staged (manual_start) queue item.
 
     Ownership-scoped (#1625-followup): callers with QUEUE_UPDATE_OWN can
-    start their own items + claim ownership of NULL-owner items (VP-uploaded
-    items arrive unattributed per #1670). Callers with QUEUE_UPDATE_ALL can
+    start their own items + claim ownership of NULL-owner items (#1670). Callers with QUEUE_UPDATE_ALL can
     start any item. Pre-fix this required QUEUE_UPDATE_OWN with no ownership
     check, so _OWN holders could start anyone's queue items via direct API.
 
@@ -1746,8 +1745,8 @@ async def start_queue_item(
     if not item:
         raise HTTPException(404, "Queue item not found")
 
-    # Ownership check — softer than /cancel because /start is the entry point
-    # for #1670's VP-import flow: an unowned item is claimable by the first
+    # Ownership check — softer than /cancel because /start is where an
+    # unowned item gets an owner (#1670): it is claimable by the first
     # _OWN holder who clicks ▶, and the route below credits them as owner.
     # An item with a DIFFERENT owner → 403.
     if not can_modify_all and user is not None:
@@ -1793,9 +1792,8 @@ async def start_queue_item(
     if skip_filament_check:
         item.skip_filament_check = True
     # Credit the clicker as the item's owner when no prior owner is set —
-    # VP-uploaded queue items arrive over FTP unattributed, so without this
-    # the print log's User column stays blank even when auth is on
-    # (#1670). An item that already has a creator (UI-added queue items)
+    # Without this, an unattributed item leaves the print log's User
+    # column blank even when auth is on (#1670). An item that already has a creator (UI-added queue items)
     # keeps that attribution; the dispatcher is not promoted over the
     # original uploader.
     if user is not None and item.created_by_id is None:

@@ -28,16 +28,3 @@ export async function copyTextToClipboard(text: string): Promise<boolean> {
     if (ta.parentNode) ta.parentNode.removeChild(ta);
   }
 }
-
-/** Trigger a browser download of `text` as a file named `filename`. */
-export function downloadTextFile(text: string, filename: string, mimeType = 'text/plain'): void {
-  const blob = new Blob([text], { type: mimeType });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  URL.revokeObjectURL(url);
-}

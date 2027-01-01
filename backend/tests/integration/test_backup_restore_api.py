@@ -6,6 +6,7 @@ file copy, data-directory copy and MFA key handling run for real.
 """
 
 import io
+import shutil
 import sqlite3
 import zipfile
 from unittest.mock import AsyncMock, patch
@@ -54,6 +55,8 @@ class TestBackup:
         (data / "icons").mkdir()
         (data / "icons/logo.png").write_bytes(b"png")
         (data / "keys/.mfa_encryption_key").write_bytes(b"secret-key")
+        (data / "virtual_printer").mkdir()  # uploads the #512 upgrade has still to archive
+        (data / "virtual_printer/waiting.3mf").write_bytes(b"upload")
         engine = create_async_engine(f"sqlite+aiosqlite:///{data / 'live.db'}")
 
         try:
@@ -69,7 +72,29 @@ class TestBackup:
             backup_db = data / "extracted.db"
             backup_db.write_bytes(zf.read("bambuddy.db"))
         assert {"bambuddy.db", "archive/old.txt", "icons/logo.png", ".mfa_encryption_key"} <= names
+        assert "virtual_printer/waiting.3mf" in names
         assert _marker(backup_db) == "live"
+
+    async def test_leaves_out_uploads_it_cannot_copy_in_full(self, async_client: AsyncClient, data):
+        (data / "virtual_printer/uploads/1").mkdir(parents=True)
+        (data / "virtual_printer/uploads/1/a.3mf").write_bytes(b"upload")
+        engine = create_async_engine(f"sqlite+aiosqlite:///{data / 'live.db'}")
+        real_copytree = shutil.copytree
+
+        def fail_part_way(source, dest, **kwargs):
+            if dest.name != "virtual_printer":
+                return real_copytree(source, dest, **kwargs)
+            (dest / "uploads/1").mkdir(parents=True)
+            raise shutil.Error([(str(source), str(dest), "Permission denied")])
+
+        try:
+            with patch("backend.app.core.database.engine", engine), patch("shutil.copytree", fail_part_way):
+                response = await async_client.get("/api/v1/settings/backup")
+        finally:
+            await engine.dispose()
+
+        with zipfile.ZipFile(io.BytesIO(response.content)) as zf:
+            assert not [n for n in zf.namelist() if n.startswith("virtual_printer")]
 
     async def test_failure_returns_500(self, async_client: AsyncClient, data):
         with patch("backend.app.api.routes.settings.create_backup_zip", AsyncMock(side_effect=OSError("disk full"))):
@@ -111,6 +136,32 @@ def restore_infra():
 class TestRestore:
     async def _restore(self, client, content, name="backup.zip"):
         return await client.post("/api/v1/settings/restore", files={"file": (name, content, "application/zip")})
+
+    async def test_restores_virtual_printer_uploads_for_the_upgrade_to_archive(
+        self, async_client: AsyncClient, data, restore_infra
+    ):
+        content = _backup_zip(data, {"virtual_printer/uploads/1/a.3mf": b"upload"})
+
+        response = await self._restore(async_client, content)
+
+        assert response.json()["success"] is True
+        assert (data / "virtual_printer/uploads/1/a.3mf").read_bytes() == b"upload"
+        restore_infra["init_db"].assert_awaited_once()
+
+    async def test_partly_restored_uploads_are_not_left_to_look_deleted(
+        self, async_client: AsyncClient, data, restore_infra
+    ):
+        content = _backup_zip(data, {"virtual_printer/uploads/1/a.3mf": b"upload"})
+
+        def fail_part_way(source, dest, **kwargs):
+            (dest / "1").mkdir(parents=True)
+            raise OSError(28, "No space left on device")
+
+        with patch("shutil.copytree", fail_part_way):
+            response = await self._restore(async_client, content)
+
+        assert "virtual_printer" in response.json()["message"]
+        assert not (data / "virtual_printer/uploads").exists()
 
     async def test_replaces_database_data_and_mfa_key(self, async_client: AsyncClient, data, restore_infra):
         content = _backup_zip(

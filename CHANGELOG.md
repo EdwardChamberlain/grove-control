@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- **Breaking:** the virtual printer has been removed, including its Archive, Review, Queue and Proxy modes (#512).
+  Grove can no longer be added as a printer in Bambu Studio or OrcaSlicer. To send a sliced job to Grove, upload the
+  `.3mf` file in Files; to print straight from your slicer, connect it to the printer itself.
+- **Breaking:** on upgrade, uploads still awaiting review are added to History, then the virtual printer's settings
+  and `virtual_printer/` data folder (certificates and upload cache) are deleted. Take a backup first. An upload that
+  cannot be archived, or when the whole uploads folder is missing, is kept and retried at the next start. One whose
+  file had already been deleted is dropped and named in the log (#512).
+- **Breaking:** the `/api/v1/virtual-printers`, `/api/v1/pending-uploads`, `/api/v1/settings/virtual-printer` and
+  `/api/v1/settings/network-interfaces` endpoints are gone, as are the `virtual_printer_*` settings fields (#512).
+- **Breaking:** the Docker image no longer includes the Tailscale CLI or the permission to listen on ports below 1024,
+  and the installer's `--redirect-990` option is gone. If `PORT` is below 1024, choose a higher one. See
+  [UPDATING.md](UPDATING.md) for the lines to remove from your `docker-compose.yml` (#512).
 - Queue: in German, Spanish, French, Italian, Brazilian Portuguese and Turkish, the plate-clear button now reads as
   an action instead of looking as if the plate had already been cleared, most visibly in its short form on phones. The
   same new wording is used on printer cards and camera tiles (#505).

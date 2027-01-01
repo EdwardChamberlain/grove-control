@@ -11,7 +11,7 @@ def register_all_models() -> None:
     ``import backend.app.models`` alone only registers whatever the rest of the test
     process happened to import first. A test that runs ``run_migrations`` against a
     ``create_all`` schema then passes or fails depending on test order (migrations
-    ALTER tables such as ``virtual_printers`` that must exist).
+    ALTER tables such as ``print_queue`` that must exist).
     """
     import backend.app.models as models_package
 

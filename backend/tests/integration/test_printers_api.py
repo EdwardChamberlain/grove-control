@@ -3492,7 +3492,7 @@ class TestPrinterAccessCodeVisibility:
     Trust matrix encoded here:
       - Auth disabled                  → access_code visible (single-trust mode)
       - JWT Admin                      → access_code visible
-      - JWT Operator (has *_UPDATE)    → access_code visible (VP-card UX)
+      - JWT Operator (has *_UPDATE)    → access_code visible (printer card)
       - JWT Viewer                     → access_code STRIPPED
       - API key with can_read_status   → access_code STRIPPED
     """
@@ -3594,7 +3594,7 @@ class TestPrinterAccessCodeVisibility:
     @pytest.mark.asyncio
     @pytest.mark.integration
     async def test_operator_jwt_includes_access_code(self, async_client: AsyncClient, auth_setup):
-        """Operators hold PRINTERS_UPDATE (default role) — the VP-card UX
+        """Operators hold PRINTERS_UPDATE (default role) — the printer card
         surfaces the target printer's access_code so they can configure
         their slicer. The visibility predicate must keep working for them.
         """
