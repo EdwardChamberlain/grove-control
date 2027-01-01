@@ -6,6 +6,7 @@ import os
 import re
 import shutil
 import zipfile
+from collections.abc import Awaitable, Callable
 from datetime import date, datetime, time, timezone
 from pathlib import Path
 
@@ -1157,6 +1158,7 @@ class ArchiveService:
         project_id: int | None = None,
         subtask_id: str | None = None,
         prefer_filename_for_name: bool = False,
+        before_commit: Callable[[PrintArchive], Awaitable[None]] | None = None,
     ) -> PrintArchive | None:
         """Archive a 3MF file with metadata.
 
@@ -1176,6 +1178,8 @@ class ArchiveService:
                 archive's display name even if the 3MF embeds a `print_name` in its
                 metadata. Used when upgrading pending uploads from installs that had chosen
                 filename-based names (#512).
+            before_commit: Called with the new archive just before it is committed, so the
+                caller's own changes are saved in the same transaction or not at all.
 
         A failure at any step removes the archive's new folder, so that nothing
         is left on disk without a row to own it.
@@ -1192,6 +1196,7 @@ class ArchiveService:
                 project_id=project_id,
                 subtask_id=subtask_id,
                 prefer_filename_for_name=prefer_filename_for_name,
+                before_commit=before_commit,
             )
         except BaseException:
             for folder in unowned:
@@ -1209,6 +1214,7 @@ class ArchiveService:
         project_id: int | None = None,
         subtask_id: str | None = None,
         prefer_filename_for_name: bool = False,
+        before_commit: Callable[[PrintArchive], Awaitable[None]] | None = None,
     ) -> PrintArchive | None:
         """The body of :meth:`archive_print`. ``unowned`` holds its folder until a row does."""
         # Verify printer exists if specified
@@ -1374,6 +1380,8 @@ class ArchiveService:
         )
 
         self.db.add(archive)
+        if before_commit:
+            await before_commit(archive)
         await self.db.commit()
         unowned.clear()
         await self.db.refresh(archive)

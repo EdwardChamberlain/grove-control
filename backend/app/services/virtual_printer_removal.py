@@ -16,6 +16,7 @@ from sqlalchemy import Column, Integer, MetaData, String, Table, Text, inspect, 
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncSession
 
 from backend.app.core.config import settings
+from backend.app.models.archive import PrintArchive
 from backend.app.services.archive import ArchiveService
 
 logger = logging.getLogger(__name__)
@@ -146,17 +147,23 @@ async def _archive_pending_uploads(db: AsyncSession) -> int:
                     await db.commit()
                     continue
                 raise
+
+            async def take_over(archive: PrintArchive, row: dict = row) -> None:
+                # Saved with the archive, so an upload is never archived twice or half done.
+                archive.tags = row.get("tags")
+                archive.notes = row.get("notes")
+                await db.execute(text("DELETE FROM pending_uploads WHERE id = :id"), {"id": row["id"]})
+
             archive = await ArchiveService(db).archive_print(
                 printer_id=None,
                 source_file=source,
                 print_data={"status": "archived"},
                 project_id=row.get("project_id"),
                 prefer_filename_for_name=name_source == "filename",
+                before_commit=take_over,
             )
             if archive is None:
                 raise RuntimeError("the file could not be copied into the archive")
-            archive.tags = row.get("tags")
-            archive.notes = row.get("notes")
             logger.info("Archived pending upload %s as archive %s", row["filename"], archive.id)
         except Exception:
             await db.rollback()
@@ -166,9 +173,6 @@ async def _archive_pending_uploads(db: AsyncSession) -> int:
                 exc_info=True,
             )
             failed += 1
-            continue
-        await db.execute(text("DELETE FROM pending_uploads WHERE id = :id"), {"id": row["id"]})
-        await db.commit()
     return failed
 
 
