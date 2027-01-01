@@ -516,8 +516,8 @@ async def _perform_update(target_ref: str):
 
         logger.info("Using git at: %s", git_path)
 
-        # The web interface is built here, not committed. Check before changing
-        # anything, so an update never leaves an install without it.
+        # The web interface is built here, not committed, so without npm there is
+        # no point changing anything.
         npm_path = _find_executable("npm")
         if not npm_path:
             _update_status = {
@@ -684,8 +684,8 @@ async def _perform_update(target_ref: str):
                     "status": "error",
                     "progress": 0,
                     "message": "Failed to build the web interface",
-                    "error": f"{command} failed. The code is updated: run `npm ci && npm run build` "
-                    "in frontend/, then restart.",
+                    "error": f"{command} failed. The code is updated: with Node.js 22.22 or later, run "
+                    "`npm ci && npm run build` in frontend/, then restart.",
                 }
                 return
 
