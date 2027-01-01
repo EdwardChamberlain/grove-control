@@ -62,6 +62,25 @@ async def test_commit_that_saves_the_row_and_then_fails_keeps_the_file(db_sessio
     assert (settings.base_dir / archive.file_path).is_file()
 
 
+async def test_keeps_the_file_when_it_cannot_tell_whether_the_row_was_saved(db_session, source, monkeypatch):
+    real_commit = db_session.commit
+
+    async def connection_lost(*args, **kwargs):
+        raise OSError("connection lost")
+
+    async def commit_then_lose_the_connection():
+        await real_commit()
+        monkeypatch.setattr(db_session, "execute", connection_lost)
+        await connection_lost()
+
+    monkeypatch.setattr(db_session, "commit", commit_then_lose_the_connection)
+
+    with pytest.raises(OSError):
+        await ArchiveService(db_session).archive_print(printer_id=None, source_file=source)
+
+    assert len(_folders()) == 1
+
+
 async def test_corrupted_copy_leaves_no_folder_even_if_the_file_cannot_be_unlinked(db_session, source, monkeypatch):
     monkeypatch.setattr("backend.app.services.archive._copy_and_fsync", lambda src, dst: dst.write_bytes(b"bad"))
     monkeypatch.setattr(Path, "unlink", _full_disk)
