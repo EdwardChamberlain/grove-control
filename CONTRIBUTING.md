@@ -107,6 +107,13 @@ npm run dev
 
 The frontend will be available at `http://localhost:5173` and will proxy API requests to the backend.
 
+To have the backend serve the web interface itself, as a source installation does, build it into `static/`
+(not committed):
+
+```bash
+cd frontend && npm run build
+```
+
 ## Repository Layout
 
 | Path | What it is |

@@ -128,14 +128,17 @@ docker compose up -d --build
 There is no separate native release package. A source installation is stable
 when its checkout is on `main` and its `VERSION` file reports `1.0.0` (or the
 later stable version being installed). Update the checkout, refresh Python or
-Node dependencies if they changed, rebuild the frontend if the installation
-serves compiled assets, and restart the application process or service:
+dependencies if they changed, build the frontend, and restart the application
+process or service. The built frontend is not part of the repository, so the
+web interface is missing until you build it:
 
 ```bash
 git fetch origin
 git checkout main
 git pull --ff-only origin main
-# Reinstall dependencies and rebuild/restart according to your service setup.
+pip install -r requirements.txt
+(cd frontend && npm ci && npm run build)
+# Then restart according to your service setup.
 ```
 
 Use `dev` only for a development checkout. Do not point a production data

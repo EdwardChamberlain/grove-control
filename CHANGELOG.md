@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Breaking (source installations):** the built web interface is no longer committed to the repository. After
+  updating, run `npm ci && npm run build` in `frontend/` before restarting. Docker images are not affected (#532).
 - **Breaking:** the print queue no longer accepts or returns `nozzle_mapping` or `nozzles_info`. Only the removed
   virtual printer filled them from the slicer, so H2C nozzle-rack jobs now always use the printer's automatic nozzle
   choice. API clients that set `nozzle_mapping` should stop sending it (#526).
